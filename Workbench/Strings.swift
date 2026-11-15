@@ -19,30 +19,30 @@ enum L10n {
     static let tryAgain = String(localized: "tryAgain")
 
     static func duplicateTitle(folder: String, other: String) -> String {
-        String(localized: "duplicateTitle \(folder) \(other)")
+        String.localizedStringWithFormat(NSLocalizedString("duplicateTitle", comment: ""), folder, other)
     }
 
     static func restoredFrom(_ quitTime: String) -> String {
-        String(localized: "restoredFrom \(quitTime)")
+        String.localizedStringWithFormat(NSLocalizedString("restoredFrom", comment: ""), quitTime)
     }
 
     static func missingTitle(folder: String, parent: String) -> String {
-        String(localized: "missingTitle \(folder) \(parent)")
+        String.localizedStringWithFormat(NSLocalizedString("missingTitle", comment: ""), folder, parent)
     }
 
     static func missingTooltip(folder: String) -> String {
-        String(localized: "missingTooltip \(folder)")
+        String.localizedStringWithFormat(NSLocalizedString("missingTooltip", comment: ""), folder)
     }
 
     static func configErrors(_ count: Int) -> String {
-        String(localized: "configErrors \(count)")
+        String.localizedStringWithFormat(NSLocalizedString("configErrors", comment: ""), count)
     }
 
     static func failedToStart(folder: String, error: String) -> String {
-        String(localized: "failedToStart \(folder) \(error)")
+        String.localizedStringWithFormat(NSLocalizedString("failedToStart", comment: ""), folder, error)
     }
 
     static func failedToStartNoError(folder: String) -> String {
-        String(localized: "failedToStartNoError \(folder)")
+        String.localizedStringWithFormat(NSLocalizedString("failedToStartNoError", comment: ""), folder)
     }
 }

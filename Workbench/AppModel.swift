@@ -87,6 +87,7 @@ final class AppModel: ObservableObject, GhosttyRuntimeDelegate {
         }
 
         for project in store.projects {
+            if store.folderIsMissing(project) { terminalStatus[project.id] = .missingFolder }
             createSurface(for: project)
         }
         applySelection()
@@ -108,6 +109,7 @@ final class AppModel: ObservableObject, GhosttyRuntimeDelegate {
     // MARK: - Surfaces
 
     private func createSurface(for project: Project) {
+        if case .failed = terminalStatus[project.id] { return }
         guard terminalStatus[project.id] != .missingFolder else { return }
         guard runtime.readiness == .ready else {
             terminalStatus[project.id] = .failed("")
