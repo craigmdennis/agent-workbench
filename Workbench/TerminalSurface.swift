@@ -279,7 +279,7 @@ final class TerminalSurface: NSView, ObservableObject {
         guard let surface = ghosttySurface else { return false }
         var keyEvent = InputSupport.keyEvent(event, action: action, translationMods: translationEvent?.modifierFlags)
         keyEvent.composing = composing
-        if let text {
+        if let text = InputSupport.keyEventText(text) {
             return text.withCString { ptr in
                 keyEvent.text = ptr
                 return ghostty_surface_key(surface, keyEvent)

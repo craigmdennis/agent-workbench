@@ -72,4 +72,15 @@ enum InputSupport {
         }
         return characters
     }
+
+    /// The text of a key event, or nil when it is empty or starts with an ASCII
+    /// control character (C0 or DEL). libghostty encodes those keys itself from
+    /// the key code and modifiers; with text set, Option+Backspace loses its Alt
+    /// (the Alt counts as consumed) and sends a bare DEL instead of Esc+DEL.
+    /// Ported from `String.keyEventText` in Ghostty's `String+Extension.swift`.
+    static func keyEventText(_ text: String?) -> String? {
+        guard let text, let scalar = text.unicodeScalars.first,
+              scalar.value >= 0x20, scalar.value != 0x7F else { return nil }
+        return text
+    }
 }

@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 
 struct TerminalDetailView: View {
     @ObservedObject var model: AppModel
@@ -11,6 +12,19 @@ struct TerminalDetailView: View {
                 EmptyStateView(model: model)
             }
         }
+        .toolbarBackground(toolbarTint ?? Color(nsColor: .windowBackgroundColor), for: .windowToolbar)
+        .toolbarBackgroundVisibility(toolbarTint == nil ? .automatic : .visible, for: .windowToolbar)
+        .background(TitlebarSeparator(hidden: toolbarTint != nil))
+    }
+
+    /// The terminal's background while a running or exited terminal shows, so
+    /// the title bar and toolbar match it (decision 34); nil keeps the system look.
+    private var toolbarTint: Color? {
+        guard let selected = model.store.selectedProject else { return nil }
+        switch model.terminalStatus[selected.id] ?? .running {
+        case .running, .exited: return model.terminalBackground
+        case .missingFolder, .failed: return nil
+        }
     }
 
     @ViewBuilder
@@ -22,6 +36,19 @@ struct TerminalDetailView: View {
             FailedTerminalView(project: project, error: error, model: model)
         case .running, .exited:
             TerminalContentView(project: project, model: model)
+        }
+    }
+}
+
+/// Hides the line between the title bar and the content of the hosting window.
+private struct TitlebarSeparator: NSViewRepresentable {
+    let hidden: Bool
+
+    func makeNSView(context: Context) -> NSView { NSView() }
+
+    func updateNSView(_ view: NSView, context: Context) {
+        DispatchQueue.main.async {
+            view.window?.titlebarSeparatorStyle = hidden ? .none : .automatic
         }
     }
 }
