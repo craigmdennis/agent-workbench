@@ -1,0 +1,264 @@
+import Foundation
+import AppKit
+import GhosttyKit
+
+@MainActor
+protocol GhosttyRuntimeDelegate: AnyObject {
+    /// The shell of the given project's terminal ended (S9).
+    func ghosttyChildExited(projectID: UUID)
+}
+
+/// Hosts libghostty: initialises the library, loads the Ghostty configuration,
+/// and creates one `ghostty_app_t` for the process plus one `ghostty_surface_t`
+/// per project. Modeled on the Ghostty macOS app's `Ghostty.App` and
+/// `Ghostty.Config` (MIT, at pinned commit cf5519b22f91).
+@MainActor
+final class GhosttyRuntime {
+    nonisolated(unsafe) private(set) var app: ghostty_app_t?
+    nonisolated(unsafe) private(set) var config: ghostty_config_t?
+    private(set) var diagnosticsCount: UInt32 = 0
+    private(set) var readiness: Readiness = .loading
+
+    weak var delegate: GhosttyRuntimeDelegate?
+
+    enum Readiness: String {
+        case loading, ready, error
+    }
+
+    init() {
+        // Initialise libghostty once per process.
+        var argv: [UnsafeMutablePointer<CChar>?] = [nil]
+        argv.withUnsafeMutableBufferPointer { buffer in
+            _ = ghostty_init(0, buffer.baseAddress!)
+        }
+
+        // Load the same configuration files the standalone Ghostty app reads.
+        guard let cfg = ghostty_config_new() else {
+            readiness = .error
+            return
+        }
+        ghostty_config_load_default_files(cfg)
+        ghostty_config_load_recursive_files(cfg)
+        ghostty_config_finalize(cfg)
+        self.config = cfg
+        self.diagnosticsCount = ghostty_config_diagnostics_count(cfg)
+
+        var runtime = ghostty_runtime_config_s(
+            userdata: Unmanaged.passUnretained(self).toOpaque(),
+            supports_selection_clipboard: true,
+            wakeup_cb: { userdata in GhosttyRuntime.wakeup(userdata) },
+            action_cb: { app, target, action in GhosttyRuntime.action(app, target: target, action: action) },
+            read_clipboard_cb: { userdata, loc, state, mimes, mimesLen, list in
+                GhosttyRuntime.readClipboard(userdata, location: loc, state: state, mimes: mimes, mimesLen: mimesLen, list: list) },
+            confirm_read_clipboard_cb: { userdata, confirm, state, request in
+                GhosttyRuntime.confirmReadClipboard(userdata, confirm: confirm, state: state, request: request) },
+            write_clipboard_cb: { userdata, loc, content, len, confirm in
+                GhosttyRuntime.writeClipboard(userdata, location: loc, content: content, len: len, confirm: confirm) },
+            close_surface_cb: nil
+        )
+
+        guard let newApp = ghostty_app_new(&runtime, cfg) else {
+            readiness = .error
+            return
+        }
+        self.app = newApp
+        ghostty_app_set_focus(newApp, NSApp.isActive)
+        readiness = .ready
+    }
+
+    deinit {
+        if let app { ghostty_app_free(app) }
+        if let config { ghostty_config_free(config) }
+    }
+
+    // MARK: - Surface creation
+
+    /// Creates a surface for `view`, starting the login shell in
+    /// `workingDirectory`. `command`, when non-nil, runs in place of the login
+    /// shell (used by Debug fixtures only).
+    func newSurface(view: TerminalSurface, workingDirectory: String?, command: String?) -> ghostty_surface_t? {
+        guard let app else { return nil }
+        var cfg = ghostty_surface_config_new()
+        cfg.userdata = Unmanaged.passUnretained(view).toOpaque()
+        cfg.platform_tag = GHOSTTY_PLATFORM_MACOS
+        cfg.platform = ghostty_platform_u(macos: ghostty_platform_macos_s(
+            nsview: Unmanaged.passUnretained(view).toOpaque()
+        ))
+        cfg.scale_factor = Double((NSScreen.main ?? NSScreen.screens.first)?.backingScaleFactor ?? 2.0)
+        cfg.wait_after_command = true
+        cfg.context = GHOSTTY_SURFACE_CONTEXT_TAB
+
+        // Copy the C strings with strdup so they live until ghostty_surface_new
+        // returns, then free them.
+        let cwd = workingDirectory.flatMap { $0.withCString { strdup($0) } }
+        let cmd = command.flatMap { $0.withCString { strdup($0) } }
+        defer {
+            if let cwd { free(cwd) }
+            if let cmd { free(cmd) }
+        }
+        cfg.working_directory = cwd.map { UnsafePointer($0) }
+        cfg.command = cmd.map { UnsafePointer($0) }
+        return ghostty_surface_new(app, &cfg)
+    }
+
+    func appTick() {
+        guard let app else { return }
+        ghostty_app_tick(app)
+    }
+
+    // MARK: - Callbacks (called from libghostty on arbitrary threads)
+
+    private static func wakeup(_ userdata: UnsafeMutableRawPointer?) {
+        guard let userdata else { return }
+        let runtime = Unmanaged<GhosttyRuntime>.fromOpaque(userdata).takeUnretainedValue()
+        DispatchQueue.main.async { runtime.appTick() }
+    }
+
+    private static func action(_ app: ghostty_app_t, target: ghostty_target_s, action: ghostty_action_s) -> Bool {
+        switch action.tag {
+        case GHOSTTY_ACTION_SHOW_CHILD_EXITED:
+            guard target.tag == GHOSTTY_TARGET_SURFACE, let surface = target.target.surface else { return false }
+            let surfacePtr = surface
+            Task { @MainActor in
+                guard let userdata = ghostty_surface_userdata(surfacePtr) else { return }
+                let view = Unmanaged<TerminalSurface>.fromOpaque(userdata).takeUnretainedValue()
+                view.delegate?.ghosttyChildExited(projectID: view.projectID)
+            }
+            return true
+
+        case GHOSTTY_ACTION_RING_BELL:
+            return false
+
+        case GHOSTTY_ACTION_SET_TITLE:
+            return false
+
+        default:
+            return false
+        }
+    }
+
+    private static func surfaceView(from userdata: UnsafeMutableRawPointer?) -> TerminalSurface? {
+        guard let userdata else { return nil }
+        return Unmanaged<TerminalSurface>.fromOpaque(userdata).takeUnretainedValue()
+    }
+
+    private static func readClipboard(
+        _ userdata: UnsafeMutableRawPointer?,
+        location: ghostty_clipboard_e,
+        state: UnsafeMutableRawPointer,
+        mimes: UnsafePointer<UnsafePointer<CChar>>,
+        mimesLen: Int,
+        list: Bool
+    ) -> ghostty_clipboard_read_result_e {
+        guard let view = surfaceView(from: userdata), let surface = view.ghosttySurface else {
+            return GHOSTTY_CLIPBOARD_READ_UNSUPPORTED
+        }
+        let pasteboard = NSPasteboard.general
+
+        let requested = (0..<mimesLen).compactMap { i -> String? in
+            String(cString: mimes[i])
+        }
+
+        var contents: [(mime: String, data: Data)] = []
+        if requested.contains(where: { $0.hasPrefix("text/plain") }) {
+            if let string = pasteboard.string(forType: .string) {
+                contents.append(("text/plain", Data(string.utf8)))
+            }
+        }
+
+        var available: [String] = []
+        if list {
+            available = pasteboard.types?.map { $0.rawValue } ?? []
+        }
+
+        if contents.isEmpty && !list {
+            return GHOSTTY_CLIPBOARD_READ_UNAVAILABLE
+        }
+
+        completeClipboardRequest(surface: surface, contents: contents, available: available, state: state)
+        return GHOSTTY_CLIPBOARD_READ_STARTED
+    }
+
+    private static func confirmReadClipboard(
+        _ userdata: UnsafeMutableRawPointer?,
+        confirm: UnsafePointer<ghostty_clipboard_confirm_s>,
+        state: UnsafeMutableRawPointer,
+        request: ghostty_clipboard_request_e
+    ) {
+        guard let view = surfaceView(from: userdata), let surface = view.ghosttySurface else { return }
+        ghostty_surface_deny_clipboard_request(surface, state)
+    }
+
+    private static func writeClipboard(
+        _ userdata: UnsafeMutableRawPointer?,
+        location: ghostty_clipboard_e,
+        content: UnsafePointer<ghostty_clipboard_content_s>,
+        len: Int,
+        confirm: Bool
+    ) {
+        guard len > 0 else { return }
+        let pasteboard = NSPasteboard.general
+        for i in 0..<len {
+            let entry = content[i]
+            let mime = String(cString: entry.mime)
+            guard mime.hasPrefix("text/plain") else { continue }
+            let data = Data(bytes: entry.data, count: Int(entry.len))
+            guard let string = String(data: data, encoding: .utf8) else { continue }
+            pasteboard.clearContents()
+            pasteboard.setString(string, forType: .string)
+            break
+        }
+    }
+
+    private static func completeClipboardRequest(
+        surface: ghostty_surface_t,
+        contents: [(mime: String, data: Data)],
+        available: [String],
+        state: UnsafeMutableRawPointer
+    ) {
+        var cStrings: [UnsafeMutablePointer<CChar>] = []
+        var cDatas: [UnsafeMutableRawPointer] = []
+        var cContents: [ghostty_clipboard_content_s] = []
+
+        for entry in contents {
+            guard let mime = strdup(entry.mime) else { continue }
+            cStrings.append(mime)
+            let buffer = UnsafeMutableRawPointer.allocate(byteCount: max(entry.data.count, 1), alignment: 1)
+            cDatas.append(buffer)
+            entry.data.withUnsafeBytes { src in
+                if let base = src.baseAddress {
+                    buffer.copyMemory(from: base, byteCount: src.count)
+                }
+            }
+            cContents.append(ghostty_clipboard_content_s(
+                mime: mime,
+                data: buffer.assumingMemoryBound(to: CChar.self),
+                len: entry.data.count))
+        }
+
+        var cAvailable: [UnsafePointer<CChar>] = []
+        for mime in available {
+            guard let string = strdup(mime) else { continue }
+            cStrings.append(string)
+            cAvailable.append(UnsafePointer(string))
+        }
+
+        defer {
+            cStrings.forEach { free($0) }
+            cDatas.forEach { $0.deallocate() }
+        }
+
+        cContents.withUnsafeBufferPointer { contentsBuffer in
+            cAvailable.withUnsafeBufferPointer { availableBuffer in
+                var complete = ghostty_clipboard_complete_s(
+                    contents: contentsBuffer.baseAddress,
+                    contents_len: contentsBuffer.count,
+                    available: availableBuffer.baseAddress,
+                    available_len: availableBuffer.count,
+                    confirmed: false,
+                    remember: false)
+                ghostty_surface_complete_clipboard_request(surface, &complete, state)
+            }
+        }
+    }
+}
