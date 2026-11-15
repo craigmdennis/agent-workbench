@@ -66,12 +66,8 @@ struct TerminalContentView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if model.configErrorCount > 0 {
+            if !model.configErrors.isEmpty {
                 ConfigErrorBanner(model: model)
-            }
-
-            if let snapshot = model.restoreSnapshot(for: project.id) {
-                RestoredScreenView(snapshot: snapshot)
             }
 
             terminalStack
@@ -80,7 +76,12 @@ struct TerminalContentView: View {
                 RestartShellBar(project: project, model: model)
             }
         }
+        .padding(terminalMargin)
+        .background(model.terminalBackground ?? Color(nsColor: .windowBackgroundColor), ignoresSafeAreaEdges: .all)
     }
+
+    /// Space between the terminal and the sidebar and the window edges.
+    private let terminalMargin: CGFloat = 8
 
     private var terminalStack: some View {
         ZStack {
@@ -109,11 +110,19 @@ struct ConfigErrorBanner: View {
     @ObservedObject var model: AppModel
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(alignment: .top, spacing: 8) {
             Image(systemName: "exclamationmark.triangle.fill")
-                .foregroundStyle(.yellow)
-            Text(L10n.configErrors(Int(model.configErrorCount)))
-                .foregroundStyle(.yellow)
+                .foregroundStyle(.red)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(L10n.configErrors(model.configErrors.count))
+                    .foregroundStyle(.red)
+                ForEach(Array(model.configErrors.enumerated()), id: \.offset) { _, message in
+                    Text(message)
+                        .font(.callout)
+                        .foregroundStyle(.red)
+                        .textSelection(.enabled)
+                }
+            }
             Spacer()
             Button(L10n.openConfiguration) {
                 model.openConfiguration()
@@ -121,7 +130,7 @@ struct ConfigErrorBanner: View {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
-        .background(Color.yellow.opacity(0.12))
+        .background(Color.red.opacity(0.12))
     }
 }
 
@@ -144,39 +153,6 @@ struct RestartShellBar: View {
     }
 }
 
-// MARK: - S10 restored screen
-
-struct RestoredScreenView: View {
-    let snapshot: RestoreSnapshot
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            ScrollView {
-                Text(snapshot.text)
-                    .font(.system(.caption, design: .monospaced))
-                    .foregroundStyle(.secondary)
-                    .textSelection(.disabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .frame(maxHeight: 140)
-
-            Text(L10n.restoredFrom(quitTimeString))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(NSColor.controlBackgroundColor))
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(L10n.restoredFrom(quitTimeString))
-    }
-
-    private var quitTimeString: String {
-        snapshot.quitTime.formatted(date: .complete, time: .shortened)
-    }
-}
-
 // MARK: - S11 missing folder
 
 struct MissingFolderView: View {
@@ -187,10 +163,10 @@ struct MissingFolderView: View {
         VStack(spacing: 12) {
             Image(systemName: "exclamationmark.triangle.fill")
                 .font(.system(size: 40))
-                .foregroundStyle(.yellow)
+                .foregroundStyle(.red)
             Text(L10n.missingTitle(folder: project.name, parent: project.parentPath))
                 .font(.title3)
-                .foregroundStyle(.yellow)
+                .foregroundStyle(.red)
                 .multilineTextAlignment(.center)
             Text(L10n.missingBody)
                 .foregroundStyle(.secondary)

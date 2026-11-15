@@ -16,7 +16,10 @@ protocol GhosttyRuntimeDelegate: AnyObject {
 final class GhosttyRuntime {
     nonisolated(unsafe) private(set) var app: ghostty_app_t?
     nonisolated(unsafe) private(set) var config: ghostty_config_t?
-    private(set) var diagnosticsCount: UInt32 = 0
+    /// Each message `ghostty_config_get_diagnostic` returns, unchanged (S12).
+    private(set) var diagnostics: [String] = []
+    /// The terminal's background colour from the Ghostty configuration.
+    private(set) var background: NSColor?
     private(set) var readiness: Readiness = .loading
 
     weak var delegate: GhosttyRuntimeDelegate?
@@ -26,6 +29,11 @@ final class GhosttyRuntime {
     }
 
     init() {
+        // Before libghostty starts: shells must not inherit CLAUDE* variables,
+        // and libghostty needs the Ghostty app's resources folder for themes.
+        ShellEnvironment.scrubProcessEnvironment()
+        ShellEnvironment.configureGhosttyResources()
+
         // Initialise libghostty once per process.
         var argv: [UnsafeMutablePointer<CChar>?] = [nil]
         argv.withUnsafeMutableBufferPointer { buffer in
@@ -41,7 +49,14 @@ final class GhosttyRuntime {
         ghostty_config_load_recursive_files(cfg)
         ghostty_config_finalize(cfg)
         self.config = cfg
-        self.diagnosticsCount = ghostty_config_diagnostics_count(cfg)
+        self.diagnostics = (0..<ghostty_config_diagnostics_count(cfg)).map { index in
+            String(cString: ghostty_config_get_diagnostic(cfg, index).message)
+        }
+        var color = ghostty_config_color_s()
+        if ghostty_config_get(cfg, &color, "background", 10) {
+            background = NSColor(srgbRed: CGFloat(color.r) / 255, green: CGFloat(color.g) / 255,
+                                 blue: CGFloat(color.b) / 255, alpha: 1)
+        }
 
         var runtime = ghostty_runtime_config_s(
             userdata: Unmanaged.passUnretained(self).toOpaque(),

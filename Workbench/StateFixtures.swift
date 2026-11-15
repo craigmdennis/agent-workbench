@@ -6,7 +6,7 @@ import Foundation
 /// `state` key). Debug builds only; the fixtures and the argument are absent
 /// from Release.
 enum Fixture: String, CaseIterable {
-    case s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12, s13, s14
+    case s1, s2, s3, s4, s5, s6, s7, s8, s9, s11, s12, s13, s14
 
     static func fromLaunchArguments() -> Fixture? {
         guard let state = UserDefaults.standard.string(forKey: "state") else { return nil }
@@ -60,18 +60,8 @@ enum FixtureFactory {
         case .s9:
             let folder = makeFolder("alpha")
             let store = storeWithProjects([folder])
-            let command = "/bin/bash -lc 'printf \"hello from Workbench\\nsecond line\\n\"'"
+            let command = "/bin/sh -c 'echo hello from Workbench'"
             return AppInitialState(store: store, commands: [store.projects[0].id: command])
-
-        case .s10:
-            let folder = makeFolder("alpha")
-            let store = storeWithProjects([folder])
-            let restore: [UUID: RestoreSnapshot] = [
-                store.projects[0].id: RestoreSnapshot(
-                    text: "last login: Sat Nov 14 22:39:40 on ttys000\n~/Projects/alpha % git status\nOn branch main\nnothing to commit, working tree clean",
-                    quitTime: Date()),
-            ]
-            return AppInitialState(store: store, restore: restore)
 
         case .s11:
             let missing = root.appendingPathComponent("missing-folder").path
@@ -80,7 +70,9 @@ enum FixtureFactory {
             return AppInitialState(store: store)
 
         case .s12:
-            return AppInitialState(store: storeWithProjects([makeFolder("alpha")]), configErrorCount: 1)
+            return AppInitialState(store: storeWithProjects([makeFolder("alpha")]), configErrors: [
+                "theme \"Catppuccin Mocha\" not found",
+            ])
 
         case .s13:
             let folder = makeFolder("alpha")

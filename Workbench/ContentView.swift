@@ -107,7 +107,7 @@ struct ProjectRowView: View {
     var body: some View {
         HStack(spacing: 6) {
             Image(systemName: isMissing ? "exclamationmark.triangle.fill" : "folder")
-                .foregroundStyle(isMissing ? .yellow : .secondary)
+                .foregroundStyle(isMissing ? .red : .secondary)
                 .help(isMissing ? L10n.missingTooltip(folder: project.name) : "")
                 .accessibilityLabel(isMissing ? L10n.missingTooltip(folder: project.name) : "Folder")
 

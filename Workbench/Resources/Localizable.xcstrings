@@ -1,75 +1,14 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "noProjectsTitle" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No projects"
-          }
-        }
-      }
+    "Copy" : {
+
     },
-    "noProjectsBody" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Add a project to start a terminal in its folder."
-          }
-        }
-      }
+    "Paste" : {
+
     },
-    "newProject" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "New Project"
-          }
-        }
-      }
-    },
-    "pickerMessage" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Choose a folder for the project. Its terminal starts there."
-          }
-        }
-      }
-    },
-    "pickerAdd" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Add"
-          }
-        }
-      }
-    },
-    "duplicateTitle" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ is already in %@"
-          }
-        }
-      }
-    },
-    "duplicateBody" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Both terminals can change the same files."
-          }
-        }
-      }
+    "Select All" : {
+
     },
     "addAnyway" : {
       "localizations" : {
@@ -91,83 +30,9 @@
         }
       }
     },
-    "restartShell" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Restart Shell"
-          }
-        }
-      }
-    },
-    "restoredFrom" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Restored from %@"
-          }
-        }
-      }
-    },
-    "missingTitle" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ is missing from %@"
-          }
-        }
-      }
-    },
-    "missingBody" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Locate the folder to start a terminal in it again, or remove the project."
-          }
-        }
-      }
-    },
-    "locateFolder" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Locate Folder"
-          }
-        }
-      }
-    },
-    "removeProject" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Remove Project"
-          }
-        }
-      }
-    },
-    "missingTooltip" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Warning: %@ is missing"
-          }
-        }
-      }
-    },
     "configErrors" : {
       "localizations" : {
         "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your Ghostty configuration has %lld errors"
-          },
           "variations" : {
             "plural" : {
               "one" : {
@@ -187,12 +52,22 @@
         }
       }
     },
-    "openConfiguration" : {
+    "duplicateBody" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Open Configuration"
+            "value" : "Both terminals can change the same files."
+          }
+        }
+      }
+    },
+    "duplicateTitle" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is already in %@"
           }
         }
       }
@@ -212,7 +87,127 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Could not start the terminal in %@."
+            "value" : "Could not start the terminal in %@: Ghostty returned no terminal."
+          }
+        }
+      }
+    },
+    "locateFolder" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Locate Folder"
+          }
+        }
+      }
+    },
+    "missingBody" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Locate the folder to start a terminal in it again, or remove the project."
+          }
+        }
+      }
+    },
+    "missingTitle" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is missing from %@"
+          }
+        }
+      }
+    },
+    "missingTooltip" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Warning: %@ is missing"
+          }
+        }
+      }
+    },
+    "newProject" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New Project"
+          }
+        }
+      }
+    },
+    "noProjectsBody" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add a project to start a terminal in its folder."
+          }
+        }
+      }
+    },
+    "noProjectsTitle" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No projects"
+          }
+        }
+      }
+    },
+    "openConfiguration" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Configuration"
+          }
+        }
+      }
+    },
+    "pickerAdd" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add"
+          }
+        }
+      }
+    },
+    "pickerMessage" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose a folder for the project. Its terminal starts there."
+          }
+        }
+      }
+    },
+    "removeProject" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove Project"
+          }
+        }
+      }
+    },
+    "restartShell" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restart Shell"
           }
         }
       }

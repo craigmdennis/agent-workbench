@@ -15,16 +15,14 @@ enum ProjectTerminalStatus: Equatable {
 /// from a `-state` fixture).
 struct AppInitialState {
     var store: ProjectStore
-    var restore: [UUID: RestoreSnapshot] = [:]
-    var configErrorCount: UInt32 = 0
+    var configErrors: [String] = []      // S12 fixtures: the Ghostty messages to show
     var commands: [UUID: String] = [:]   // per-project command override (S9 fixtures)
     var failed: [UUID: String] = [:]     // project id -> error text (S13 fixtures)
     var presentPicker: Bool = false      // S2 fixture
     var duplicateToPresent: DuplicateAlert? = nil // S7 fixture
 
     static func fromPersistence() -> AppInitialState {
-        AppInitialState(store: ProjectPersistence.loadStore(),
-                        restore: ProjectPersistence.loadRestore())
+        AppInitialState(store: ProjectPersistence.loadStore())
     }
 }
 
@@ -39,40 +37,33 @@ final class AppModel: ObservableObject, GhosttyRuntimeDelegate {
     @Published var store: ProjectStore
     @Published private(set) var runtime: GhosttyRuntime
     @Published var terminalStatus: [UUID: ProjectTerminalStatus] = [:]
-    @Published var configErrorCount: UInt32 = 0
+    @Published var configErrors: [String] = []
+    /// The terminal's background from the Ghostty configuration; nil falls back to the window background.
+    let terminalBackground: Color?
     @Published var duplicateAlert: DuplicateAlert?
     @Published var isPresentingPicker = false
 
     /// One surface per project, created once and kept alive for the app's life.
     private(set) var surfaces: [UUID: TerminalSurface] = [:]
 
-    private var restore: [UUID: RestoreSnapshot] = [:]
     private let commands: [UUID: String]
     private let failedProjects: [UUID: String]
     private let presentPickerOnStart: Bool
     private let duplicateOnStart: DuplicateAlert?
     private var didStart = false
 
-    nonisolated(unsafe) private var terminationObserver: NSObjectProtocol?
-
     init(initial: AppInitialState) {
         self.store = initial.store
-        self.restore = initial.restore
         self.commands = initial.commands
         self.failedProjects = initial.failed
         self.presentPickerOnStart = initial.presentPicker
         self.duplicateOnStart = initial.duplicateToPresent
-        self.runtime = GhosttyRuntime()
-        self.runtime.delegate = self
-        self.configErrorCount = initial.configErrorCount > 0 ? initial.configErrorCount : runtime.diagnosticsCount
+        let runtime = GhosttyRuntime()
+        self.runtime = runtime
+        self.terminalBackground = runtime.background.map { Color(nsColor: $0) }
+        self.configErrors = initial.configErrors.isEmpty ? runtime.diagnostics : initial.configErrors
+        runtime.delegate = self
 
-        terminationObserver = NotificationCenter.default.addObserver(
-            forName: NSApplication.willTerminateNotification,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.saveRestoreSnapshots() }
-        }
     }
 
     /// Creates every project's surface. Called once the window is up, so the
@@ -97,12 +88,6 @@ final class AppModel: ObservableObject, GhosttyRuntimeDelegate {
         }
         if let duplicate = duplicateOnStart {
             DispatchQueue.main.async { [weak self] in self?.duplicateAlert = duplicate }
-        }
-    }
-
-    deinit {
-        if let terminationObserver {
-            NotificationCenter.default.removeObserver(terminationObserver)
         }
     }
 
@@ -259,21 +244,6 @@ final class AppModel: ObservableObject, GhosttyRuntimeDelegate {
     func ghosttyChildExited(projectID: UUID) {
         guard terminalStatus[projectID] == .running else { return }
         terminalStatus[projectID] = .exited
-    }
-
-    // MARK: - Restore (S10)
-
-    func restoreSnapshot(for projectID: UUID) -> RestoreSnapshot? {
-        restore[projectID]
-    }
-
-    private func saveRestoreSnapshots() {
-        var snapshots: [UUID: RestoreSnapshot] = [:]
-        for (projectID, surfaceView) in surfaces {
-            guard let text = surfaceView.readViewportText(), !text.isEmpty else { continue }
-            snapshots[projectID] = RestoreSnapshot(text: text, quitTime: Date())
-        }
-        try? ProjectPersistence.saveRestore(snapshots)
     }
 
     // MARK: - Persistence

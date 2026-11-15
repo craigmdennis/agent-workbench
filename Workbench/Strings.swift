@@ -22,10 +22,6 @@ enum L10n {
         String.localizedStringWithFormat(NSLocalizedString("duplicateTitle", comment: ""), folder, other)
     }
 
-    static func restoredFrom(_ quitTime: String) -> String {
-        String.localizedStringWithFormat(NSLocalizedString("restoredFrom", comment: ""), quitTime)
-    }
-
     static func missingTitle(folder: String, parent: String) -> String {
         String.localizedStringWithFormat(NSLocalizedString("missingTitle", comment: ""), folder, parent)
     }
