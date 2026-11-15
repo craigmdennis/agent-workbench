@@ -1,13 +1,89 @@
 import Foundation
 
-/// A project: one folder with one Ghostty terminal.
+/// What a tab runs: the login shell, or Claude started from the login shell.
+enum TabAgent: String, Codable, Sendable {
+    case terminal, claude
+
+    /// The command name the shell must find on the user's PATH, if any (S15).
+    var command: String? {
+        switch self {
+        case .terminal: nil
+        case .claude: "claude"
+        }
+    }
+
+    /// The agent's name, for the progress line and tooltips.
+    var displayName: String {
+        switch self {
+        case .terminal: L10n.agentTerminal
+        case .claude: L10n.agentClaude
+        }
+    }
+}
+
+/// Where a tab's folder sits: a worktree Workbench created, a folder with no
+/// git repository, or the project's own checkout shared with other tabs.
+enum FolderKind: String, Codable, Sendable {
+    case worktree, folder, mainCheckout
+}
+
+/// One piece of work in a project. A tab without a folder is the new-work tab (S1, S2).
+struct WorkTab: Identifiable, Codable, Equatable, Hashable, Sendable {
+    let id: UUID
+    var name: String
+    var folderPath: String?
+    var branch: String?
+    var agent: TabAgent
+    var kind: FolderKind?
+
+    init(id: UUID = UUID(), name: String = "", folderPath: String? = nil, branch: String? = nil,
+         agent: TabAgent = .terminal, kind: FolderKind? = nil) {
+        self.id = id
+        self.name = name
+        self.folderPath = folderPath
+        self.branch = branch
+        self.agent = agent
+        self.kind = kind
+    }
+
+    var isNewWork: Bool { folderPath == nil }
+
+    var folderName: String { ((folderPath ?? "") as NSString).lastPathComponent }
+    var folderParentPath: String { ((folderPath ?? "") as NSString).deletingLastPathComponent }
+    var folderExists: Bool { folderPath.map { FileManager.default.fileExists(atPath: $0) } ?? true }
+}
+
+/// A project: one folder, with the tabs of its work.
 struct Project: Identifiable, Codable, Equatable, Hashable, Sendable {
     let id: UUID
     var folderPath: String
+    var tabs: [WorkTab]
+    var selectedTabID: UUID?
 
-    init(id: UUID = UUID(), folderPath: String) {
+    init(id: UUID = UUID(), folderPath: String, tabs: [WorkTab] = [], selectedTabID: UUID? = nil) {
         self.id = id
         self.folderPath = folderPath
+        self.tabs = tabs
+        self.selectedTabID = selectedTabID
+    }
+
+    // Slice 1 stores have no tabs; they decode to none, and the app adds the new-work tab.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        folderPath = try container.decode(String.self, forKey: .folderPath)
+        tabs = try container.decodeIfPresent([WorkTab].self, forKey: .tabs) ?? []
+        selectedTabID = try container.decodeIfPresent(UUID.self, forKey: .selectedTabID)
+    }
+
+    var selectedTab: WorkTab? {
+        tabs.first { $0.id == selectedTabID } ?? tabs.first
+    }
+
+    /// Whether the folder is a git repository (S3). A project folder is the
+    /// repository's root, so `.git` (a folder, or a file in a worktree) decides.
+    var isGitRepository: Bool {
+        FileManager.default.fileExists(atPath: (folderPath as NSString).appendingPathComponent(".git"))
     }
 
     /// The project's name is the folder's name (S4).
@@ -37,10 +113,14 @@ struct ProjectStore: Codable, Equatable, Sendable {
 
     // MARK: - Adding and removing
 
-    /// Adds a project for `folderPath`, selects it, and returns it.
+    /// Adds a project for `folderPath`, selects it, and returns it. The project
+    /// starts with its new-work tab (S1).
     @discardableResult
     mutating func addProject(folderPath: String) -> Project {
-        let project = Project(folderPath: folderPath)
+        var project = Project(folderPath: folderPath)
+        let tab = WorkTab()
+        project.tabs = [tab]
+        project.selectedTabID = tab.id
         projects.append(project)
         selectedProjectID = project.id
         return project
@@ -77,5 +157,77 @@ struct ProjectStore: Codable, Equatable, Sendable {
     /// S11 — whether `project`'s folder is missing from disk.
     func folderIsMissing(_ project: Project) -> Bool {
         !project.folderExists
+    }
+}
+
+// MARK: - Tabs
+
+extension ProjectStore {
+    private func projectIndex(_ projectID: UUID) -> Int? {
+        projects.firstIndex { $0.id == projectID }
+    }
+
+    /// Every tab of every project, in order.
+    var allTabs: [WorkTab] { projects.flatMap(\.tabs) }
+
+    func project(containingTab tabID: UUID) -> Project? {
+        projects.first { $0.tabs.contains { $0.id == tabID } }
+    }
+
+    func tab(_ tabID: UUID) -> WorkTab? {
+        allTabs.first { $0.id == tabID }
+    }
+
+    /// Gives every project at least one tab (S1).
+    mutating func ensureTabs() {
+        for index in projects.indices where projects[index].tabs.isEmpty {
+            let tab = WorkTab()
+            projects[index].tabs = [tab]
+            projects[index].selectedTabID = tab.id
+        }
+    }
+
+    /// Appends a new-work tab to the project and selects it (the `plus` button).
+    @discardableResult
+    mutating func addNewWorkTab(to projectID: UUID) -> WorkTab? {
+        guard let index = projectIndex(projectID) else { return nil }
+        let tab = WorkTab()
+        projects[index].tabs.append(tab)
+        projects[index].selectedTabID = tab.id
+        return tab
+    }
+
+    mutating func selectTab(_ tabID: UUID, in projectID: UUID) {
+        guard let index = projectIndex(projectID),
+              projects[index].tabs.contains(where: { $0.id == tabID }) else { return }
+        projects[index].selectedTabID = tabID
+    }
+
+    mutating func updateTab(_ tabID: UUID, _ change: (inout WorkTab) -> Void) {
+        for p in projects.indices {
+            if let t = projects[p].tabs.firstIndex(where: { $0.id == tabID }) {
+                change(&projects[p].tabs[t])
+                return
+            }
+        }
+    }
+
+    /// Removes the tab. The tab to its left is selected, or the first one when
+    /// it was the first; a project left with no tab gets a new-work tab (S11).
+    mutating func closeTab(_ tabID: UUID) {
+        guard let p = projects.firstIndex(where: { $0.tabs.contains { $0.id == tabID } }),
+              let t = projects[p].tabs.firstIndex(where: { $0.id == tabID }) else { return }
+        projects[p].tabs.remove(at: t)
+        if projects[p].tabs.isEmpty {
+            ensureTabs()
+        } else if projects[p].selectedTabID == tabID {
+            projects[p].selectedTabID = projects[p].tabs[max(t - 1, 0)].id
+        }
+    }
+
+    /// S4: the first other tab of the project that runs in the main checkout.
+    func mainCheckoutTab(in projectID: UUID, excluding tabID: UUID) -> WorkTab? {
+        projects.first { $0.id == projectID }?
+            .tabs.first { $0.id != tabID && $0.kind == .mainCheckout }
     }
 }

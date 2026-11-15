@@ -18,24 +18,21 @@ struct TerminalDetailView: View {
     }
 
     /// The terminal's background while a running or exited terminal shows, so
-    /// the title bar and toolbar match it (decision 34); nil keeps the system look.
+    /// the title bar and toolbar match it (decision 34 of slice 1); nil keeps the system look.
     private var toolbarTint: Color? {
-        guard let selected = model.store.selectedProject else { return nil }
-        switch model.terminalStatus[selected.id] ?? .running {
-        case .running, .exited: return model.terminalBackground
-        case .missingFolder, .failed: return nil
-        }
+        guard let tab = model.activeTab, model.showsTerminal(tab) else { return nil }
+        return model.terminalBackground
     }
 
     @ViewBuilder
     private func projectDetail(_ project: Project) -> some View {
-        switch model.terminalStatus[project.id] ?? .running {
-        case .missingFolder:
+        if model.store.folderIsMissing(project) {
             MissingFolderView(project: project, model: model)
-        case .failed(let error):
-            FailedTerminalView(project: project, error: error, model: model)
-        case .running, .exited:
-            TerminalContentView(project: project, model: model)
+        } else {
+            VStack(spacing: 0) {
+                TabBarView(project: project, model: model)
+                TabContentView(project: project, model: model)
+            }
         }
     }
 }
@@ -53,7 +50,7 @@ private struct TitlebarSeparator: NSViewRepresentable {
     }
 }
 
-// MARK: - Empty state (S1)
+// MARK: - Empty state (no projects)
 
 struct EmptyStateView: View {
     @ObservedObject var model: AppModel
@@ -81,39 +78,73 @@ struct EmptyStateView: View {
     }
 }
 
-// MARK: - Running / exited terminal (S4, S5, S6, S9, S10, S12)
+// MARK: - Selected tab's content (S1 to S7, S12 to S15, S17)
 
-struct TerminalContentView: View {
+struct TabContentView: View {
     let project: Project
     @ObservedObject var model: AppModel
 
-    private var status: ProjectTerminalStatus {
-        model.terminalStatus[project.id] ?? .running
-    }
+    /// Space between the terminal and the sidebar and the window edges.
+    private let terminalMargin: CGFloat = 8
+
+    private var tab: WorkTab? { project.selectedTab }
+
+    private var showsTerminal: Bool { tab.map(model.showsTerminal) ?? false }
 
     var body: some View {
         VStack(spacing: 0) {
             if !model.configErrors.isEmpty {
                 ConfigErrorBanner(model: model)
             }
-
-            terminalStack
-
-            if status == .exited {
-                RestartShellBar(project: project, model: model)
+            if let tab, showsHeader(tab) {
+                TabHeaderView(tab: tab, model: model)
+                    .terminalChrome(model: model, active: showsTerminal)
+            }
+            ZStack {
+                terminalStack
+                    .padding(terminalMargin)
+                    .background(showsTerminal ? (model.terminalBackground ?? Color(nsColor: .windowBackgroundColor)) : .clear,
+                                ignoresSafeAreaEdges: .all)
+                if let tab, !showsTerminal {
+                    panel(for: tab)
+                        .background(Color(nsColor: .windowBackgroundColor), ignoresSafeAreaEdges: .all)
+                }
+            }
+            if let tab, model.phase(of: tab) == .exited {
+                RestartShellBar(tab: tab, model: model)
             }
         }
-        .padding(terminalMargin)
-        .background(model.terminalBackground ?? Color(nsColor: .windowBackgroundColor), ignoresSafeAreaEdges: .all)
     }
 
-    /// Space between the terminal and the sidebar and the window edges.
-    private let terminalMargin: CGFloat = 8
+    private func showsHeader(_ tab: WorkTab) -> Bool {
+        switch model.phase(of: tab) {
+        case .newWork, .launching: false
+        default: true
+        }
+    }
 
+    @ViewBuilder
+    private func panel(for tab: WorkTab) -> some View {
+        switch model.phase(of: tab) {
+        case .newWork, .launching:
+            NewWorkTabView(project: project, tab: tab, model: model).id(tab.id)
+        case .missingFolder:
+            MissingTabFolderView(tab: tab, model: model)
+        case .commandNotFound(let command):
+            CommandNotFoundView(tab: tab, command: command, model: model)
+        case .failedToStart(let error):
+            FailedTerminalView(tab: tab, error: error, model: model)
+        case .running, .exited:
+            EmptyView()
+        }
+    }
+
+    /// Every tab's surface stays in the stack; only the selected tab's is shown.
     private var terminalStack: some View {
         ZStack {
-            ForEach(model.store.projects) { other in
+            ForEach(model.store.allTabs) { other in
                 if let surface = model.surfaces[other.id] {
+                    let shown = other.id == tab?.id && showsTerminal
                     GeometryReader { geo in
                         SurfaceRepresentable(surface: surface)
                             .onAppear { surface.setSize(geo.size) }
@@ -121,9 +152,9 @@ struct TerminalContentView: View {
                                 surface.setSize(newSize)
                             }
                     }
-                    .opacity(other.id == project.id ? 1 : 0)
-                    .allowsHitTesting(other.id == project.id)
-                    .accessibilityHidden(other.id != project.id)
+                    .opacity(shown ? 1 : 0)
+                    .allowsHitTesting(shown)
+                    .accessibilityHidden(!shown)
                 }
             }
         }
@@ -131,7 +162,24 @@ struct TerminalContentView: View {
     }
 }
 
-// MARK: - S12 config error banner
+extension View {
+    /// The tab bar and header take the terminal's colours while a terminal
+    /// shows, as slice 1's toolbar does, and the system colours otherwise.
+    @ViewBuilder
+    func terminalChrome(model: AppModel, active: Bool) -> some View {
+        if active, let background = model.terminalBackground {
+            if let scheme = model.terminalColorScheme {
+                self.background(background).environment(\.colorScheme, scheme)
+            } else {
+                self.background(background)
+            }
+        } else {
+            self.background(Color(nsColor: .windowBackgroundColor))
+        }
+    }
+}
+
+// MARK: - Config error banner
 
 struct ConfigErrorBanner: View {
     @ObservedObject var model: AppModel
@@ -161,16 +209,16 @@ struct ConfigErrorBanner: View {
     }
 }
 
-// MARK: - S9 restart shell
+// MARK: - S12 restart shell
 
 struct RestartShellBar: View {
-    let project: Project
+    let tab: WorkTab
     @ObservedObject var model: AppModel
 
     var body: some View {
         HStack {
             Button(L10n.restartShell) {
-                model.restartShell(projectID: project.id)
+                model.restartShell(tabID: tab.id)
             }
             .accessibilityLabel(L10n.restartShell)
         }
@@ -180,7 +228,7 @@ struct RestartShellBar: View {
     }
 }
 
-// MARK: - S11 missing folder
+// MARK: - Project folder missing
 
 struct MissingFolderView: View {
     let project: Project
@@ -212,10 +260,10 @@ struct MissingFolderView: View {
     }
 }
 
-// MARK: - S13 failed terminal
+// MARK: - Could not start the terminal
 
 struct FailedTerminalView: View {
-    let project: Project
+    let tab: WorkTab
     let error: String
     @ObservedObject var model: AppModel
 
@@ -230,7 +278,7 @@ struct FailedTerminalView: View {
                 .textSelection(.enabled)
                 .frame(maxWidth: 420)
             Button(L10n.tryAgain) {
-                model.restartShell(projectID: project.id)
+                model.restartShell(tabID: tab.id)
             }
         }
         .padding()
@@ -239,7 +287,7 @@ struct FailedTerminalView: View {
 
     private var message: String {
         error.isEmpty
-            ? L10n.failedToStartNoError(folder: project.name)
-            : L10n.failedToStart(folder: project.name, error: error)
+            ? L10n.failedToStartNoError(folder: tab.folderName)
+            : L10n.failedToStart(folder: tab.folderName, error: error)
     }
 }

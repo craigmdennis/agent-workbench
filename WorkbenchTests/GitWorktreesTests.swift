@@ -1,0 +1,117 @@
+import XCTest
+@testable import Workbench
+
+final class GitWorktreesTests: XCTestCase {
+    private var root: URL!
+
+    override func setUpWithError() throws {
+        // Resolve symlinks so paths compare equal to what git reports (/var vs /private/var).
+        root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("WorkbenchGitTests-\(UUID().uuidString)", isDirectory: true)
+            .resolvingSymlinksInPath()
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    }
+
+    override func tearDownWithError() throws {
+        try? FileManager.default.removeItem(at: root)
+    }
+
+    private func git(_ args: [String], in folder: URL) {
+        let identity = ["-c", "user.name=Test", "-c", "user.email=test@example.invalid"]
+        let result = Git.run(identity + args, in: folder.path)
+        XCTAssertTrue(result.succeeded, "git \(args) failed: \(result.error)")
+    }
+
+    private func makeRepo(_ name: String = "app", branch: String = "main") -> URL {
+        let folder = root.appendingPathComponent(name, isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        git(["init", "-b", branch], in: folder)
+        git(["commit", "--allow-empty", "-m", "first"], in: folder)
+        return folder
+    }
+
+    private func addOrigin(to repo: URL) -> URL {
+        let bare = root.appendingPathComponent("origin.git", isDirectory: true)
+        git(["init", "--bare", "-b", "main", bare.path], in: root)
+        git(["remote", "add", "origin", bare.path], in: repo)
+        git(["push", "origin", "main"], in: repo)
+        git(["remote", "set-head", "origin", "main"], in: repo)
+        return bare
+    }
+
+    func testCreatesWorktreeInSiblingFolderOnNewBranch() throws {
+        let repo = makeRepo()
+        let created = try Git.createWorktree(name: "add-steer-button", projectFolder: repo.path).get()
+        XCTAssertEqual(created.path, root.appendingPathComponent("app-worktrees/add-steer-button").path)
+        XCTAssertEqual(created.branch, "add-steer-button")
+        XCTAssertNil(created.fetchWarning)
+        XCTAssertEqual(Git.currentBranch(in: created.path), "add-steer-button")
+        XCTAssertTrue(Git.branchExists("add-steer-button", in: repo.path))
+    }
+
+    func testStartsFromFetchedOriginDefaultBranch() throws {
+        let repo = makeRepo()
+        let bare = addOrigin(to: repo)
+        // Another clone pushes a commit the local checkout does not have.
+        let other = root.appendingPathComponent("other", isDirectory: true)
+        git(["clone", bare.path, other.path], in: root)
+        git(["commit", "--allow-empty", "-m", "ahead"], in: other)
+        git(["push", "origin", "main"], in: other)
+        let ahead = Git.run(["rev-parse", "HEAD"], in: other.path).output
+
+        let created = try Git.createWorktree(name: "work", projectFolder: repo.path).get()
+        XCTAssertNil(created.fetchWarning)
+        XCTAssertEqual(Git.run(["rev-parse", "HEAD"], in: created.path).output, ahead)
+        // --no-track: the new branch has no upstream.
+        XCTAssertFalse(Git.run(["rev-parse", "--abbrev-ref", "work@{upstream}"], in: repo.path).succeeded)
+    }
+
+    func testFetchFailureFallsBackToLocalDefaultBranchWithWarning() throws {
+        let repo = makeRepo()
+        git(["remote", "add", "origin", root.appendingPathComponent("gone.git").path], in: repo)
+        let local = Git.run(["rev-parse", "HEAD"], in: repo.path).output
+
+        let created = try Git.createWorktree(name: "work", projectFolder: repo.path).get()
+        XCTAssertEqual(created.fetchWarning, FetchWarning(remote: "origin", defaultBranch: "main"))
+        XCTAssertEqual(Git.run(["rev-parse", "HEAD"], in: created.path).output, local)
+    }
+
+    func testNoRemoteMeansNoFetchAndNoWarning() throws {
+        let repo = makeRepo()
+        XCTAssertNil(try Git.createWorktree(name: "work", projectFolder: repo.path).get().fetchWarning)
+    }
+
+    func testDefaultBranchPrefersOriginHeadThenMainMasterThenCurrent() {
+        let repo = makeRepo(branch: "trunk")
+        XCTAssertEqual(Git.defaultBranch(in: repo.path), "trunk")
+        git(["branch", "master"], in: repo)
+        XCTAssertEqual(Git.defaultBranch(in: repo.path), "master")
+        git(["branch", "main"], in: repo)
+        XCTAssertEqual(Git.defaultBranch(in: repo.path), "main")
+    }
+
+    func testFailureReturnsGitsMessage() throws {
+        let repo = makeRepo()
+        _ = try Git.createWorktree(name: "work", projectFolder: repo.path).get()
+        // The branch already exists, so git refuses.
+        switch Git.createWorktree(name: "work", projectFolder: repo.path) {
+        case .success: XCTFail("expected a failure")
+        case .failure(let failure): XCTAssertTrue(failure.message.contains("work"), failure.message)
+        }
+    }
+
+    func testCurrentBranchOfMainCheckout() {
+        XCTAssertEqual(Git.currentBranch(in: makeRepo().path), "main")
+    }
+
+    func testProjectKnowsWhetherItIsAGitRepository() {
+        let repo = makeRepo()
+        XCTAssertTrue(Project(folderPath: repo.path).isGitRepository)
+        XCTAssertFalse(Project(folderPath: root.path).isGitRepository)
+    }
+
+    func testAgentCommandLookupUsesTheLoginShell() {
+        XCTAssertTrue(AgentCommand.isAvailable("ls", shell: "/bin/sh"))
+        XCTAssertFalse(AgentCommand.isAvailable("workbench-no-such-command", shell: "/bin/sh"))
+    }
+}

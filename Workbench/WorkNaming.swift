@@ -1,0 +1,58 @@
+import Foundation
+
+/// Names for new work, worktree paths, and the shell line that starts an agent.
+enum WorkNaming {
+    /// The first words of `prompt` as a slug, such as `add-steer-button`;
+    /// nil when the prompt has no letter or digit a branch name can hold.
+    static func slug(from prompt: String, maxWords: Int = 5, maxLength: Int = 40) -> String? {
+        let words = prompt
+            .folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current)
+            .lowercased()
+            .split(whereSeparator: { !($0.isASCII && ($0.isLetter || $0.isNumber)) })
+            .prefix(maxWords)
+        var slug = words.joined(separator: "-")
+        if slug.count > maxLength {
+            slug = String(slug.prefix(maxLength))
+            while slug.hasSuffix("-") { slug.removeLast() }
+        }
+        return slug.isEmpty ? nil : slug
+    }
+
+    /// The name of new work: the prompt's slug, or `terminal-N` / `claude-N`
+    /// with no prompt. A name `isTaken` gets a number: `add-steer-button-2`.
+    static func name(prompt: String, agent: TabAgent, isTaken: (String) -> Bool) -> String {
+        if let slug = slug(from: prompt) {
+            if !isTaken(slug) { return slug }
+            var n = 2
+            while isTaken("\(slug)-\(n)") { n += 1 }
+            return "\(slug)-\(n)"
+        }
+        var n = 1
+        while isTaken("\(agent.rawValue)-\(n)") { n += 1 }
+        return "\(agent.rawValue)-\(n)"
+    }
+
+    /// `<repo parent>/<repo>-worktrees/<name>` for the project's folder.
+    static func worktreePath(projectFolder: String, name: String) -> String {
+        let folder = projectFolder.hasSuffix("/") && projectFolder.count > 1 ? String(projectFolder.dropLast()) : projectFolder
+        let parent = (folder as NSString).deletingLastPathComponent
+        let repo = (folder as NSString).lastPathComponent
+        return ((parent as NSString).appendingPathComponent("\(repo)-worktrees") as NSString).appendingPathComponent(name)
+    }
+
+    /// `text` as one shell word: single-quoted, so the shell expands nothing.
+    /// Control characters other than newline and tab never reach the terminal.
+    static func shellQuote(_ text: String) -> String {
+        let cleaned = String(String.UnicodeScalarView(text.unicodeScalars.filter {
+            $0 == "\n" || $0 == "\t" || ($0.value >= 0x20 && $0.value != 0x7F)
+        }))
+        return "'" + cleaned.replacingOccurrences(of: "'", with: "'\\''") + "'"
+    }
+
+    /// The line typed into the login shell to start `command`, with the prompt
+    /// as its argument. The shell stays when the agent exits.
+    static func commandLine(command: String, prompt: String) -> String {
+        let trimmed = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? "\(command)\n" : "\(command) \(shellQuote(trimmed))\n"
+    }
+}

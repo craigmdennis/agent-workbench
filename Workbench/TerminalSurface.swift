@@ -13,7 +13,7 @@ final class TerminalSurface: NSView, ObservableObject {
     /// actor.
     nonisolated(unsafe) var ghosttySurface: ghostty_surface_t?
 
-    let projectID: UUID
+    let tabID: UUID
     weak var delegate: GhosttyRuntimeDelegate?
 
     @Published private(set) var cellSize: CGSize = .zero
@@ -24,8 +24,8 @@ final class TerminalSurface: NSView, ObservableObject {
 
     override var acceptsFirstResponder: Bool { true }
 
-    init(projectID: UUID, delegate: GhosttyRuntimeDelegate?) {
-        self.projectID = projectID
+    init(tabID: UUID, delegate: GhosttyRuntimeDelegate?) {
+        self.tabID = tabID
         self.delegate = delegate
         super.init(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
         updateTrackingAreas()

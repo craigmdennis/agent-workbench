@@ -1,0 +1,139 @@
+import Foundation
+
+struct GitResult: Sendable {
+    let status: Int32
+    let output: String
+    let error: String
+    var succeeded: Bool { status == 0 }
+}
+
+/// The fetch before a worktree failed, so it starts from the local branch (S14).
+struct FetchWarning: Equatable, Sendable {
+    let remote: String
+    let defaultBranch: String
+}
+
+struct CreatedWorktree: Equatable, Sendable {
+    let path: String
+    let branch: String
+    let fetchWarning: FetchWarning?
+}
+
+/// git through the command line (`/usr/bin/git`), which the app already needs for the user's own work.
+enum Git {
+    static let remote = "origin"
+
+    private final class Box: @unchecked Sendable { var data = Data() }
+
+    /// Runs git in `directory`. Never prompts: a credential prompt would hang with no terminal.
+    static func run(_ arguments: [String], in directory: String, timeout: TimeInterval = 30) -> GitResult {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+        process.arguments = arguments
+        process.currentDirectoryURL = URL(fileURLWithPath: directory)
+        var environment = ProcessInfo.processInfo.environment
+        environment["GIT_TERMINAL_PROMPT"] = "0"
+        if environment["GIT_SSH_COMMAND"] == nil { environment["GIT_SSH_COMMAND"] = "ssh -o BatchMode=yes" }
+        process.environment = environment
+        let out = Pipe(), err = Pipe()
+        process.standardOutput = out
+        process.standardError = err
+        do { try process.run() } catch {
+            return GitResult(status: -1, output: "", error: error.localizedDescription)
+        }
+        let errBox = Box(), group = DispatchGroup()
+        group.enter()
+        DispatchQueue.global().async {
+            errBox.data = err.fileHandleForReading.readDataToEndOfFile()
+            group.leave()
+        }
+        DispatchQueue.global().asyncAfter(deadline: .now() + timeout) {
+            if process.isRunning { process.terminate() }
+        }
+        let outData = out.fileHandleForReading.readDataToEndOfFile()
+        group.wait()
+        process.waitUntilExit()
+        return GitResult(
+            status: process.terminationStatus,
+            output: String(decoding: outData, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines),
+            error: String(decoding: errBox.data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    static func currentBranch(in folder: String) -> String? {
+        let result = run(["branch", "--show-current"], in: folder)
+        if result.succeeded, !result.output.isEmpty { return result.output }
+        let head = run(["rev-parse", "--short", "HEAD"], in: folder)
+        return head.succeeded && !head.output.isEmpty ? head.output : nil
+    }
+
+    static func hasRemote(in folder: String) -> Bool {
+        run(["remote", "get-url", remote], in: folder).succeeded
+    }
+
+    static func branchExists(_ name: String, in folder: String) -> Bool {
+        run(["rev-parse", "--verify", "--quiet", "refs/heads/\(name)"], in: folder).succeeded
+    }
+
+    /// The repository's default branch: what `origin/HEAD` names, else `main` or
+    /// `master`, else the checked-out branch.
+    static func defaultBranch(in folder: String) -> String? {
+        let head = run(["symbolic-ref", "--short", "refs/remotes/\(remote)/HEAD"], in: folder)
+        if head.succeeded, head.output.hasPrefix("\(remote)/") {
+            return String(head.output.dropFirst(remote.count + 1))
+        }
+        for name in ["main", "master"] where branchExists(name, in: folder) { return name }
+        return currentBranch(in: folder)
+    }
+
+    /// `git worktree add -b <name> <repo parent>/<repo>-worktrees/<name>` from
+    /// `origin/<default>` after a fetch, or from the local default branch when
+    /// the fetch fails. Failure returns git's own message (S13).
+    static func createWorktree(name: String, projectFolder: String) -> Result<CreatedWorktree, GitFailure> {
+        guard let base = defaultBranch(in: projectFolder) else {
+            return .failure(GitFailure(message: ""))
+        }
+        var start = base
+        var warning: FetchWarning?
+        if hasRemote(in: projectFolder) {
+            if run(["fetch", remote], in: projectFolder, timeout: 60).succeeded {
+                let remoteRef = "\(remote)/\(base)"
+                if run(["rev-parse", "--verify", "--quiet", "refs/remotes/\(remoteRef)"], in: projectFolder).succeeded {
+                    start = remoteRef
+                }
+            } else {
+                warning = FetchWarning(remote: remote, defaultBranch: base)
+            }
+        }
+        let path = WorkNaming.worktreePath(projectFolder: projectFolder, name: name)
+        // --no-track: the new branch must not pull from, or push to, the default branch.
+        let result = run(["worktree", "add", "--no-track", "-b", name, path, start], in: projectFolder)
+        guard result.succeeded else { return .failure(GitFailure(message: result.error)) }
+        return .success(CreatedWorktree(path: path, branch: name, fetchWarning: warning))
+    }
+}
+
+struct GitFailure: Error, Equatable, Sendable {
+    /// git's message; empty when git returned none.
+    let message: String
+}
+
+/// Finds an agent's command the way the user's own shell does (S15).
+enum AgentCommand {
+    /// Whether the user's login shell finds `command`: it reads the PATH the
+    /// user's profile sets (`claude` lives in `~/.local/bin`), and an alias or
+    /// function counts as found, as it does when typed.
+    static func isAvailable(_ command: String, shell: String = ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh") -> Bool {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: shell)
+        process.arguments = ["-l", "-i", "-c", "command -v \(command)"]
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        process.standardInput = FileHandle.nullDevice
+        do { try process.run() } catch { return false }
+        DispatchQueue.global().asyncAfter(deadline: .now() + 10) {
+            if process.isRunning { process.terminate() }
+        }
+        process.waitUntilExit()
+        return process.terminationStatus == 0
+    }
+}

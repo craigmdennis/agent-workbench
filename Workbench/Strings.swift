@@ -17,6 +17,39 @@ enum L10n {
     static let removeProject = String(localized: "removeProject")
     static let openConfiguration = String(localized: "openConfiguration")
     static let tryAgain = String(localized: "tryAgain")
+    static let newTab = String(localized: "newTab")
+    static let promptPlaceholder = String(localized: "promptPlaceholder")
+    static let promptLabel = String(localized: "promptLabel")
+    static let createWorktree = String(localized: "createWorktree")
+    static let hintWorktree = String(localized: "hintWorktree")
+    static let hintMainCheckout = String(localized: "hintMainCheckout")
+    static let agentTerminal = String(localized: "agentTerminal")
+    static let agentClaude = String(localized: "agentClaude")
+    static let startTerminalLabel = String(localized: "startTerminalLabel")
+    static let startClaudeLabel = String(localized: "startClaudeLabel")
+    static let tipTerminalWorktree = String(localized: "tipTerminalWorktree")
+    static let tipClaudeWorktree = String(localized: "tipClaudeWorktree")
+    static let tipTerminalMain = String(localized: "tipTerminalMain")
+    static let tipClaudeMain = String(localized: "tipClaudeMain")
+    static let tipTerminalFolder = String(localized: "tipTerminalFolder")
+    static let tipClaudeFolder = String(localized: "tipClaudeFolder")
+    static let noGitLine = String(localized: "noGitLine")
+    static let mainInUseBody = String(localized: "mainInUseBody")
+    static let progressWorktreeAccessible = String(localized: "progressWorktreeAccessible")
+    static let badgeWorktree = String(localized: "badgeWorktree")
+    static let badgeFolder = String(localized: "badgeFolder")
+    static let badgeMainTooltip = String(localized: "badgeMainTooltip")
+    static let pathTooltip = String(localized: "pathTooltip")
+    static let renameTooltip = String(localized: "renameTooltip")
+    static let closeTooltip = String(localized: "closeTooltip")
+    static let closeAlertTitle = String(localized: "closeAlertTitle")
+    static let closeAlertBody = String(localized: "closeAlertBody")
+    static let closeAlertClose = String(localized: "closeAlertClose")
+    static let worktreeErrorEmpty = String(localized: "worktreeErrorEmpty")
+    static let worktreeErrorBody = String(localized: "worktreeErrorBody")
+    static let commandNotFoundBody = String(localized: "commandNotFoundBody")
+    static let missingTabBody = String(localized: "missingTabBody")
+    static let closeTabButton = String(localized: "closeTabButton")
 
     static func duplicateTitle(folder: String, other: String) -> String {
         String.localizedStringWithFormat(NSLocalizedString("duplicateTitle", comment: ""), folder, other)
@@ -40,5 +73,65 @@ enum L10n {
 
     static func failedToStartNoError(folder: String) -> String {
         String.localizedStringWithFormat(NSLocalizedString("failedToStartNoError", comment: ""), folder)
+    }
+
+    static func mainInUseTitle(_ a0: String) -> String {
+        String.localizedStringWithFormat(NSLocalizedString("mainInUseTitle", comment: ""), a0)
+    }
+
+    static func mainInUseAccessible(_ a0: String) -> String {
+        String.localizedStringWithFormat(NSLocalizedString("mainInUseAccessible", comment: ""), a0)
+    }
+
+    static func progressWorktree(_ a0: String) -> String {
+        String.localizedStringWithFormat(NSLocalizedString("progressWorktree", comment: ""), a0)
+    }
+
+    static func progressStarting(_ a0: String) -> String {
+        String.localizedStringWithFormat(NSLocalizedString("progressStarting", comment: ""), a0)
+    }
+
+    static func badgeMainAccessible(_ a0: String) -> String {
+        String.localizedStringWithFormat(NSLocalizedString("badgeMainAccessible", comment: ""), a0)
+    }
+
+    static func branchTooltip(_ a0: String) -> String {
+        String.localizedStringWithFormat(NSLocalizedString("branchTooltip", comment: ""), a0)
+    }
+
+    static func agentTooltip(_ a0: String) -> String {
+        String.localizedStringWithFormat(NSLocalizedString("agentTooltip", comment: ""), a0)
+    }
+
+    static func pathAccessible(_ a0: String) -> String {
+        String.localizedStringWithFormat(NSLocalizedString("pathAccessible", comment: ""), a0)
+    }
+
+    static func renameAccessible(_ a0: String) -> String {
+        String.localizedStringWithFormat(NSLocalizedString("renameAccessible", comment: ""), a0)
+    }
+
+    static func closeAccessible(_ a0: String) -> String {
+        String.localizedStringWithFormat(NSLocalizedString("closeAccessible", comment: ""), a0)
+    }
+
+    static func worktreeError(_ a0: String) -> String {
+        String.localizedStringWithFormat(NSLocalizedString("worktreeError", comment: ""), a0)
+    }
+
+    static func fetchWarning(_ a0: String, _ a1: String) -> String {
+        String.localizedStringWithFormat(NSLocalizedString("fetchWarning", comment: ""), a0, a1)
+    }
+
+    static func fetchWarningAccessible(_ a0: String, _ a1: String) -> String {
+        String.localizedStringWithFormat(NSLocalizedString("fetchWarningAccessible", comment: ""), a0, a1)
+    }
+
+    static func commandNotFound(_ a0: String) -> String {
+        String.localizedStringWithFormat(NSLocalizedString("commandNotFound", comment: ""), a0)
+    }
+
+    static func tryAgainAccessible(_ a0: String) -> String {
+        String.localizedStringWithFormat(NSLocalizedString("tryAgainAccessible", comment: ""), a0)
     }
 }

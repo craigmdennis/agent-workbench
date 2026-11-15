@@ -4,13 +4,13 @@ import GhosttyKit
 
 @MainActor
 protocol GhosttyRuntimeDelegate: AnyObject {
-    /// The shell of the given project's terminal ended (S9).
-    func ghosttyChildExited(projectID: UUID)
+    /// The shell of the given tab's terminal ended (S12).
+    func ghosttyChildExited(tabID: UUID)
 }
 
 /// Hosts libghostty: initialises the library, loads the Ghostty configuration,
 /// and creates one `ghostty_app_t` for the process plus one `ghostty_surface_t`
-/// per project. Modeled on the Ghostty macOS app's `Ghostty.App` and
+/// per tab. Modeled on the Ghostty macOS app's `Ghostty.App` and
 /// `Ghostty.Config` (MIT, at pinned commit cf5519b22f91).
 @MainActor
 final class GhosttyRuntime {
@@ -90,8 +90,9 @@ final class GhosttyRuntime {
 
     /// Creates a surface for `view`, starting the login shell in
     /// `workingDirectory`. `command`, when non-nil, runs in place of the login
-    /// shell (used by Debug fixtures only).
-    func newSurface(view: TerminalSurface, workingDirectory: String?, command: String?) -> ghostty_surface_t? {
+    /// shell (used by Debug fixtures only). `initialInput`, when non-nil, is typed
+    /// into the shell after it starts, so the shell stays when a program ends.
+    func newSurface(view: TerminalSurface, workingDirectory: String?, command: String?, initialInput: String? = nil) -> ghostty_surface_t? {
         guard let app else { return nil }
         var cfg = ghostty_surface_config_new()
         cfg.userdata = Unmanaged.passUnretained(view).toOpaque()
@@ -107,10 +108,13 @@ final class GhosttyRuntime {
         // returns, then free them.
         let cwd = workingDirectory.flatMap { $0.withCString { strdup($0) } }
         let cmd = command.flatMap { $0.withCString { strdup($0) } }
+        let input = initialInput.flatMap { $0.withCString { strdup($0) } }
         defer {
             if let cwd { free(cwd) }
             if let cmd { free(cmd) }
+            if let input { free(input) }
         }
+        cfg.initial_input = input.map { UnsafePointer($0) }
         cfg.working_directory = cwd.map { UnsafePointer($0) }
         cfg.command = cmd.map { UnsafePointer($0) }
         return ghostty_surface_new(app, &cfg)
@@ -137,7 +141,7 @@ final class GhosttyRuntime {
             Task { @MainActor in
                 guard let userdata = ghostty_surface_userdata(surfacePtr) else { return }
                 let view = Unmanaged<TerminalSurface>.fromOpaque(userdata).takeUnretainedValue()
-                view.delegate?.ghosttyChildExited(projectID: view.projectID)
+                view.delegate?.ghosttyChildExited(tabID: view.tabID)
             }
             return true
 

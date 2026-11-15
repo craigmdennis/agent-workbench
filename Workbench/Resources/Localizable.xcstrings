@@ -1,15 +1,9 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "Copy" : {
-
-    },
-    "Paste" : {
-
-    },
-    "Select All" : {
-
-    },
+    "Copy" : {},
+    "Paste" : {},
+    "Select All" : {},
     "addAnyway" : {
       "localizations" : {
         "en" : {
@@ -20,12 +14,172 @@
         }
       }
     },
+    "agentClaude" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Claude"
+          }
+        }
+      }
+    },
+    "agentTerminal" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Terminal"
+          }
+        }
+      }
+    },
+    "agentTooltip" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agent: %@"
+          }
+        }
+      }
+    },
+    "badgeFolder" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Folder, no git repository"
+          }
+        }
+      }
+    },
+    "badgeMainAccessible" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Main checkout, branch %@"
+          }
+        }
+      }
+    },
+    "badgeMainTooltip" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Main checkout, shared with other tabs in this repository"
+          }
+        }
+      }
+    },
+    "badgeWorktree" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Worktree"
+          }
+        }
+      }
+    },
+    "branchTooltip" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Branch %@"
+          }
+        }
+      }
+    },
     "cancel" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cancel"
+          }
+        }
+      }
+    },
+    "closeAccessible" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close tab %@"
+          }
+        }
+      }
+    },
+    "closeAlertBody" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The terminal session in this tab will end. Its folder and branch stay on disk."
+          }
+        }
+      }
+    },
+    "closeAlertClose" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close"
+          }
+        }
+      }
+    },
+    "closeAlertTitle" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close Tab?"
+          }
+        }
+      }
+    },
+    "closeTabButton" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close Tab"
+          }
+        }
+      }
+    },
+    "closeTooltip" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close tab"
+          }
+        }
+      }
+    },
+    "commandNotFound" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: command not found"
+          }
+        }
+      }
+    },
+    "commandNotFoundBody" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The shell did not find it on your PATH. Install it or add it to your PATH, then try again."
           }
         }
       }
@@ -48,6 +202,16 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "createWorktree" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Create a new worktree"
           }
         }
       }
@@ -92,6 +256,46 @@
         }
       }
     },
+    "fetchWarning" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not reach %@. This worktree starts from your local %@, which may be behind. Pull or rebase later."
+          }
+        }
+      }
+    },
+    "fetchWarningAccessible" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Warning: Could not reach %@. This worktree starts from your local %@, which may be behind. Pull or rebase later."
+          }
+        }
+      }
+    },
+    "hintMainCheckout" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Runs in the main checkout, shared with other tabs there."
+          }
+        }
+      }
+    },
+    "hintWorktree" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Named from the first words of the prompt."
+          }
+        }
+      }
+    },
     "locateFolder" : {
       "localizations" : {
         "en" : {
@@ -102,12 +306,52 @@
         }
       }
     },
+    "mainInUseAccessible" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Warning: %@ already runs in the main checkout"
+          }
+        }
+      }
+    },
+    "mainInUseBody" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Both tabs will change the same files."
+          }
+        }
+      }
+    },
+    "mainInUseTitle" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ already runs in the main checkout"
+          }
+        }
+      }
+    },
     "missingBody" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Locate the folder to start a terminal in it again, or remove the project."
+          }
+        }
+      }
+    },
+    "missingTabBody" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A terminal cannot start in this tab. Close the tab to remove it."
           }
         }
       }
@@ -142,6 +386,26 @@
         }
       }
     },
+    "newTab" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New tab"
+          }
+        }
+      }
+    },
+    "noGitLine" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This folder is no git repository, so work runs in the folder itself."
+          }
+        }
+      }
+    },
     "noProjectsBody" : {
       "localizations" : {
         "en" : {
@@ -172,6 +436,26 @@
         }
       }
     },
+    "pathAccessible" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Folder: %@"
+          }
+        }
+      }
+    },
+    "pathTooltip" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The full path"
+          }
+        }
+      }
+    },
     "pickerAdd" : {
       "localizations" : {
         "en" : {
@@ -192,12 +476,82 @@
         }
       }
     },
+    "progressStarting" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Starting %@…"
+          }
+        }
+      }
+    },
+    "progressWorktree" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fetching %@ and creating the worktree…"
+          }
+        }
+      }
+    },
+    "progressWorktreeAccessible" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Creating the worktree"
+          }
+        }
+      }
+    },
+    "promptLabel" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prompt"
+          }
+        }
+      }
+    },
+    "promptPlaceholder" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What do you want to work on?"
+          }
+        }
+      }
+    },
     "removeProject" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Remove Project"
+          }
+        }
+      }
+    },
+    "renameAccessible" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rename tab %@"
+          }
+        }
+      }
+    },
+    "renameTooltip" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rename tab"
           }
         }
       }
@@ -212,12 +566,132 @@
         }
       }
     },
+    "startClaudeLabel" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start Claude"
+          }
+        }
+      }
+    },
+    "startTerminalLabel" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start a terminal"
+          }
+        }
+      }
+    },
+    "tipClaudeFolder" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start Claude with this prompt in this folder."
+          }
+        }
+      }
+    },
+    "tipClaudeMain" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start Claude with this prompt in the main checkout."
+          }
+        }
+      }
+    },
+    "tipClaudeWorktree" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start Claude with this prompt in a new worktree."
+          }
+        }
+      }
+    },
+    "tipTerminalFolder" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start a terminal in this folder."
+          }
+        }
+      }
+    },
+    "tipTerminalMain" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start a terminal in the main checkout."
+          }
+        }
+      }
+    },
+    "tipTerminalWorktree" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start a terminal in a new worktree."
+          }
+        }
+      }
+    },
     "tryAgain" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Try Again"
+          }
+        }
+      }
+    },
+    "tryAgainAccessible" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Try running %@ again"
+          }
+        }
+      }
+    },
+    "worktreeError" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not create the worktree: %@"
+          }
+        }
+      }
+    },
+    "worktreeErrorBody" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your prompt is kept. Start again when the problem is fixed."
+          }
+        }
+      }
+    },
+    "worktreeErrorEmpty" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not create the worktree: git returned no error."
           }
         }
       }

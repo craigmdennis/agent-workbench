@@ -3,23 +3,48 @@ import SwiftUI
 import AppKit
 import GhosttyKit
 
-/// What the detail column shows for a project, beyond the live terminal.
-enum ProjectTerminalStatus: Equatable {
-    case running
-    case exited            // S9 — shell ended, output stays, "Restart Shell" below
-    case missingFolder     // S11 — folder no longer exists on disk
-    case failed(String)    // S13 — the terminal could not start, with the error
+/// What a tab shows, beyond the live terminal. A tab with a folder and no entry runs.
+enum TabPhase: Equatable {
+    case newWork                      // S1 to S4, S13
+    case launching(LaunchProgress)    // S5
+    case running                      // S6, S7
+    case exited                       // S12: shell ended, output stays, "Restart Shell" below
+    case missingFolder                // S17
+    case commandNotFound(String)      // S15: the command name
+    case failedToStart(String)        // the terminal could not start, with the error
+}
+
+enum LaunchProgress: Equatable {
+    case worktree(remote: String)     // fetching and creating the worktree
+    case starting(agent: String)
+}
+
+/// The prompt and checkbox of a new-work tab, kept while the user switches tabs.
+struct NewWorkDraft: Equatable {
+    var prompt = ""
+    var createWorktree = true
+}
+
+struct CloseTabAlert: Equatable, Identifiable {
+    let tabID: UUID
+    var id: UUID { tabID }
 }
 
 /// The seed used to construct an `AppModel` (from persistence or, in Debug,
 /// from a `-state` fixture).
 struct AppInitialState {
     var store: ProjectStore
-    var configErrors: [String] = []      // S12 fixtures: the Ghostty messages to show
-    var commands: [UUID: String] = [:]   // per-project command override (S9 fixtures)
-    var failed: [UUID: String] = [:]     // project id -> error text (S13 fixtures)
-    var presentPicker: Bool = false      // S2 fixture
-    var duplicateToPresent: DuplicateAlert? = nil // S7 fixture
+    var configErrors: [String] = []                    // fixtures: the Ghostty messages to show
+    var commands: [UUID: String] = [:]                 // per-tab command override (fixtures)
+    var phases: [UUID: TabPhase] = [:]                 // per-tab phase (fixtures)
+    var launchErrors: [UUID: String] = [:]             // S13 fixtures
+    var fetchWarnings: [UUID: FetchWarning] = [:]      // S14 fixtures
+    var drafts: [UUID: NewWorkDraft] = [:]             // S2 to S4 fixtures
+    var closeAlertTab: UUID? = nil                     // S11 fixture
+    var renamingTab: UUID? = nil                       // S10 fixture
+    var presentPicker: Bool = false
+    var duplicateToPresent: DuplicateAlert? = nil
+    var persistsStore = true                           // fixtures never overwrite the user's store
 
     static func fromPersistence() -> AppInitialState {
         AppInitialState(store: ProjectPersistence.loadStore())
@@ -32,54 +57,78 @@ struct DuplicateAlert: Equatable, Identifiable {
     let otherProjectID: UUID
 }
 
+/// Where a launch runs, decided off the main actor.
+private enum PreparedFolder: Sendable {
+    case ready(path: String, branch: String?, kind: FolderKind, warning: FetchWarning?)
+    case failed(GitFailure)
+}
+
 @MainActor
 final class AppModel: ObservableObject, GhosttyRuntimeDelegate {
     @Published var store: ProjectStore
     @Published private(set) var runtime: GhosttyRuntime
-    @Published var terminalStatus: [UUID: ProjectTerminalStatus] = [:]
+    @Published var tabPhases: [UUID: TabPhase] = [:]
+    @Published var drafts: [UUID: NewWorkDraft] = [:]
+    @Published var launchErrors: [UUID: String] = [:]
+    @Published var fetchWarnings: [UUID: FetchWarning] = [:]
     @Published var configErrors: [String] = []
+    @Published var renamingTabID: UUID?
+    @Published var closeAlert: CloseTabAlert?
     /// The terminal's background from the Ghostty configuration; nil falls back to the window background.
     let terminalBackground: Color?
+    /// Light or dark, to match `terminalBackground`, so the tab bar and header stay legible on it.
+    let terminalColorScheme: ColorScheme?
     @Published var duplicateAlert: DuplicateAlert?
     @Published var isPresentingPicker = false
 
-    /// One surface per project, created once and kept alive for the app's life.
+    /// One surface per tab, created when the tab starts and kept alive until it closes.
     private(set) var surfaces: [UUID: TerminalSurface] = [:]
 
     private let commands: [UUID: String]
-    private let failedProjects: [UUID: String]
+    private var prompts: [UUID: String] = [:]
+    private let presetPhases: [UUID: TabPhase]
     private let presentPickerOnStart: Bool
     private let duplicateOnStart: DuplicateAlert?
+    private let closeAlertOnStart: UUID?
+    private let renameOnStart: UUID?
+    private let persistsStore: Bool
     private var didStart = false
 
     init(initial: AppInitialState) {
         self.store = initial.store
         self.commands = initial.commands
-        self.failedProjects = initial.failed
+        self.presetPhases = initial.phases
+        self.tabPhases = initial.phases
+        self.launchErrors = initial.launchErrors
+        self.fetchWarnings = initial.fetchWarnings
+        self.drafts = initial.drafts
         self.presentPickerOnStart = initial.presentPicker
         self.duplicateOnStart = initial.duplicateToPresent
+        self.closeAlertOnStart = initial.closeAlertTab
+        self.renameOnStart = initial.renamingTab
+        self.persistsStore = initial.persistsStore
         let runtime = GhosttyRuntime()
         self.runtime = runtime
         self.terminalBackground = runtime.background.map { Color(nsColor: $0) }
+        self.terminalColorScheme = runtime.background.map {
+            // Rec. 601 luma of the sRGB colour: below half is a dark terminal.
+            0.299 * $0.redComponent + 0.587 * $0.greenComponent + 0.114 * $0.blueComponent < 0.5 ? .dark : .light
+        }
         self.configErrors = initial.configErrors.isEmpty ? runtime.diagnostics : initial.configErrors
         runtime.delegate = self
-
     }
 
-    /// Creates every project's surface. Called once the window is up, so the
+    /// Starts every tab's terminal. Called once the window is up, so the
     /// renderer's display link can be created (creating it before the window
-    /// exists fails on macOS and leaves the terminal black).
+    /// exists fails on macOS and leaves the terminal black). A relaunched tab
+    /// starts a new login shell in its folder; Claude does not restart (S16).
     func start() {
         guard !didStart else { return }
         didStart = true
 
-        for (projectID, error) in failedProjects {
-            terminalStatus[projectID] = .failed(error)
-        }
-
-        for project in store.projects {
-            if store.folderIsMissing(project) { terminalStatus[project.id] = .missingFolder }
-            createSurface(for: project)
+        store.ensureTabs()
+        for tab in store.allTabs where !tab.isNewWork && presetPhases[tab.id] == nil {
+            startSurface(for: tab)
         }
         applySelection()
 
@@ -89,48 +138,82 @@ final class AppModel: ObservableObject, GhosttyRuntimeDelegate {
         if let duplicate = duplicateOnStart {
             DispatchQueue.main.async { [weak self] in self?.duplicateAlert = duplicate }
         }
+        if let id = closeAlertOnStart {
+            DispatchQueue.main.async { [weak self] in self?.closeAlert = CloseTabAlert(tabID: id) }
+        }
+        renamingTabID = renameOnStart
     }
+
+    // MARK: - Tab state
+
+    func phase(of tab: WorkTab) -> TabPhase {
+        tabPhases[tab.id] ?? (tab.isNewWork ? .newWork : .running)
+    }
+
+    /// Whether the tab's terminal is what the content shows.
+    func showsTerminal(_ tab: WorkTab) -> Bool {
+        switch phase(of: tab) {
+        case .running, .exited: surfaces[tab.id] != nil
+        default: false
+        }
+    }
+
+    var activeTab: WorkTab? { store.selectedProject?.selectedTab }
+
+    func draft(for tabID: UUID) -> NewWorkDraft { drafts[tabID] ?? NewWorkDraft() }
 
     // MARK: - Surfaces
 
-    private func createSurface(for project: Project) {
-        if case .failed = terminalStatus[project.id] { return }
-        guard terminalStatus[project.id] != .missingFolder else { return }
-        guard runtime.readiness == .ready else {
-            terminalStatus[project.id] = .failed("")
+    /// Starts the tab's terminal in its folder: the login shell, with `initialInput` typed into it.
+    private func startSurface(for tab: WorkTab, initialInput: String? = nil) {
+        guard let folder = tab.folderPath else { return }
+        guard FileManager.default.fileExists(atPath: folder) else {
+            tabPhases[tab.id] = .missingFolder
             return
         }
-
-        let surfaceView = TerminalSurface(projectID: project.id, delegate: self)
-        let command = commands[project.id]
+        guard runtime.readiness == .ready else {
+            tabPhases[tab.id] = .failedToStart("")
+            return
+        }
+        let surfaceView = TerminalSurface(tabID: tab.id, delegate: self)
         let surface = runtime.newSurface(
             view: surfaceView,
-            workingDirectory: project.folderPath,
-            command: command)
+            workingDirectory: folder,
+            command: commands[tab.id],
+            initialInput: initialInput)
         guard let surface else {
-            terminalStatus[project.id] = .failed("")
+            tabPhases[tab.id] = .failedToStart("")
             return
         }
         surfaceView.ghosttySurface = surface
-        surfaces[project.id] = surfaceView
-        terminalStatus[project.id] = .running
+        surfaces[tab.id] = surfaceView
+        tabPhases[tab.id] = .running
+        applySelection()
     }
 
-    private func freeSurface(for projectID: UUID) {
-        guard let surfaceView = surfaces.removeValue(forKey: projectID) else { return }
+    private func freeSurface(for tabID: UUID) {
+        guard let surfaceView = surfaces.removeValue(forKey: tabID) else { return }
         if let surface = surfaceView.ghosttySurface {
             ghostty_surface_free(surface)
         }
         surfaceView.ghosttySurface = nil
     }
 
-    /// Sets occlusion and focus on every surface to match the selection.
+    /// Sets occlusion and focus on every surface to match the selection. The
+    /// selected terminal becomes first responder; a selected non-terminal tab
+    /// takes it from a hidden terminal, so typing never reaches one.
     private func applySelection() {
-        let selectedID = store.selectedProjectID
-        for (projectID, surfaceView) in surfaces {
-            let selected = projectID == selectedID
+        let activeID = activeTab.flatMap { showsTerminal($0) ? $0.id : nil }
+        for (tabID, surfaceView) in surfaces {
+            let selected = tabID == activeID
             surfaceView.setVisible(selected)
             surfaceView.setFocused(selected)
+        }
+        guard let window = NSApp.keyWindow ?? NSApp.windows.first(where: { $0.isVisible }) else { return }
+        if let activeID, let view = surfaces[activeID] {
+            window.makeFirstResponder(view)
+        } else if window.firstResponder is TerminalSurface {
+            window.makeFirstResponder(nil)
         }
     }
 
@@ -138,6 +221,157 @@ final class AppModel: ObservableObject, GhosttyRuntimeDelegate {
 
     func select(projectID: UUID) {
         store.selectedProjectID = projectID
+        applySelection()
+        persist()
+    }
+
+    func select(tabID: UUID) {
+        guard let project = store.project(containingTab: tabID) else { return }
+        store.selectTab(tabID, in: project.id)
+        renamingTabID = nil
+        applySelection()
+        persist()
+    }
+
+    /// The `plus` button: a new-work tab in the selected project.
+    func addTab() {
+        guard let id = store.selectedProjectID else { return }
+        store.addNewWorkTab(to: id)
+        renamingTabID = nil
+        applySelection()
+        persist()
+    }
+
+    // MARK: - Launch (S5)
+
+    /// Starts the new-work tab's work: names it, creates the worktree when
+    /// asked, then starts the terminal in the folder.
+    func launch(tabID: UUID, agent: TabAgent) {
+        guard let project = store.project(containingTab: tabID),
+              let tab = store.tab(tabID), phase(of: tab) == .newWork else { return }
+        let draft = draft(for: tabID)
+        let prompt = draft.prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        let useWorktree = project.isGitRepository && draft.createWorktree
+        let isRepository = project.isGitRepository
+        let projectFolder = project.folderPath
+        let used = Set(project.tabs.filter { $0.id != tabID }.map(\.name))
+        let name = WorkNaming.name(prompt: prompt, agent: agent) { candidate in
+            used.contains(candidate) || (useWorktree
+                && (Git.branchExists(candidate, in: projectFolder)
+                    || FileManager.default.fileExists(atPath: WorkNaming.worktreePath(projectFolder: projectFolder, name: candidate))))
+        }
+
+        launchErrors[tabID] = nil
+        prompts[tabID] = prompt
+        store.updateTab(tabID) { $0.name = name; $0.agent = agent }
+        tabPhases[tabID] = .launching(useWorktree
+            ? .worktree(remote: Git.remote)
+            : .starting(agent: agent.displayName))
+
+        Task { [weak self] in
+            let prepared = await Task.detached { () -> PreparedFolder in
+                if useWorktree {
+                    switch Git.createWorktree(name: name, projectFolder: projectFolder) {
+                    case .success(let created):
+                        return .ready(path: created.path, branch: created.branch, kind: .worktree, warning: created.fetchWarning)
+                    case .failure(let failure):
+                        return .failed(failure)
+                    }
+                }
+                if isRepository {
+                    return .ready(path: projectFolder, branch: Git.currentBranch(in: projectFolder), kind: .mainCheckout, warning: nil)
+                }
+                return .ready(path: projectFolder, branch: nil, kind: .folder, warning: nil)
+            }.value
+            self?.finishLaunch(tabID: tabID, prepared)
+        }
+    }
+
+    private func finishLaunch(tabID: UUID, _ prepared: PreparedFolder) {
+        switch prepared {
+        case .failed(let failure):
+            // S13: back to the new-work tab, with the prompt kept.
+            store.updateTab(tabID) { $0.name = "" }
+            launchErrors[tabID] = failure.message
+            tabPhases[tabID] = .newWork
+        case .ready(let path, let branch, let kind, let warning):
+            store.updateTab(tabID) { $0.folderPath = path; $0.branch = branch; $0.kind = kind }
+            fetchWarnings[tabID] = warning
+            persist()
+            startAgent(tabID: tabID)
+        }
+    }
+
+    /// Starts the tab's terminal. For an agent it first checks that the user's
+    /// shell finds the command (S15), then types the command into the login shell.
+    private func startAgent(tabID: UUID) {
+        guard let tab = store.tab(tabID) else { return }
+        guard let command = tab.agent.command else {
+            startSurface(for: tab)
+            return
+        }
+        tabPhases[tabID] = .launching(.starting(agent: tab.agent.displayName))
+        let line = WorkNaming.commandLine(command: command, prompt: prompts[tabID] ?? "")
+        Task { [weak self] in
+            let found = await Task.detached { AgentCommand.isAvailable(command) }.value
+            guard let self, let tab = self.store.tab(tabID) else { return }
+            if found {
+                self.startSurface(for: tab, initialInput: line)
+            } else {
+                self.tabPhases[tabID] = .commandNotFound(command)
+            }
+        }
+    }
+
+    /// S15 "Try Again": the same command with the same prompt.
+    func retryAgent(tabID: UUID) {
+        startAgent(tabID: tabID)
+    }
+
+    // MARK: - S10 / rename
+
+    func beginRename(tabID: UUID) {
+        guard let tab = store.tab(tabID), !tab.isNewWork else { return }
+        renamingTabID = tabID
+    }
+
+    /// Enter saves. The worktree and branch keep their names.
+    func commitRename(tabID: UUID, name: String) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty { store.updateTab(tabID) { $0.name = trimmed } }
+        renamingTabID = nil
+        persist()
+    }
+
+    func cancelRename() {
+        renamingTabID = nil
+    }
+
+    // MARK: - S11 / close
+
+    /// Closes the tab, asking first when Ghostty says a process is running.
+    func requestClose(tabID: UUID) {
+        guard let tab = store.tab(tabID) else { return }
+        if case .launching = phase(of: tab) { return }
+        if let surface = surfaces[tabID]?.ghosttySurface, phase(of: tab) == .running,
+           ghostty_surface_needs_confirm_quit(surface) {
+            closeAlert = CloseTabAlert(tabID: tabID)
+        } else {
+            closeTab(tabID: tabID)
+        }
+    }
+
+    /// Ends the terminal and removes the tab. The worktree and branch stay on disk.
+    func closeTab(tabID: UUID) {
+        closeAlert = nil
+        if renamingTabID == tabID { renamingTabID = nil }
+        freeSurface(for: tabID)
+        tabPhases.removeValue(forKey: tabID)
+        drafts.removeValue(forKey: tabID)
+        launchErrors.removeValue(forKey: tabID)
+        fetchWarnings.removeValue(forKey: tabID)
+        prompts.removeValue(forKey: tabID)
+        store.closeTab(tabID)
         applySelection()
         persist()
     }
@@ -172,8 +406,7 @@ final class AppModel: ObservableObject, GhosttyRuntimeDelegate {
             duplicateAlert = DuplicateAlert(folder: folderPath, otherProjectID: existing.id)
             return
         }
-        let project = store.addProject(folderPath: folderPath)
-        createSurface(for: project)
+        store.addProject(folderPath: folderPath)
         applySelection()
         persist()
     }
@@ -182,8 +415,7 @@ final class AppModel: ObservableObject, GhosttyRuntimeDelegate {
     func addProjectAnyway() {
         guard let duplicate = duplicateAlert else { return }
         duplicateAlert = nil
-        let project = store.addProject(folderPath: duplicate.folder)
-        createSurface(for: project)
+        store.addProject(folderPath: duplicate.folder)
         applySelection()
         persist()
     }
@@ -195,21 +427,27 @@ final class AppModel: ObservableObject, GhosttyRuntimeDelegate {
     // MARK: - S14 / removing a project
 
     func removeProject(id: UUID) {
-        freeSurface(for: id)
-        terminalStatus.removeValue(forKey: id)
+        for tab in store.projects.first(where: { $0.id == id })?.tabs ?? [] {
+            freeSurface(for: tab.id)
+            tabPhases.removeValue(forKey: tab.id)
+            drafts.removeValue(forKey: tab.id)
+            launchErrors.removeValue(forKey: tab.id)
+            fetchWarnings.removeValue(forKey: tab.id)
+            prompts.removeValue(forKey: tab.id)
+        }
         store.removeProject(id: id)
         applySelection()
         persist()
     }
 
-    // MARK: - S9 / restart shell
+    // MARK: - S12 / restart shell
 
-    func restartShell(projectID: UUID) {
-        guard let project = store.projects.first(where: { $0.id == projectID }) else { return }
-        freeSurface(for: projectID)
-        terminalStatus[projectID] = .running
-        createSurface(for: project)
-        applySelection()
+    /// A new login shell in the tab's folder. Claude does not restart.
+    func restartShell(tabID: UUID) {
+        guard let tab = store.tab(tabID) else { return }
+        freeSurface(for: tabID)
+        tabPhases[tabID] = .running
+        startSurface(for: tab)
     }
 
     // MARK: - S11 / locate folder
@@ -233,29 +471,27 @@ final class AppModel: ObservableObject, GhosttyRuntimeDelegate {
     private func relocate(projectID: UUID, to path: String) {
         guard let index = store.projects.firstIndex(where: { $0.id == projectID }) else { return }
         store.projects[index].folderPath = path
-        terminalStatus[projectID] = .running
-        createSurface(for: store.projects[index])
-        applySelection()
         persist()
     }
 
-    // MARK: - GhosttyRuntimeDelegate (S9)
+    // MARK: - GhosttyRuntimeDelegate (S12)
 
-    func ghosttyChildExited(projectID: UUID) {
-        guard terminalStatus[projectID] == .running else { return }
-        terminalStatus[projectID] = .exited
+    func ghosttyChildExited(tabID: UUID) {
+        guard tabPhases[tabID] == .running else { return }
+        tabPhases[tabID] = .exited
     }
 
     // MARK: - Persistence
 
     func persist() {
+        guard persistsStore else { return }
         try? ProjectPersistence.saveStore(store)
     }
 
     // MARK: - Edit actions (Copy / Paste / Select All)
 
     func performEditAction(_ action: String) {
-        guard let id = store.selectedProjectID,
+        guard let id = activeTab?.id,
               let surfaceView = surfaces[id],
               let surface = surfaceView.ghosttySurface else { return }
         let length = UInt(action.lengthOfBytes(using: .utf8))
