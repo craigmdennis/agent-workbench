@@ -71,7 +71,16 @@ struct WorkbenchApp: App {
             ContentView(model: model)
         }
         .commands {
-            SidebarCommands()
+            // Replaces the system's Control-Command-S item (decision 32).
+            CommandGroup(before: .sidebar) {
+                Button(model.sidebarVisible ? L10n.hideSidebar : L10n.showSidebar) { model.toggleSidebar() }
+                    .keyboardShortcut("b", modifiers: .command)
+                Button(model.anySidebarVisible ? L10n.hideSidebars : L10n.showSidebars) { model.toggleAllSidebars() }
+                    .keyboardShortcut(".", modifiers: .command)
+                Button(L10n.focusProjects) { model.focusProjects() }
+                    .keyboardShortcut("e", modifiers: [.command, .shift])
+                Divider()
+            }
 
             CommandGroup(after: .newItem) {
                 Button("New Tab") { model.addTab() }

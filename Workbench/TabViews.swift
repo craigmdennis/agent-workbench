@@ -3,19 +3,40 @@ import AppKit
 
 // MARK: - Tab bar (S1, S8, S9, S10, S11)
 
+/// The tab bar's sizes, outside the view so they can be tested.
+enum TabBarLayout {
+    static let maxTabWidth: CGFloat = 200
+    static let plusWidth: CGFloat = 28
+    static let spacing: CGFloat = 2
+    static let edge: CGFloat = 6
+    /// The traffic lights and the sidebar toggle at the start of the title bar.
+    /// Measured on macOS 26: the toggle's glass platter ends at x = 144.
+    static let windowControlsWidth: CGFloat = 144
+
+    /// Tabs share the bar equally up to 200 pt. With many open they shrink with
+    /// no minimum, so the row never overflows and `plus` stays in the bar (decision 28).
+    static func tabWidth(barWidth: CGFloat, leadingInset: CGFloat, count: Int) -> CGFloat {
+        let tabs = CGFloat(max(count, 1))
+        // `spacing` sits after each tab, the last one before `plus`.
+        let free = barWidth - leadingInset - 2 * edge - plusWidth - spacing * tabs
+        return max(0, min(maxTabWidth, free / tabs))
+    }
+
+    /// Clears the window controls while the bar's left edge is under them. It
+    /// follows the bar's position on every frame of the sidebar's slide, so the
+    /// tabs move one way only, with the sidebar (decision 29).
+    static func leadingInset(barMinX: CGFloat) -> CGFloat {
+        max(0, windowControlsWidth - barMinX)
+    }
+}
+
 /// The tab bar sits in the window's title bar row, above the content column
-/// (decision 15). `height` is the title bar's height; `leadingInset` clears the
-/// traffic lights and the sidebar toggle while the sidebar is hidden.
+/// (decision 15). `height` is the title bar's height. The bar never scrolls.
 struct TabBarView: View {
     let project: Project
     @ObservedObject var model: AppModel
     var height: CGFloat = 34
-    var leadingInset: CGFloat = 0
-
-    private let maxTabWidth: CGFloat = 200
-    private let minTabWidth: CGFloat = 80
-    private let plusWidth: CGFloat = 28
-    private let spacing: CGFloat = 2
+    @FocusState private var focusedTab: UUID?
 
     private var activeTabID: UUID? { project.selectedTab?.id }
 
@@ -25,38 +46,31 @@ struct TabBarView: View {
 
     var body: some View {
         GeometryReader { geo in
-            // Tabs share the width equally, up to a maximum.
-            let count = CGFloat(max(project.tabs.count, 1))
-            let share = (geo.size.width - leadingInset - plusWidth - spacing * (count + 1) - 12) / count
-            let width = min(maxTabWidth, max(minTabWidth, share))
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: spacing) {
-                    ForEach(project.tabs) { tab in
-                        TabItemView(tab: tab, selected: tab.id == activeTabID, model: model)
-                            .frame(width: width)
-                            .probeFrame("tab-\(tab.id.uuidString.prefix(4))")
-                    }
-                    Button { model.addTab() } label: {
-                        Image(systemName: "plus").frame(width: plusWidth, height: 24)
-                    }
-                    .buttonStyle(.plain)
-                    .help(L10n.newTab)
-                    .accessibilityLabel(L10n.newTab)
-                    .probeFrame("plus")
+            let inset = TabBarLayout.leadingInset(barMinX: geo.frame(in: .global).minX)
+            let width = TabBarLayout.tabWidth(barWidth: geo.size.width, leadingInset: inset, count: project.tabs.count)
+            HStack(spacing: TabBarLayout.spacing) {
+                ForEach(project.tabs) { tab in
+                    TabItemView(tab: tab, selected: tab.id == activeTabID, model: model,
+                                width: width, focusedTab: $focusedTab)
+                        .probeFrame("tab-\(tab.id.uuidString.prefix(4))")
                 }
-                .padding(.leading, 6 + leadingInset)
-                .padding(.trailing, 6)
-                .frame(minWidth: geo.size.width, minHeight: geo.size.height, alignment: .leading)
-                // Empty parts of the row still move and zoom the window.
-                .background(TitleBarDragArea())
+                Button { model.addTab() } label: {
+                    Image(systemName: "plus").frame(width: TabBarLayout.plusWidth, height: 24)
+                }
+                .buttonStyle(HoverButtonStyle())
+                .keyboardFocusable { model.addTab() }
+                .help(L10n.newTab)
+                .accessibilityLabel(L10n.newTab)
+                .probeFrame("plus")
             }
-            // The row is inside the title bar's safe area, and the scroll view
-            // would otherwise inset its content by it and draw a scroll-edge
-            // effect over the bar's top edge.
-            .contentMargins(0, for: .scrollContent)
-            .scrollEdgeEffectHidden(true, for: .all)
+            .padding(.leading, TabBarLayout.edge + inset)
+            .padding(.trailing, TabBarLayout.edge)
+            .frame(width: geo.size.width, height: geo.size.height, alignment: .leading)
+            // Empty parts of the row still move and zoom the window.
+            .background(TitleBarDragArea())
         }
         .frame(height: height)
+        .onChange(of: focusedTab) { _, id in model.focusedTabID = id }
         .terminalChrome(model: model, active: showsTerminal)
         .probeFrame("bar")
         #if DEBUG
@@ -68,6 +82,42 @@ struct TabBarView: View {
                 message: Text(L10n.closeAlertBody),
                 primaryButton: .default(Text(L10n.closeAlertClose)) { model.closeTab(tabID: alert.tabID) },
                 secondaryButton: .cancel(Text(L10n.cancel)))
+        }
+    }
+}
+
+extension View {
+    /// Rule 7: a button is a Tab stop even with the system's keyboard navigation
+    /// off, and Space runs it, as it does a focused button. With keyboard
+    /// navigation on, the button takes focus itself.
+    func keyboardFocusable(_ action: @escaping () -> Void) -> some View {
+        focusable(!NSApp.isFullKeyboardAccessEnabled)
+            .onKeyPress(.space) {
+                action()
+                return .handled
+            }
+    }
+}
+
+/// A borderless button with a subtle fill under the pointer, as macOS draws
+/// behind toolbar and source list items (rule 6).
+struct HoverButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HoverBody(configuration: configuration)
+    }
+
+    private struct HoverBody: View {
+        let configuration: ButtonStyleConfiguration
+        @State private var hovering = false
+        @Environment(\.isEnabled) private var isEnabled
+
+        var body: some View {
+            configuration.label
+                .contentShape(Rectangle())
+                .background(
+                    RoundedRectangle(cornerRadius: 5)
+                        .fill(Color.primary.opacity(!isEnabled ? 0 : configuration.isPressed ? 0.14 : hovering ? 0.08 : 0)))
+                .onHover { hovering = $0 }
         }
     }
 }
@@ -99,6 +149,8 @@ struct TabItemView: View {
     let tab: WorkTab
     let selected: Bool
     @ObservedObject var model: AppModel
+    let width: CGFloat
+    var focusedTab: FocusState<UUID?>.Binding
     @State private var hovering = false
     @State private var draftName = ""
     @FocusState private var fieldFocused: Bool
@@ -133,41 +185,66 @@ struct TabItemView: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .probeFrame("title-\(tab.id.uuidString.prefix(4))")
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
                     .help(displayName)
             }
             if !isRenaming {
                 if hovering && !tab.isNewWork {
-                    Button { model.beginRename(tabID: tab.id) } label: {
-                        Image(systemName: "pencil")
+                    iconButton("pencil", help: L10n.renameTooltip, label: L10n.renameAccessible(displayName)) {
+                        model.beginRename(tabID: tab.id)
                     }
-                    .buttonStyle(.plain)
-                    .help(L10n.renameTooltip)
-                    .accessibilityLabel(L10n.renameAccessible(displayName))
                 }
                 // The close button shows at all times (decision 13), except while the tab launches.
                 if !isLaunching {
-                    Button { model.requestClose(tabID: tab.id) } label: {
-                        Image(systemName: "xmark")
+                    iconButton("xmark", help: L10n.closeTooltip, label: L10n.closeAccessible(displayName)) {
+                        model.requestClose(tabID: tab.id)
                     }
-                    .buttonStyle(.plain)
-                    .help(L10n.closeTooltip)
-                    .accessibilityLabel(L10n.closeAccessible(displayName))
                 }
             }
         }
         .font(.callout)
-        .padding(.horizontal, 8)
-        .frame(height: 26)
+        // Many open tabs leave little room: the close button keeps its place.
+        .padding(.horizontal, width < 40 ? 3 : 8)
+        .frame(width: width, height: 26)
         .background(
             RoundedRectangle(cornerRadius: 6)
                 .fill(Color.primary.opacity(selected ? 0.14 : hovering ? 0.07 : 0)))
+        .clipShape(RoundedRectangle(cornerRadius: 6))
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
-        .onTapGesture { model.select(tabID: tab.id) }
+        .onTapGesture {
+            // A click selects the tab; the keyboard focus goes where selection puts it.
+            focusedTab.wrappedValue = nil
+            model.select(tabID: tab.id)
+        }
         .simultaneousGesture(TapGesture(count: 2).onEnded { model.beginRename(tabID: tab.id) })
+        // Each tab is one stop in the Tab order (rule 7): Return selects it,
+        // Delete closes it, asking first when S11 does.
+        .focusable(!isRenaming)
+        .focused(focusedTab, equals: tab.id)
+        .contentShape(.focusEffect, RoundedRectangle(cornerRadius: 6))
+        .onKeyPress(.return) {
+            model.select(tabID: tab.id)
+            return .handled
+        }
+        // The Delete key types U+007F on a Mac; SwiftUI's `.delete` is U+0008.
+        .onKeyPress(keys: [.delete, KeyEquivalent("\u{7F}"), .deleteForward]) { _ in
+            model.requestClose(tabID: tab.id)
+            return .handled
+        }
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    /// The tab's close and rename buttons. The tab is the Tab stop, so they are not.
+    private func iconButton(_ symbol: String, help: String, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).frame(width: 16, height: 16)
+        }
+        .buttonStyle(HoverButtonStyle())
+        .focusable(false)
+        .help(help)
+        .accessibilityLabel(label)
     }
 }
 
@@ -233,6 +310,7 @@ struct NewWorkTabView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Toggle(L10n.createWorktree, isOn: worktreeBinding)
                     .toggleStyle(.checkbox)
+                    .keyboardFocusable { worktreeBinding.wrappedValue.toggle() }
                 if let other = otherMainCheckoutTab {
                     MainCheckoutWarning(otherName: other.name)
                 } else {
@@ -266,6 +344,7 @@ struct NewWorkTabView: View {
             .frame(maxWidth: .infinity)
         }
         .controlSize(.large)
+        .keyboardFocusable { model.launch(tabID: tab.id, agent: agent) }
         .help(tooltip(for: agent))
         .accessibilityLabel(agent == .terminal ? L10n.startTerminalLabel : L10n.startClaudeLabel)
     }
@@ -424,6 +503,7 @@ struct CommandNotFoundView: View {
     var body: some View {
         TabErrorView(title: L10n.commandNotFound(command), message: L10n.commandNotFoundBody) {
             Button(L10n.tryAgain) { model.retryAgent(tabID: tab.id) }
+                .keyboardFocusable { model.retryAgent(tabID: tab.id) }
                 .accessibilityLabel(L10n.tryAgainAccessible(command))
         }
     }
@@ -439,6 +519,7 @@ struct MissingTabFolderView: View {
         TabErrorView(title: L10n.missingTitle(folder: tab.folderName, parent: tab.folderParentPath),
                      message: L10n.missingTabBody) {
             Button(L10n.closeTabButton) { model.closeTab(tabID: tab.id) }
+                .keyboardFocusable { model.closeTab(tabID: tab.id) }
                 .accessibilityLabel(L10n.closeAccessible(tab.name))
         }
     }

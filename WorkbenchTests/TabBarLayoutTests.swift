@@ -1,0 +1,47 @@
+import XCTest
+@testable import Workbench
+
+final class TabBarLayoutTests: XCTestCase {
+
+    /// The row's width: the edges, the inset, each tab with the space after it, and `plus`.
+    private func rowWidth(barWidth: CGFloat, inset: CGFloat, count: Int) -> CGFloat {
+        let tab = TabBarLayout.tabWidth(barWidth: barWidth, leadingInset: inset, count: count)
+        return 2 * TabBarLayout.edge + inset + CGFloat(count) * (tab + TabBarLayout.spacing) + TabBarLayout.plusWidth
+    }
+
+    func testFewTabsTakeTheMaximumWidth() {
+        XCTAssertEqual(TabBarLayout.tabWidth(barWidth: 1284, leadingInset: 0, count: 3), 200)
+    }
+
+    /// Decision 28: many tabs shrink below the old 80 pt minimum and never overflow, so `plus` stays in the bar.
+    func testManyTabsShrinkToFitTheBar() {
+        for (bar, inset) in [(CGFloat(1284), CGFloat(0)), (1512, 144), (260, 0), (480, 144)] {
+            for count in [1, 3, 20, 60] {
+                let width = TabBarLayout.tabWidth(barWidth: bar, leadingInset: inset, count: count)
+                XCTAssertGreaterThanOrEqual(width, 0)
+                XCTAssertLessThanOrEqual(width, TabBarLayout.maxTabWidth)
+                XCTAssertLessThanOrEqual(rowWidth(barWidth: bar, inset: inset, count: count), bar + 0.001,
+                                         "\(count) tabs overflow a \(bar) pt bar")
+            }
+        }
+        XCTAssertLessThan(TabBarLayout.tabWidth(barWidth: 1284, leadingInset: 0, count: 20), 80)
+    }
+
+    func testABarTooNarrowForAnyTabGivesZeroWidth() {
+        XCTAssertEqual(TabBarLayout.tabWidth(barWidth: 30, leadingInset: 144, count: 5), 0)
+    }
+
+    /// Decision 29: while the sidebar slides, the first tab moves one way only and stops after the window controls.
+    func testInsetFollowsTheSlideWithoutOvershoot() {
+        XCTAssertEqual(TabBarLayout.leadingInset(barMinX: 228), 0)
+        XCTAssertEqual(TabBarLayout.leadingInset(barMinX: 100), 44)
+        XCTAssertEqual(TabBarLayout.leadingInset(barMinX: 0), 144)
+        var previous = CGFloat.infinity
+        for barMinX in stride(from: CGFloat(228), through: 0, by: -1) {
+            let firstTab = barMinX + TabBarLayout.edge + TabBarLayout.leadingInset(barMinX: barMinX)
+            XCTAssertLessThanOrEqual(firstTab, previous)
+            XCTAssertGreaterThanOrEqual(firstTab, TabBarLayout.windowControlsWidth + TabBarLayout.edge)
+            previous = firstTab
+        }
+    }
+}

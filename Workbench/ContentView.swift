@@ -2,7 +2,6 @@ import SwiftUI
 
 struct ContentView: View {
     @ObservedObject var model: AppModel
-    @State private var columnVisibility = NavigationSplitViewVisibility.all
 
     /// Screenshot capture forces light or dark appearance with a
     /// `-appearance` launch argument. Debug only.
@@ -19,11 +18,11 @@ struct ContentView: View {
     }
 
     var body: some View {
-        NavigationSplitView(columnVisibility: $columnVisibility) {
+        NavigationSplitView(columnVisibility: $model.columnVisibility) {
             SidebarView(model: model)
                 .navigationSplitViewColumnWidth(min: 180, ideal: 220, max: 320)
         } detail: {
-            TerminalDetailView(model: model, sidebarHidden: columnVisibility == .detailOnly)
+            TerminalDetailView(model: model)
         }
         .navigationSplitViewStyle(.balanced)
         .toolbar(removing: .title)
@@ -52,6 +51,7 @@ struct ContentView: View {
 
 struct SidebarView: View {
     @ObservedObject var model: AppModel
+    @FocusState private var listFocused: Bool
 
     var body: some View {
         VStack(spacing: 0) {
@@ -69,6 +69,11 @@ struct SidebarView: View {
                 }
             }
             .listStyle(.sidebar)
+            .focused($listFocused)
+            // Command-Shift-E. A hidden sidebar reports itself visible when its
+            // slide ends; the list can take focus from then.
+            .onChange(of: model.sidebarFocusRequested) { focusListIfRequested() }
+            .onChange(of: model.columnVisibility) { focusListIfRequested() }
 
             Divider()
 
@@ -77,11 +82,21 @@ struct SidebarView: View {
             } label: {
                 Label(L10n.newProject, systemImage: "plus")
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 7)
-                    .contentShape(Rectangle())
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 3)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(HoverButtonStyle())
+            .keyboardFocusable { model.newProject() }
+            .padding(.horizontal, 6)
+            .padding(.vertical, 4)
+        }
+    }
+
+    private func focusListIfRequested() {
+        guard model.sidebarFocusRequested, model.sidebarVisible else { return }
+        DispatchQueue.main.async {
+            listFocused = true
+            model.sidebarFocusRequested = false
         }
     }
 
@@ -106,6 +121,8 @@ struct ProjectRowView: View {
         model.store.sharesName(with: project)
     }
 
+    @State private var hovering = false
+
     var body: some View {
         HStack(spacing: 6) {
             Image(systemName: isMissing ? "exclamationmark.triangle.fill" : "folder")
@@ -128,5 +145,15 @@ struct ProjectRowView: View {
             }
         }
         .padding(.vertical, 2)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+        .onHover { hovering = $0 }
+        // The selected row has the list's own highlight; the others take a fill
+        // under the pointer, as the list's selection would sit (rule 6).
+        .background(
+            RoundedRectangle(cornerRadius: 6)
+                .fill(Color.primary.opacity(hovering && model.store.selectedProjectID != project.id ? 0.07 : 0))
+                .padding(.horizontal, -6)
+                .padding(.vertical, -2))
     }
 }

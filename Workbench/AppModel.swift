@@ -80,6 +80,12 @@ final class AppModel: ObservableObject, GhosttyRuntimeDelegate {
     let terminalColorScheme: ColorScheme?
     @Published var duplicateAlert: DuplicateAlert?
     @Published var isPresentingPicker = false
+    /// The projects sidebar, bound to the split view's column visibility.
+    @Published var columnVisibility = NavigationSplitViewVisibility.all
+    /// Command-Shift-E: the projects list takes keyboard focus when it next can.
+    @Published var sidebarFocusRequested = false
+    /// The tab with keyboard focus in the tab bar, if any: Delete and Command-W close it.
+    var focusedTabID: UUID?
     /// Per project, the root of the git repository its folder is in; empty when it is in none (S3).
     @Published private(set) var repositoryRoots: [UUID: String] = [:]
 
@@ -135,6 +141,9 @@ final class AppModel: ObservableObject, GhosttyRuntimeDelegate {
             startSurface(for: tab)
         }
         applySelection()
+        // Again once the terminals are in the window, so the selected one has
+        // the keyboard at launch and not the first tab in the Tab order.
+        DispatchQueue.main.async { [weak self] in self?.applySelection() }
 
         if presentPickerOnStart {
             DispatchQueue.main.async { [weak self] in self?.presentPicker() }
@@ -237,6 +246,10 @@ final class AppModel: ObservableObject, GhosttyRuntimeDelegate {
             surfaceView.setFocused(selected)
         }
         guard let window = NSApp.keyWindow ?? NSApp.windows.first(where: { $0.isVisible }) else { return }
+        // A key press in the projects list or on a focused tab keeps the focus
+        // there, so the keyboard can move on from it (rule 7).
+        if NSApp.currentEvent?.type == .keyDown,
+           window.firstResponder is NSTableView || focusedTabID != nil { return }
         if let activeID, let view = surfaces[activeID] {
             window.makeFirstResponder(view)
         } else if window.firstResponder is TerminalSurface {
@@ -278,10 +291,36 @@ final class AppModel: ObservableObject, GhosttyRuntimeDelegate {
         select(tabID: tab.id)
     }
 
-    /// Command-W: closes the selected tab as its close button does, asking first when S11 does.
+    /// Command-W: closes the focused tab, or else the selected tab, as its close
+    /// button does, asking first when S11 does.
     func closeSelectedTab() {
-        guard let tab = activeTab else { return }
-        requestClose(tabID: tab.id)
+        guard let id = focusedTabID ?? activeTab?.id else { return }
+        requestClose(tabID: id)
+    }
+
+    // MARK: - Sidebars (Command-B, Command-., Command-Shift-E)
+
+    var sidebarVisible: Bool { columnVisibility != .detailOnly }
+
+    /// Command-B: the split view's own toggle, so the sidebar keeps the system slide.
+    func toggleSidebar() {
+        NSApp.sendAction(#selector(NSSplitViewController.toggleSidebar(_:)), to: nil, from: nil)
+    }
+
+    /// Whether any sidebar shows. The folder panel and the folding header join
+    /// this and `toggleAllSidebars()` when later projects add them.
+    var anySidebarVisible: Bool { sidebarVisible }
+
+    /// Command-.: hides every sidebar, or shows them all when all are hidden.
+    func toggleAllSidebars() {
+        let show = !anySidebarVisible
+        if sidebarVisible != show { toggleSidebar() }
+    }
+
+    /// Command-Shift-E: shows the projects sidebar if it is hidden, and focuses the selected project.
+    func focusProjects() {
+        if !sidebarVisible { toggleSidebar() }
+        sidebarFocusRequested = true
     }
 
     // MARK: - Launch (S5)

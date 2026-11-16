@@ -23,6 +23,9 @@ final class TerminalSurface: NSView, ObservableObject {
     private var focused = false
 
     override var acceptsFirstResponder: Bool { true }
+    /// Only the shown terminal is in the window's Tab order.
+    private var shown = false
+    override var canBecomeKeyView: Bool { shown }
 
     init(tabID: UUID, delegate: GhosttyRuntimeDelegate?) {
         self.tabID = tabID
@@ -73,6 +76,7 @@ final class TerminalSurface: NSView, ObservableObject {
     /// Sets the surface's visibility. libghostty's `ghostty_surface_set_occlusion`
     /// takes a *visible* flag: `true` renders, `false` pauses the hidden surface.
     func setVisible(_ visible: Bool) {
+        shown = visible
         guard let surface = ghosttySurface else { return }
         ghostty_surface_set_occlusion(surface, visible)
     }

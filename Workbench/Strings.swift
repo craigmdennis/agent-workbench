@@ -53,6 +53,11 @@ enum L10n {
     static let quitAlertBody = String(localized: "quitAlertBody")
     static let quitAlertQuit = String(localized: "quitAlertQuit")
     static let closeTabButton = String(localized: "closeTabButton")
+    static let showSidebar = String(localized: "showSidebar")
+    static let hideSidebar = String(localized: "hideSidebar")
+    static let showSidebars = String(localized: "showSidebars")
+    static let hideSidebars = String(localized: "hideSidebars")
+    static let focusProjects = String(localized: "focusProjects")
 
     static func duplicateTitle(folder: String, other: String) -> String {
         String.localizedStringWithFormat(NSLocalizedString("duplicateTitle", comment: ""), folder, other)

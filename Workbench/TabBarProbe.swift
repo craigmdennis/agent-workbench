@@ -14,25 +14,173 @@ extension View {
 /// Debug only: with `-probeLog <path>`, writes the view and layer tree over the
 /// tab bar, and whether the tab titles and `plus` draw, from offscreen renders
 /// of the tab bar's hosting view and of the window's frame view. It then hides
-/// the sidebar and writes the same again. Removed before the pull request.
+/// the sidebar with Command-B, logging the tab bar's position each frame, writes
+/// the same again, shows the sidebar, and logs the focus after each Tab and
+/// Shift-Tab. `-probeTabs <n>` first adds tabs up to n. Removed before the pull request.
 struct TabBarProbe: NSViewRepresentable {
     func makeNSView(context: Context) -> NSView { NSView() }
     func updateNSView(_ view: NSView, context: Context) {
         guard !Probe.started, let path = UserDefaults.standard.string(forKey: "probeLog") else { return }
         Probe.started = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
-            var log = Probe.report(view, title: "SIDEBAR SHOWN")
-            NSApp.sendAction(#selector(NSSplitViewController.toggleSidebar(_:)), to: nil, from: nil)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
-                log += Probe.report(view, title: "SIDEBAR HIDDEN")
-                try? log.write(toFile: path, atomically: true, encoding: .utf8)
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(2))
+            let launch = "== AT LAUNCH (keyWindow=\(NSApp.keyWindow === view.window)): " + (view.window.map(Probe.focusLine) ?? "-") + "\n"
+            if UserDefaults.standard.bool(forKey: "probeSidebarKeys") {
+                try? (launch + (await Probe.sidebarKeys(view))).write(toFile: path, atomically: true, encoding: .utf8)
+                return
             }
+            let wanted = UserDefaults.standard.integer(forKey: "probeTabs")
+            if let model = AppDelegate.model, wanted > 0 {
+                while (model.store.selectedProject?.tabs.count ?? wanted) < wanted { model.addTab() }
+                if let first = model.store.selectedProject?.tabs.first { model.select(tabID: first.id) }
+                try? await Task.sleep(for: .seconds(1))
+            }
+            var log = launch + Probe.report(view, title: "SIDEBAR SHOWN")
+            log += await Probe.timeline(view, title: "HIDE")
+            log += Probe.report(view, title: "SIDEBAR HIDDEN")
+            log += await Probe.timeline(view, title: "SHOW")
+            log += await Probe.focusLoop(view)
+            if UserDefaults.standard.bool(forKey: "probeActions") { log += await Probe.actions(view) }
+            try? log.write(toFile: path, atomically: true, encoding: .utf8)
         }
+    }
+}
+
+extension AppModel {
+    var focusProbe: String {
+        let tab = focusedTabID.flatMap { id in store.allTabs.first { $0.id == id } }
+        return "focusedTab=\(tab.map { $0.isNewWork && $0.name.isEmpty ? "New tab" : $0.name } ?? "-") selected=\(activeTab?.name ?? "-") sidebarVisible=\(sidebarVisible)"
     }
 }
 
 @MainActor private enum Probe {
     static var started = false
+
+    /// Posts a key press to the app, as the keyboard would.
+    static func press(_ window: NSWindow, _ characters: String, keyCode: UInt16, _ flags: NSEvent.ModifierFlags = []) {
+        for type in [NSEvent.EventType.keyDown, .keyUp] {
+            guard let event = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: flags,
+                                               timestamp: ProcessInfo.processInfo.systemUptime,
+                                               windowNumber: window.windowNumber, context: nil,
+                                               characters: characters, charactersIgnoringModifiers: characters,
+                                               isARepeat: false, keyCode: keyCode) else { continue }
+            NSApp.postEvent(event, atStart: false)
+        }
+    }
+
+    /// Command-B through the main menu's key equivalents, which works while another app is active.
+    static func toggleSidebar(_ window: NSWindow) {
+        menuKey(window, "b", keyCode: 11, .command)
+    }
+
+    static func menuKey(_ window: NSWindow, _ characters: String, keyCode: UInt16, _ flags: NSEvent.ModifierFlags) {
+        guard let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags,
+                                           timestamp: ProcessInfo.processInfo.systemUptime,
+                                           windowNumber: window.windowNumber, context: nil,
+                                           characters: characters, charactersIgnoringModifiers: characters,
+                                           isARepeat: false, keyCode: keyCode) else { return }
+        _ = NSApp.mainMenu?.performKeyEquivalent(with: event)
+    }
+
+    /// Command-Shift-E with the sidebar hidden, then Command-. twice.
+    static func sidebarKeys(_ view: NSView) async -> String {
+        guard let window = view.window else { return "" }
+        var out = "== SIDEBAR KEYS (keyWindow=\(NSApp.keyWindow === window))\n"
+        let pause = { try? await Task.sleep(for: .milliseconds(700)) }
+        toggleSidebar(window); await pause()
+        out += "  Cmd-B: " + focusLine(window) + "\n"
+        menuKey(window, "e", keyCode: 14, [.command, .shift]); await pause()
+        out += "  Cmd-Shift-E while hidden: " + focusLine(window) + "\n"
+        menuKey(window, ".", keyCode: 47, .command); await pause()
+        out += "  Cmd-.: " + focusLine(window) + "\n"
+        menuKey(window, ".", keyCode: 47, .command); await pause()
+        out += "  Cmd-. again: " + focusLine(window) + "\n"
+        return out
+    }
+
+    /// The tab bar's left edge, the first tab's left edge and `plus`, each frame for 1.2 s after a toggle.
+    static func timeline(_ view: NSView, title: String) async -> String {
+        guard let window = view.window else { return "\(title): no window\n" }
+        var out = "== TIMELINE \(title) (t ms, bar.minX, firstTab.minX, inset = firstTab - bar - 6, plus.minX..maxX, bar.maxX)\n"
+        let start = CACurrentMediaTime()
+        toggleSidebar(window)
+        var last = ""
+        while CACurrentMediaTime() - start < 1.2 {
+            let f = ProbeFrames.frames
+            let bar = f["bar"] ?? .zero
+            let first = f.filter { $0.key.hasPrefix("tab-") }.map(\.value.minX).min() ?? -1
+            let plus = f["plus"] ?? .zero
+            let line = String(format: "%.1f, %.1f, %.1f, %.1f..%.1f, %.1f", bar.minX, first, first - bar.minX - 6, plus.minX, plus.maxX, bar.maxX)
+            if line != last {
+                out += String(format: "  %4.0f, ", (CACurrentMediaTime() - start) * 1000) + line + "\n"
+                last = line
+            }
+            try? await Task.sleep(for: .milliseconds(4))
+        }
+        return out
+    }
+
+    /// The focused control after Command-Shift-E, then after each Tab, then after each Shift-Tab.
+    static func focusLoop(_ view: NSView) async -> String {
+        guard let window = view.window else { return "FOCUS: no window\n" }
+        var out = "== VIEW MENU\n"
+        if let view = NSApp.mainMenu?.items.first(where: { $0.title == "View" })?.submenu {
+            for item in view.items where !item.isSeparatorItem {
+                out += "  \(item.title) [\(item.keyEquivalentModifierMask.rawValue >> 16):\(item.keyEquivalent)]\n"
+            }
+        }
+        out += "== FOCUS (keyWindow=\(NSApp.keyWindow === window) fullKeyboardAccess=\(NSApp.isFullKeyboardAccessEnabled))\n"
+        press(window, "e", keyCode: 14, [.command, .shift])
+        try? await Task.sleep(for: .milliseconds(600))
+        out += "  start: " + focusLine(window) + "\n"
+        for step in 1...14 {
+            press(window, "\t", keyCode: 48)
+            try? await Task.sleep(for: .milliseconds(250))
+            out += "  Tab \(step): " + focusLine(window) + "\n"
+        }
+        for step in 1...14 {
+            press(window, "\u{19}", keyCode: 48, .shift)
+            try? await Task.sleep(for: .milliseconds(250))
+            out += "  Shift-Tab \(step): " + focusLine(window) + "\n"
+        }
+        return out
+    }
+
+    /// Return on a focused tab, Space on `plus` and on the checkbox, Command-W on a focused tab.
+    static func actions(_ view: NSView) async -> String {
+        guard let window = view.window, let model = AppDelegate.model else { return "ACTIONS: none\n" }
+        var out = "== ACTIONS\n"
+        func step(_ name: String, _ chars: String, _ code: UInt16, _ flags: NSEvent.ModifierFlags = []) async {
+            press(window, chars, keyCode: code, flags)
+            try? await Task.sleep(for: .milliseconds(400))
+            let draft = model.activeTab.map { model.draft(for: $0.id).createWorktree }
+            out += "  \(name): tabs=\(model.store.selectedProject?.tabs.count ?? 0) worktreeBox=\(draft.map { "\($0)" } ?? "-") closeAlert=\(model.closeAlert != nil) " + focusLine(window) + "\n"
+        }
+        await step("Cmd-Shift-E", "e", 14, [.command, .shift])
+        await step("Tab (New Project)", "\t", 48)
+        await step("Tab (first tab)", "\t", 48)
+        await step("Return", "\r", 36)
+        let count = model.store.selectedProject?.tabs.count ?? 0
+        for _ in 0..<count { await step("Tab", "\t", 48) }   // to plus
+        await step("Space on plus", " ", 49)
+        await step("Tab (prompt to checkbox)", "\t", 48)
+        await step("Space on checkbox", " ", 49)
+        await step("Cmd-Shift-E", "e", 14, [.command, .shift])
+        await step("Tab (New Project)", "\t", 48)
+        await step("Tab (first tab)", "\t", 48)
+        await step("Delete on focused first tab", "\u{7F}", 51)
+        if model.closeAlert != nil { model.closeAlert = nil }
+        await step("Tab (second tab)", "\t", 48)
+        await step("Cmd-W on focused tab", "w", 13, .command)
+        return out
+    }
+
+    static func focusLine(_ window: NSWindow) -> String {
+        var s = window.firstResponder.map { "\(type(of: $0))" } ?? "nil"
+        if let v = window.firstResponder as? NSView { s += " frame=\(v.convert(v.bounds, to: nil))" }
+        if let model = AppDelegate.model { s += " model=\(model.focusProbe)" }
+        return s
+    }
 
     static func report(_ view: NSView, title: String) -> String {
         guard let window = view.window, let frameView = window.contentView?.superview else { return "\(title): no window\n" }

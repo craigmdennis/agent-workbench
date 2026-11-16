@@ -3,12 +3,6 @@ import AppKit
 
 struct TerminalDetailView: View {
     @ObservedObject var model: AppModel
-    /// The sidebar is hidden, so the tabs start after the traffic lights and the sidebar toggle.
-    var sidebarHidden = false
-
-    /// The traffic lights and the sidebar toggle, which sit at the start of the title bar then.
-    /// Measured on macOS 26: the toggle's glass platter ends at x = 144.
-    private let windowControlsWidth: CGFloat = 144
 
     var body: some View {
         Group {
@@ -46,8 +40,7 @@ struct TerminalDetailView: View {
                 TabContentView(project: project, model: model)
                     .padding(.top, barHeight)
                     .overlay(alignment: .top) {
-                        TabBarView(project: project, model: model, height: barHeight,
-                                   leadingInset: sidebarHidden ? windowControlsWidth : 0)
+                        TabBarView(project: project, model: model, height: barHeight)
                     }
                     .ignoresSafeArea(.container, edges: .top)
             }
@@ -89,6 +82,7 @@ struct EmptyStateView: View {
             } label: {
                 Text(L10n.newProject)
             }
+            .keyboardFocusable { model.newProject() }
             Spacer()
         }
         .padding()
@@ -220,6 +214,7 @@ struct ConfigErrorBanner: View {
             Button(L10n.openConfiguration) {
                 model.openConfiguration()
             }
+            .keyboardFocusable { model.openConfiguration() }
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
@@ -238,6 +233,7 @@ struct RestartShellBar: View {
             Button(L10n.restartShell) {
                 model.restartShell(tabID: tab.id)
             }
+            .keyboardFocusable { model.restartShell(tabID: tab.id) }
             .accessibilityLabel(L10n.restartShell)
         }
         .padding(8)
@@ -268,9 +264,11 @@ struct MissingFolderView: View {
                 Button(L10n.locateFolder) {
                     model.locateFolder(projectID: project.id)
                 }
+                .keyboardFocusable { model.locateFolder(projectID: project.id) }
                 Button(L10n.removeProject) {
                     model.removeProject(id: project.id)
                 }
+                .keyboardFocusable { model.removeProject(id: project.id) }
             }
         }
         .padding()
@@ -298,6 +296,7 @@ struct FailedTerminalView: View {
             Button(L10n.tryAgain) {
                 model.restartShell(tabID: tab.id)
             }
+            .keyboardFocusable { model.restartShell(tabID: tab.id) }
         }
         .padding()
         .frame(maxWidth: .infinity, maxHeight: .infinity)
