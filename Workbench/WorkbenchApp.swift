@@ -67,6 +67,8 @@ struct WorkbenchApp: App {
         WindowGroup {
             ContentView(model: model)
         }
+        // The concept's title bar row is 42 pt; the compact toolbar is the nearest system height.
+        .windowToolbarStyle(.unifiedCompact)
         .commands {
             // Replaces the system's Control-Command-S item (decision 32).
             CommandGroup(before: .sidebar) {

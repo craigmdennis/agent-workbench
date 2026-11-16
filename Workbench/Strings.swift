@@ -6,6 +6,7 @@ enum L10n {
     static let noProjectsTitle = String(localized: "noProjectsTitle")
     static let noProjectsBody = String(localized: "noProjectsBody")
     static let newProject = String(localized: "newProject")
+    static let projectsLabel = String(localized: "projectsLabel")
     static let pickerMessage = String(localized: "pickerMessage")
     static let pickerAdd = String(localized: "pickerAdd")
     static let duplicateBody = String(localized: "duplicateBody")

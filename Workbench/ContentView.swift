@@ -17,18 +17,41 @@ struct ContentView: View {
         #endif
     }
 
+    // The sidebar and the content column share the title bar row; both run
+    // under the title bar and draw the row's hairline at its height. The
+    // sidebar is a flat column in the sidebar colour (concept `.side`), not
+    // the system's glass sidebar of `NavigationSplitView`.
     var body: some View {
-        NavigationSplitView(columnVisibility: $model.columnVisibility) {
-            SidebarView(model: model)
-                .navigationSplitViewColumnWidth(min: Theme.Size.sidebarMin, ideal: Theme.Size.sidebarIdeal,
-                                                max: Theme.Size.sidebarMax)
-        } detail: {
-            TerminalDetailView(model: model)
+        GeometryReader { geo in
+            let titleRowHeight = TabBarLayout.titleRowHeight(safeAreaTop: geo.safeAreaInsets.top)
+            HStack(spacing: 0) {
+                if model.sidebarVisible {
+                    SidebarView(model: model, titleRowHeight: titleRowHeight)
+                        .transition(.move(edge: .leading))
+                }
+                TerminalDetailView(model: model, titleRowHeight: titleRowHeight)
+            }
+            .ignoresSafeArea(.container, edges: .top)
         }
-        .navigationSplitViewStyle(.balanced)
+        .background(Theme.Palette.content)
+        .toolbar {
+            ToolbarItem(placement: .navigation) {
+                let label = model.sidebarVisible ? L10n.hideSidebar : L10n.showSidebar
+                IconButton(symbol: .sidebar, width: TabBarLayout.plusWidth, height: TabBarLayout.plusHeight,
+                           help: label, label: label) { model.toggleSidebar() }
+                    .probeFrame("toggle")
+            }
+            .sharedBackgroundVisibility(.hidden)
+        }
         .toolbar(removing: .title)
+        // The title bar row draws its own background and hairline.
+        .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+        .background(WindowConfigurator())
         .frame(minWidth: Theme.Size.windowMinWidth, minHeight: Theme.Size.windowMinHeight)
-        .preferredColorScheme(forcedColorScheme)
+        .environment(\.chrome, model.chrome)
+        // The window takes the terminal's light or dark; with no readable
+        // Ghostty colours it follows the system.
+        .preferredColorScheme(model.chrome.scheme ?? forcedColorScheme)
         .onAppear { model.start() }
         .alert(item: $model.duplicateAlert) { alert in
             duplicateAlert(alert)
@@ -50,49 +73,66 @@ struct ContentView: View {
     }
 }
 
-/// The projects column (concept `.side`): one row per project, then "New Project".
+/// The projects column (concept `.side`): the title bar row, the "Projects"
+/// label, one row per project, then "New Project".
 struct SidebarView: View {
     let model: AppModel
+    let titleRowHeight: CGFloat
     @FocusState private var focusedProject: UUID?
 
     var body: some View {
-        VStack(spacing: 0) {
-            // A List with no selection: the rows draw the concept's selection
-            // themselves. The List's table keeps the sidebar in the window's
-            // key view loop; with a ScrollView, Tab cycled inside the sidebar
-            // and never reached the tabs (rule 7).
-            List {
-                ForEach(model.store.projects) { project in
-                    row(project)
-                        .listRowBackground(Color.clear)
-                        .listRowInsets(Theme.Spacing.rowGap)
+        VStack(alignment: .leading, spacing: 0) {
+            TitleRow(height: titleRowHeight)
+            Text(L10n.projectsLabel)
+                .font(Theme.Typography.sectionLabel)
+                .tracking(Theme.Typography.sectionLabelTracking)
+                .textCase(.uppercase)
+                .foregroundStyle(Theme.Palette.muted)
+                .padding(Theme.Spacing.sectionLabel)
+                .padding(.top, Theme.Spacing.sidebar.top)
+                .padding(.horizontal, Theme.Spacing.sidebar.leading)
+                .accessibilityAddTraits(.isHeader)
+            // The rows draw the concept's selection themselves. In one hosting
+            // view with the tabs, a stack of focusable rows keeps the window's
+            // Tab order (rule 7).
+            ScrollView {
+                VStack(alignment: .leading, spacing: Theme.Spacing.rowGap) {
+                    ForEach(model.store.projects) { project in
+                        row(project)
+                    }
+                    newProjectButton
                 }
+                .padding(.horizontal, Theme.Spacing.sidebar.leading)
+                .padding(.bottom, Theme.Spacing.sidebar.bottom)
             }
-            .listStyle(.sidebar)
-            .scrollContentBackground(.hidden)
+            .scrollIndicators(.automatic)
             // Up and Down move the selection, as in a list (rule 7).
             .onKeyPress(.upArrow) { moveSelection(by: -1) }
             .onKeyPress(.downArrow) { moveSelection(by: 1) }
-
-            FocusableButton {
-                model.newProject()
-            } label: {
-                HStack(spacing: Theme.Spacing.s) {
-                    Image(.add)
-                    Text(L10n.newProject)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(Theme.Spacing.row)
-            }
-            .buttonStyle(HoverButtonStyle(fills: true, cornerRadius: Theme.Radius.row))
-            .padding(.horizontal, Theme.Spacing.sidebar.leading)
-            .padding(.bottom, Theme.Spacing.sidebar.bottom)
         }
+        .frame(width: Theme.Size.sidebarWidth)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .background(Theme.Palette.sidebar)
+        .overlay(alignment: .trailing) { Hairline(axis: .vertical) }
         .onChange(of: focusedProject) { _, id in model.focusedProjectID = id }
-        // Command-Shift-E. A hidden sidebar reports itself visible when its
-        // slide ends; the selected row can take focus from then.
+        // Command-Shift-E, also when it shows the sidebar.
         .onChange(of: model.sidebarFocusRequested) { focusSelectedIfRequested() }
-        .onChange(of: model.columnVisibility) { focusSelectedIfRequested() }
+        .onAppear { focusSelectedIfRequested() }
+    }
+
+    /// Concept `.footbtn`, under the last project.
+    private var newProjectButton: some View {
+        FocusableButton {
+            model.newProject()
+        } label: {
+            HStack(spacing: Theme.Spacing.s) {
+                Image(.add)
+                Text(L10n.newProject)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(Theme.Spacing.row)
+        }
+        .buttonStyle(HoverButtonStyle(fills: true, cornerRadius: Theme.Radius.row))
     }
 
     /// Each row is a Tab stop; a click, Return or Space selects it (rule 7).

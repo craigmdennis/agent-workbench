@@ -536,6 +536,17 @@
         }
       }
     },
+    "projectsLabel" : {
+      "comment" : "The sidebar's label above the project rows. Shown in upper case by style.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Projects"
+          }
+        }
+      }
+    },
     "promptLabel" : {
       "localizations" : {
         "en" : {

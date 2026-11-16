@@ -13,8 +13,8 @@ enum TabBarLayout {
     /// Concept `.tabs` padding.
     static let edge: CGFloat = 8
     /// The traffic lights and the sidebar toggle at the start of the title bar.
-    /// Measured on macOS 26: the toggle's glass platter ends at x = 144.
-    static let windowControlsWidth: CGFloat = 144
+    /// Measured on macOS 26 with the compact toolbar: the toggle ends at x = 123.
+    static let windowControlsWidth: CGFloat = 123
     /// The bar's height when the title bar reports none.
     static let minHeight: CGFloat = 34
     /// Concept `.tab` padding: 12 before the name, 10 after the close button.
@@ -34,6 +34,11 @@ enum TabBarLayout {
         return max(0, min(maxTabWidth, free / tabs))
     }
 
+    /// The title bar row's height: the title bar's, or `minHeight` when it reports none.
+    static func titleRowHeight(safeAreaTop: CGFloat) -> CGFloat {
+        max(safeAreaTop, minHeight)
+    }
+
     /// Clears the window controls while the bar's left edge is under them. It
     /// follows the bar's position on every frame of the sidebar's slide, so the
     /// tabs move one way only, with the sidebar (decision 29).
@@ -51,10 +56,6 @@ struct TabBarView: View {
     @FocusState private var focusedTab: UUID?
 
     private var activeTabID: UUID? { project.selectedTab?.id }
-
-    private var showsTerminal: Bool {
-        project.selectedTab.map(model.showsTerminal) ?? false
-    }
 
     var body: some View {
         GeometryReader { geo in
@@ -82,7 +83,7 @@ struct TabBarView: View {
         .frame(height: height)
         .overlay(alignment: .bottom) { Hairline() }
         .onChange(of: focusedTab) { _, id in model.focusedTabID = id }
-        .terminalChrome(model: model, active: showsTerminal)
+        .background(Theme.Palette.content)
         .probeFrame("bar")
         #if DEBUG
         .background(TabBarProbe())
@@ -229,25 +230,6 @@ private struct TabItemView: View {
     }
 }
 
-/// A borderless symbol button with a hover fill: `plus`, close and rename.
-private struct IconButton: View {
-    let symbol: Theme.Symbol
-    let width: CGFloat
-    let height: CGFloat
-    let help: String
-    let label: String
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Image(symbol).frame(width: width, height: height)
-        }
-        .buttonStyle(HoverButtonStyle())
-        .help(help)
-        .accessibilityLabel(label)
-    }
-}
-
 private extension TabAgent {
     var symbol: Theme.Symbol {
         switch self {
@@ -280,15 +262,7 @@ struct NewWorkTabView: View {
     // Concept `.newwork`: the parts stack from the top left.
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.section) {
-            // Concept `.newwork input.title`: the prompt reads as a title, with
-            // no box, and an accent line under it while it is edited.
-            TextField(L10n.promptPlaceholder, text: promptBinding, axis: .vertical)
-                .textFieldStyle(.plain)
-                .font(Theme.Typography.display)
-                .lineLimit(1...6)
-                .focused($promptFocused)
-                .editLine(promptFocused)
-                .accessibilityLabel(L10n.promptLabel)
+            PromptField(text: promptBinding, focused: $promptFocused)
 
             location
 
@@ -341,7 +315,8 @@ struct NewWorkTabView: View {
         } label: {
             HStack(spacing: Theme.Spacing.iconGap) {
                 Image(agent.symbol)
-                    .foregroundStyle(agent == .claude ? Theme.Palette.claude : Theme.Palette.text)
+                    .foregroundStyle(agent == .claude ? AnyShapeStyle(Theme.Palette.claude)
+                                                      : AnyShapeStyle(Theme.Palette.text))
                 Text(agent.displayName)
             }
         }
@@ -388,6 +363,38 @@ struct NewWorkTabView: View {
     }
 }
 
+/// Concept `textarea.prompt`: a box in the panel colour with a hairline
+/// border, several lines tall, the placeholder at its top left, and an accent
+/// border while it is edited. A click anywhere in the box edits the prompt.
+private struct PromptField: View {
+    @Binding var text: String
+    var focused: FocusState<Bool>.Binding
+
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: Theme.Radius.field) }
+
+    var body: some View {
+        TextField(text: $text, prompt: Text(L10n.promptPlaceholder).foregroundStyle(Theme.Palette.muted),
+                  axis: .vertical) {
+            Text(L10n.promptLabel)
+        }
+        .textFieldStyle(.plain)
+        .font(Theme.Typography.prompt)
+        .foregroundStyle(Theme.Palette.text)
+        .lineLimit(1...Theme.Size.promptMaxLines)
+        .focused(focused)
+        // The accent border shows the focus.
+        .focusEffectDisabled()
+        .padding(Theme.Spacing.prompt)
+        .frame(maxWidth: .infinity, minHeight: Theme.Size.promptMinHeight, alignment: .topLeading)
+        .background(shape.fill(Theme.Palette.panel))
+        .overlay(shape.strokeBorder(focused.wrappedValue ? AnyShapeStyle(Theme.Palette.accent)
+                                                         : AnyShapeStyle(Theme.Palette.line),
+                                    lineWidth: Theme.Spacing.hairline))
+        .contentShape(shape)
+        .onTapGesture { focused.wrappedValue = true }
+    }
+}
+
 /// A muted line that explains the control beside or above it (concept `.hint`).
 private struct Hint: View {
     let text: String
@@ -422,7 +429,8 @@ private struct OutlinedButtonStyle: ButtonStyle {
                 .padding(Theme.Spacing.button)
                 .background(shape.fill(Theme.Palette.panel))
                 .background(shape.fill(Theme.Palette.text.opacity(configuration.isPressed ? Theme.Fill.pressed : 0)))
-                .overlay(shape.strokeBorder(hovering && isEnabled ? Theme.Palette.accent : Theme.Palette.line,
+                .overlay(shape.strokeBorder(hovering && isEnabled ? AnyShapeStyle(Theme.Palette.accent)
+                                                                  : AnyShapeStyle(Theme.Palette.line),
                                             lineWidth: Theme.Spacing.hairline))
                 .contentShape(.focusEffect, shape)
                 .contentShape(shape)
@@ -461,8 +469,7 @@ private struct MainCheckoutWarning: View {
 }
 
 private extension View {
-    /// The accent line under a text field while it is edited (concept
-    /// `.newwork input.title` and `.tab .tabin`).
+    /// The accent line under the tab name while it is edited (concept `.tab .tabin`).
     func editLine(_ shown: Bool) -> some View {
         padding(.bottom, Theme.Spacing.xxs)
             .overlay(alignment: .bottom) {
@@ -470,13 +477,6 @@ private extension View {
                     .fill(shown ? Theme.Palette.accent : .clear)
                     .frame(height: Theme.Size.editLine)
             }
-    }
-}
-
-/// A one-point line in the line colour, under the tab bar and the tab header.
-private struct Hairline: View {
-    var body: some View {
-        Rectangle().fill(Theme.Palette.line).frame(height: Theme.Spacing.hairline)
     }
 }
 
@@ -552,10 +552,11 @@ private struct Pill: View {
             }
         }
         .font(Theme.Typography.badge)
-        .foregroundStyle(tint ?? Theme.Palette.muted)
+        .foregroundStyle(tint.map(AnyShapeStyle.init) ?? AnyShapeStyle(Theme.Palette.muted))
         .padding(text == nil ? EdgeInsets() : Theme.Spacing.pill)
         .frame(minWidth: Theme.Size.pill, minHeight: Theme.Size.pill)
-        .overlay(Capsule().strokeBorder(tint ?? Theme.Palette.line, lineWidth: Theme.Spacing.hairline))
+        .overlay(Capsule().strokeBorder(tint.map(AnyShapeStyle.init) ?? AnyShapeStyle(Theme.Palette.line),
+                                        lineWidth: Theme.Spacing.hairline))
         .fixedSize(horizontal: false, vertical: true)
         .help(help)
         .accessibilityElement(children: .ignore)

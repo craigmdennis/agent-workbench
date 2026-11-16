@@ -2,9 +2,9 @@ import SwiftUI
 
 /// The app's design tokens (rule 9): every colour, spacing, size, radius, font
 /// and icon a view uses is named here once. Values come from the concept
-/// (`docs/concept.html`); where a system colour or text style means the same,
-/// the system one is used, so light, dark and Increase Contrast come from the
-/// system. The tab bar's own sizes are in `TabBarLayout`.
+/// (`docs/concept.html`). The window's colours derive from the terminal's
+/// (`ChromePalette`); accent, orange, yellow and red are the system's. The
+/// tab bar's own sizes are in `TabBarLayout`.
 enum Theme {
 
     enum Spacing {
@@ -28,14 +28,21 @@ enum Theme {
 
         /// Inside a pill badge (concept `.badge`).
         static let pill = EdgeInsets(top: 1, leading: 7, bottom: 1, trailing: 7)
-        /// Inside a sidebar row and the sidebar's footer button (concept `.proj`, `.footbtn`).
-        static let row = EdgeInsets(top: 7, leading: 8, bottom: 7, trailing: 8)
-        /// Half the gap between sidebar rows, above and below each (concept `.side` gap 4).
-        static let rowGap = EdgeInsets(top: 2, leading: 0, bottom: 2, trailing: 0)
-        /// Around the sidebar's footer button (concept `.side` padding).
+        /// Inside a sidebar row and the "New Project" button (concept `.proj`, `.footbtn`):
+        /// the concept's 7 pt plus the room its 1.55 line height gives the text.
+        static let row = EdgeInsets(top: 10, leading: 8, bottom: 10, trailing: 8)
+        /// Between the sidebar's rows (concept `.side` gap).
+        static let rowGap: CGFloat = 4
+        /// Inside the sidebar (concept `.side` padding).
         static let sidebar = EdgeInsets(top: 14, leading: 10, bottom: 14, trailing: 10)
-        /// Inside a launch button (concept `.launch button`).
-        static let button = EdgeInsets(top: 7, leading: 14, bottom: 7, trailing: 14)
+        /// Around the sidebar's "Projects" label (concept `.side .label`), plus
+        /// the column's 4 pt gap below it.
+        static let sectionLabel = EdgeInsets(top: 6, leading: 8, bottom: 8, trailing: 8)
+        /// Inside a launch button (concept `.launch button`), with the room the
+        /// concept's 1.55 line height gives the text.
+        static let button = EdgeInsets(top: 10, leading: 14, bottom: 10, trailing: 14)
+        /// Inside the prompt field (concept `textarea.prompt`).
+        static let prompt = EdgeInsets(top: 12, leading: 14, bottom: 12, trailing: 14)
         /// Around the tab header (concept `.thead`).
         static let header = EdgeInsets(top: 18, leading: 20, bottom: 18, trailing: 20)
         /// Around the new-work tab (concept `.newwork`).
@@ -49,6 +56,8 @@ enum Theme {
         static let row: CGFloat = 7
         /// Launch buttons (concept `.launch button`).
         static let button: CGFloat = 8
+        /// The prompt field (concept `textarea.prompt`).
+        static let field: CGFloat = 10
     }
 
     enum Size {
@@ -57,14 +66,16 @@ enum Theme {
         /// The widest line of a full-panel message.
         static let panelTextWidth: CGFloat = 420
         /// A pill badge's height, and the width of one that holds a symbol alone (concept `.kicon.solo`).
-        static let pill: CGFloat = 20
+        static let pill: CGFloat = 22
         /// The accent line under the selected tab (concept `.tab[aria-selected]`).
         static let selectionLine: CGFloat = 2
-        /// The accent line under a text field while it is edited (concept `.newwork input.title`).
+        /// The accent line under the tab name while it is edited (concept `.tab .tabin`).
         static let editLine: CGFloat = 1.5
-        static let sidebarMin: CGFloat = 180
-        static let sidebarIdeal: CGFloat = 210
-        static let sidebarMax: CGFloat = 320
+        /// The prompt field's height before it grows with its text (concept `textarea.prompt`).
+        static let promptMinHeight: CGFloat = 120
+        static let promptMaxLines = 12
+        /// The projects sidebar (concept `.win` `--l`).
+        static let sidebarWidth: CGFloat = 210
         static let windowMinWidth: CGFloat = 480
         static let windowMinHeight: CGFloat = 320
         /// Between the terminal and the sidebar and the window edges.
@@ -78,18 +89,21 @@ enum Theme {
     }
 
     /// Each colour has one meaning (concept "Colours and motion"). The
-    /// concept's hex values map to the system colours with the same meaning.
+    /// window's colours come from the terminal's (`ChromePalette`); the
+    /// colours with a meaning of their own are the system's.
     enum Palette {
-        /// Concept `--fg`.
-        static let text = Color.primary
+        /// The Ghostty foreground (concept `--fg`).
+        static let text = ChromeColor(role: .text)
         /// Concept `--muted`: hints, unselected tabs, badges.
-        static let muted = Color.secondary
-        /// Concept `--line`: hairlines and badge outlines.
-        static let line = Color(nsColor: .separatorColor)
-        /// Concept `--panel`: the selected sidebar row and the launch buttons.
-        static let panel = Color(nsColor: .controlBackgroundColor)
-        /// Concept `--win`: the content column.
-        static let window = Color(nsColor: .windowBackgroundColor)
+        static let muted = ChromeColor(role: .muted)
+        /// Concept `--line`: hairlines and outlines.
+        static let line = ChromeColor(role: .line)
+        /// Concept `--panel`: the selected sidebar row, the launch buttons, the prompt field.
+        static let panel = ChromeColor(role: .panel)
+        /// The Ghostty background: every tab's content, the tab bar and the header.
+        static let content = ChromeColor(role: .content)
+        /// Concept `--side`: the projects sidebar.
+        static let sidebar = ChromeColor(role: .sidebar)
         /// Concept `--accent`, blue: selection, focus and buttons. The user's accent colour.
         static let accent = Color.accentColor
         /// Concept `--main`, orange: the main checkout.
@@ -103,6 +117,51 @@ enum Theme {
         static let claude = Color(red: 0xD9 / 255, green: 0x77 / 255, blue: 0x57 / 255)
     }
 
+    /// The steps from the terminal's background to the window's other colours
+    /// (`ChromePalette`), measured from the concept's palette: `sidebar` is the
+    /// fraction of black mixed in, `panel` the fraction of white, `line` and
+    /// `muted` the foreground's opacity.
+    enum ChromeStep {
+        struct Steps: Sendable {
+            let sidebar: CGFloat
+            let panel: CGFloat
+            let line: Double
+            let muted: Double
+        }
+
+        /// Concept dark: `--side` #0f1217 and `--panel` #151820 on `--win` #12151b.
+        static let dark = Steps(sidebar: 0.16, panel: 0.03, line: 0.12, muted: 0.65)
+        /// Concept light: `--side` #eef1f5 and `--panel` #ffffff on `--win` #fbfbfd.
+        static let light = Steps(sidebar: 0.05, panel: 1, line: 0.15, muted: 0.7)
+        /// A background darker than this luma is a dark terminal.
+        static let darkLuma: CGFloat = 0.5
+    }
+
+    /// The concept's own palette, light and dark with the system, for when the
+    /// Ghostty colours cannot be read (`ChromePalette.fallback`).
+    enum ConceptColor {
+        static let window = color(light: 0xFBFBFD, dark: 0x12151B)
+        static let sidebar = color(light: 0xEEF1F5, dark: 0x0F1217)
+        static let panel = color(light: 0xFFFFFF, dark: 0x151820)
+        static let text = color(light: 0x161A21, dark: 0xE6E9EF)
+        static let muted = color(light: 0x586172, dark: 0x9BA4B4)
+        static let line = color(light: 0xD9DEE6, dark: 0x272C36)
+
+        private static func color(light: Int, dark: Int) -> Color {
+            Color(nsColor: NSColor(name: nil) { appearance in
+                let hex = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light
+                return NSColor(srgbRed: CGFloat(hex >> 16 & 0xFF) / 255, green: CGFloat(hex >> 8 & 0xFF) / 255,
+                               blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
+            })
+        }
+    }
+
+    /// Durations and curves.
+    enum Motion {
+        /// The projects sidebar sliding in and out.
+        static let sidebar = Animation.easeInOut(duration: 0.25)
+    }
+
     /// The concept's Inter and Space Grotesk map to SF Pro, and JetBrains Mono
     /// to SF Mono, at the concept's sizes through the macOS text styles.
     enum Typography {
@@ -110,12 +169,16 @@ enum Theme {
         static let body = Font.body
         /// 13 pt medium: sidebar rows and launch buttons (concept `.proj .name`, `.launch button`).
         static let emphasis = Font.body.weight(.medium)
-        /// 26 pt semibold: the prompt (concept `.newwork input.title`).
-        static let display = Font.largeTitle.weight(.semibold)
+        /// 14 pt: the prompt (concept `textarea.prompt`). No macOS text style is 14 pt.
+        static let prompt = Font.system(size: 14)
+        /// 12 pt semibold, letter-spaced, upper case: the sidebar's "Projects" (concept `.eyebrow`).
+        static let sectionLabel = Font.callout.weight(.semibold)
+        /// Concept `.eyebrow` letter-spacing, 0.08 em of 12 pt.
+        static let sectionLabelTracking: CGFloat = 0.96
         /// 12 pt: hints and messages under a control (concept `.hint`).
         static let hint = Font.callout
-        /// 11 pt: pill badges (concept `.badge`).
-        static let badge = Font.subheadline
+        /// 12 pt: pill badges (concept `.badge`; Inter at 11 px reads as SF Pro at 12 pt).
+        static let badge = Font.callout
         /// 12 pt SF Mono: the tab's folder (concept `.thead .path`).
         static let path = Font.callout.monospaced()
         /// 11 pt SF Mono: a sidebar row's folder (concept `.proj .sub`).
@@ -126,6 +189,7 @@ enum Theme {
     /// Every icon is an SF Symbol (rule 8).
     enum Symbol: String, CaseIterable {
         case add = "plus"
+        case sidebar = "sidebar.left"
         case close = "xmark"
         case rename = "pencil"
         case terminal

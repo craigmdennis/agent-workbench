@@ -22,14 +22,23 @@ final class GhosttyRuntime {
     nonisolated(unsafe) private(set) var config: ghostty_config_t?
     /// Each message `ghostty_config_get_diagnostic` returns, unchanged (S12).
     private(set) var diagnostics: [String] = []
-    /// The terminal's background colour from the Ghostty configuration.
+    /// The terminal's background and text colours from the Ghostty configuration.
     private(set) var background: NSColor?
+    private(set) var foreground: NSColor?
     private(set) var readiness: Readiness = .loading
 
     weak var delegate: GhosttyRuntimeDelegate?
 
     enum Readiness: String {
         case loading, ready, error
+    }
+
+    /// A colour option of the configuration, or nil when it cannot be read.
+    private static func color(_ cfg: ghostty_config_t, _ key: String) -> NSColor? {
+        var color = ghostty_config_color_s()
+        guard ghostty_config_get(cfg, &color, key, UInt(key.utf8.count)) else { return nil }
+        return NSColor(srgbRed: CGFloat(color.r) / 255, green: CGFloat(color.g) / 255,
+                       blue: CGFloat(color.b) / 255, alpha: 1)
     }
 
     init() {
@@ -56,11 +65,8 @@ final class GhosttyRuntime {
         self.diagnostics = (0..<ghostty_config_diagnostics_count(cfg)).map { index in
             String(cString: ghostty_config_get_diagnostic(cfg, index).message)
         }
-        var color = ghostty_config_color_s()
-        if ghostty_config_get(cfg, &color, "background", 10) {
-            background = NSColor(srgbRed: CGFloat(color.r) / 255, green: CGFloat(color.g) / 255,
-                                 blue: CGFloat(color.b) / 255, alpha: 1)
-        }
+        background = Self.color(cfg, "background")
+        foreground = Self.color(cfg, "foreground")
 
         var runtime = ghostty_runtime_config_s(
             userdata: Unmanaged.passUnretained(self).toOpaque(),

@@ -34,8 +34,8 @@ final class TabBarLayoutTests: XCTestCase {
     /// Decision 29: while the sidebar slides, the first tab moves one way only and stops after the window controls.
     func testInsetFollowsTheSlideWithoutOvershoot() {
         XCTAssertEqual(TabBarLayout.leadingInset(barMinX: 228), 0)
-        XCTAssertEqual(TabBarLayout.leadingInset(barMinX: 100), 44)
-        XCTAssertEqual(TabBarLayout.leadingInset(barMinX: 0), 144)
+        XCTAssertEqual(TabBarLayout.leadingInset(barMinX: 100), 23)
+        XCTAssertEqual(TabBarLayout.leadingInset(barMinX: 0), 123)
         var previous = CGFloat.infinity
         for barMinX in stride(from: CGFloat(228), through: 0, by: -1) {
             let firstTab = barMinX + TabBarLayout.edge + TabBarLayout.leadingInset(barMinX: barMinX)

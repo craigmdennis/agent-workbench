@@ -75,14 +75,12 @@ final class AppModel: GhosttyRuntimeDelegate {
     var configErrors: [String] = []
     var renamingTabID: UUID?
     var closeAlert: CloseTabAlert?
-    /// The terminal's background from the Ghostty configuration; nil falls back to the window background.
-    let terminalBackground: Color?
-    /// Light or dark, to match `terminalBackground`, so the tab bar and header stay legible on it.
-    let terminalColorScheme: ColorScheme?
+    /// The window's colours, from the terminal's in the Ghostty configuration.
+    let chrome: ChromePalette
     var duplicateAlert: DuplicateAlert?
     var isPresentingPicker = false
-    /// The projects sidebar, bound to the split view's column visibility.
-    var columnVisibility = NavigationSplitViewVisibility.all
+    /// Whether the projects sidebar shows.
+    var sidebarVisible = true
     /// Command-Shift-E: the projects list takes keyboard focus when it next can.
     var sidebarFocusRequested = false
     /// The tab with keyboard focus in the tab bar, if any: Delete and Command-W close it.
@@ -120,11 +118,7 @@ final class AppModel: GhosttyRuntimeDelegate {
         self.persistsStore = initial.persistsStore
         let runtime = GhosttyRuntime()
         self.runtime = runtime
-        self.terminalBackground = runtime.background.map { Color(nsColor: $0) }
-        self.terminalColorScheme = runtime.background.map {
-            // Rec. 601 luma of the sRGB colour: below half is a dark terminal.
-            0.299 * $0.redComponent + 0.587 * $0.greenComponent + 0.114 * $0.blueComponent < 0.5 ? .dark : .light
-        }
+        self.chrome = ChromePalette.from(background: runtime.background, foreground: runtime.foreground)
         self.configErrors = initial.configErrors.isEmpty ? runtime.diagnostics : initial.configErrors
         runtime.delegate = self
         AppDelegate.model = self
@@ -303,11 +297,11 @@ final class AppModel: GhosttyRuntimeDelegate {
 
     // MARK: - Sidebars (Command-B, Command-., Command-Shift-E)
 
-    var sidebarVisible: Bool { columnVisibility != .detailOnly }
-
-    /// Command-B: the split view's own toggle, so the sidebar keeps the system slide.
+    /// Command-B and the toolbar's toggle: the sidebar slides in or out, or
+    /// appears at once with Reduce Motion.
     func toggleSidebar() {
-        NSApp.sendAction(#selector(NSSplitViewController.toggleSidebar(_:)), to: nil, from: nil)
+        let motion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? nil : Theme.Motion.sidebar
+        withAnimation(motion) { sidebarVisible.toggle() }
     }
 
     /// Whether any sidebar shows. The folder panel and the folding header join

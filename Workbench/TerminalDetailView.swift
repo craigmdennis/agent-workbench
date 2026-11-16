@@ -1,54 +1,72 @@
 import SwiftUI
 import AppKit
 
+/// The content column: the title bar row, with the selected project's tabs,
+/// over the selected tab's content.
 struct TerminalDetailView: View {
     let model: AppModel
+    /// The title bar row's height (`TabBarLayout.titleRowHeight`).
+    let titleRowHeight: CGFloat
 
+    private var project: Project? { model.store.selectedProject }
+
+    private var showsTabs: Bool {
+        project.map { !model.store.folderIsMissing($0) } ?? false
+    }
+
+    // The content runs under the title bar, padded by the row's height. The
+    // row is an overlay so that it draws in front of the content: a background
+    // in the content that touches the title bar's safe area extends up into
+    // the row (`background(_:ignoresSafeAreaEdges: .all)`), and in a VStack it
+    // drew over the tabs.
     var body: some View {
-        Group {
-            if let selected = model.store.selectedProject {
-                projectDetail(selected)
-            } else {
-                EmptyStateView(model: model)
+        content
+            .padding(.top, titleRowHeight)
+            .overlay(alignment: .top) {
+                if let project, showsTabs {
+                    TabBarView(project: project, model: model, height: titleRowHeight)
+                } else {
+                    TitleRow(height: titleRowHeight)
+                }
             }
-        }
-        // The tab bar draws the title bar row itself, so the toolbar paints no background over it.
-        .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
-        // The tab bar draws its own hairline (concept `.tabs`).
-        .background(HiddenTitlebarSeparator())
     }
 
     @ViewBuilder
-    private func projectDetail(_ project: Project) -> some View {
-        if model.store.folderIsMissing(project) {
-            MissingFolderView(project: project, model: model)
-        } else {
-            // The tab bar fills the title bar row: the content runs under the
-            // title bar, and the bar takes the title bar's height. The bar is an
-            // overlay so that it draws in front of the content: a background in
-            // the content that touches the title bar's safe area extends up into
-            // the row (`background(_:ignoresSafeAreaEdges: .all)`), and in a
-            // VStack it drew over the tabs.
-            GeometryReader { geo in
-                let barHeight = max(geo.safeAreaInsets.top, TabBarLayout.minHeight)
+    private var content: some View {
+        if let project {
+            if showsTabs {
                 TabContentView(project: project, model: model)
-                    .padding(.top, barHeight)
-                    .overlay(alignment: .top) {
-                        TabBarView(project: project, model: model, height: barHeight)
-                    }
-                    .ignoresSafeArea(.container, edges: .top)
+            } else {
+                MissingFolderView(project: project, model: model)
             }
+        } else {
+            EmptyStateView(model: model)
         }
     }
 }
 
-/// Hides the line between the title bar and the content of the hosting window.
-private struct HiddenTitlebarSeparator: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSView { NSView() }
+/// Hides the line between the title bar and the content of the hosting
+/// window: the title bar row draws its own hairline. In Debug, a
+/// `-windowSize <width>x<height>` launch argument sets the window's size once
+/// it shows, for screenshots at the concept's size.
+struct WindowConfigurator: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView { ConfiguringView() }
+    func updateNSView(_ view: NSView, context: Context) {}
 
-    func updateNSView(_ view: NSView, context: Context) {
-        DispatchQueue.main.async {
-            view.window?.titlebarSeparatorStyle = .none
+    private final class ConfiguringView: NSView {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard let window else { return }
+            window.titlebarSeparatorStyle = .none
+            #if DEBUG
+            let parts = (UserDefaults.standard.string(forKey: "windowSize") ?? "")
+                .split(separator: "x").compactMap { Double($0) }
+            guard parts.count == 2 else { return }
+            // After SwiftUI restores the window's saved frame.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                window.setContentSize(NSSize(width: parts[0], height: parts[1]))
+            }
+            #endif
         }
     }
 }
@@ -86,16 +104,13 @@ struct TabContentView: View {
             }
             if let tab, showsHeader(tab) {
                 TabHeaderView(tab: tab, model: model)
-                    .terminalChrome(model: model, active: showsTerminal)
             }
             ZStack {
                 terminalStack
                     .padding(Theme.Size.terminalMargin)
-                    .background(showsTerminal ? (model.terminalBackground ?? Theme.Palette.window) : .clear,
-                                ignoresSafeAreaEdges: .all)
                 if let tab, !showsTerminal {
                     panel(for: tab)
-                        .background(Theme.Palette.window, ignoresSafeAreaEdges: .all)
+                        .background(Theme.Palette.content)
                 }
             }
             if let tab, model.phase(of: tab) == .exited {
@@ -147,23 +162,6 @@ struct TabContentView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-}
-
-extension View {
-    /// The tab bar and header take the terminal's colours while a terminal
-    /// shows, as slice 1's toolbar does, and the system colours otherwise.
-    @ViewBuilder
-    func terminalChrome(model: AppModel, active: Bool) -> some View {
-        if active, let background = model.terminalBackground {
-            if let scheme = model.terminalColorScheme {
-                self.background(background).environment(\.colorScheme, scheme)
-            } else {
-                self.background(background)
-            }
-        } else {
-            self.background(Theme.Palette.window)
-        }
     }
 }
 

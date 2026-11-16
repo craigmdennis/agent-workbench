@@ -79,6 +79,51 @@ struct HoverButtonStyle: ButtonStyle {
     }
 }
 
+/// A borderless symbol button with a hover fill: `plus`, a tab's close and
+/// rename buttons, and the sidebar toggle.
+struct IconButton: View {
+    let symbol: Theme.Symbol
+    let width: CGFloat
+    let height: CGFloat
+    let help: String
+    let label: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(symbol).frame(width: width, height: height)
+        }
+        .buttonStyle(HoverButtonStyle())
+        .help(help)
+        .accessibilityLabel(label)
+    }
+}
+
+/// A one-point line in the line colour: under the title bar row, the tab
+/// header, and on the sidebar's edge.
+struct Hairline: View {
+    var axis = Axis.horizontal
+
+    var body: some View {
+        Rectangle()
+            .fill(Theme.Palette.line)
+            .frame(width: axis == .vertical ? Theme.Spacing.hairline : nil,
+                   height: axis == .horizontal ? Theme.Spacing.hairline : nil)
+    }
+}
+
+/// The title bar row over a column with no tabs: empty, so the title bar
+/// moves the window, with the hairline under it (concept `.chrome`, `.tabs`).
+struct TitleRow: View {
+    let height: CGFloat
+
+    var body: some View {
+        Color.clear
+            .frame(height: height)
+            .overlay(alignment: .bottom) { Hairline() }
+    }
+}
+
 /// An error in place of a panel's content: a symbol, a title, an optional
 /// message and actions. It is red and says what is wrong (rule 5).
 struct MessagePanel<Actions: View>: View {
