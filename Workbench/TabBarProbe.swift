@@ -52,6 +52,21 @@ struct TabBarProbe: NSViewRepresentable {
                 try? (launch + (await Probe.clicksAndRename(view))).write(toFile: path, atomically: true, encoding: .utf8)
                 return
             }
+            // `-pressClickEmpty <name>`: types the name into the open rename field, then clicks the empty sidebar, for a capture.
+            if let name = UserDefaults.standard.string(forKey: "pressClickEmpty"), let window = view.window {
+                var log = launch
+                for c in name { Probe.press(window, String(c), keyCode: 0) }
+                try? await Task.sleep(for: .milliseconds(500))
+                log += "typed: " + Probe.focusLine(window) + "\n"
+                Probe.click(window, at: CGPoint(x: 100, y: (window.contentView?.bounds.height ?? 0) - 40))
+                try? await Task.sleep(for: .milliseconds(600))
+                try? (log + "clicked empty sidebar: " + Probe.focusLine(window) + "\n").write(toFile: path, atomically: true, encoding: .utf8)
+                return
+            }
+            if UserDefaults.standard.bool(forKey: "probeEndEditing") {
+                try? (launch + (await Probe.endEditing(view))).write(toFile: path, atomically: true, encoding: .utf8)
+                return
+            }
             if UserDefaults.standard.bool(forKey: "probeSidebarKeys") {
                 try? (launch + (await Probe.sidebarKeys(view))).write(toFile: path, atomically: true, encoding: .utf8)
                 return
@@ -246,6 +261,85 @@ extension AppModel {
         for _ in 0..<40 { press(window, "\u{7F}", keyCode: 51) }
         press(window, "\r", keyCode: 36); await pause()
         out += "  emptied + Return: name=\(name()) custom=\(model.store.projects.first { $0.id == id }?.customName ?? "nil")\n"
+        return out
+    }
+
+    /// Decision 53: a click on an empty area ends a rename (saved) or the
+    /// prompt's edit (text kept); a click into the terminal or on a control
+    /// acts there. Logs the first responder and the stored name around each click.
+    static func endEditing(_ view: NSView) async -> String {
+        guard let window = view.window, let model = AppDelegate.model,
+              let projectID = model.store.selectedProjectID,
+              let tabs = model.store.selectedProject?.tabs, tabs.count > 1,
+              let tabID = model.store.selectedProject?.selectedTabID,
+              let other = tabs.first(where: { $0.id != tabID }) else { return "END EDITING: none\n" }
+        var out = "== END EDITING (keyWindow=\(NSApp.keyWindow === window))\n"
+        let pause = { try? await Task.sleep(for: .milliseconds(600)) }
+        let height = window.contentView?.bounds.height ?? 0
+        let width = window.contentView?.bounds.width ?? 0
+        let emptySidebar = CGPoint(x: 100, y: height - 40)
+        let terminal = CGPoint(x: width * 0.6, y: height * 0.6)
+        let tabName = { model.store.allTabs.first { $0.id == tabID }?.name ?? "-" }
+        let projectName = { model.store.projects.first { $0.id == projectID }?.name ?? "-" }
+        let responder = { focusLine(window).components(separatedBy: " model=")[0] }
+        let type = { (text: String) in for c in text { press(window, String(c), keyCode: 0) } }
+        let empty = { for _ in 0..<60 { press(window, "\u{7F}", keyCode: 51) } }
+        func run(_ title: String, name: () -> String, begin: () -> Void, edit: () -> Void,
+                 finish: () -> Void, state: () -> String = { "" }) async {
+            begin(); await pause()
+            out += "  \(title)\n    begun:  responder=\(responder()) name=\(name()) \(state())\n"
+            edit(); await pause()
+            out += "    before: responder=\(responder()) name=\(name()) \(state())\n"
+            finish(); await pause()
+            out += "    after:  responder=\(responder()) name=\(name()) \(state())\n"
+        }
+        let renaming = { "renamingTab=\(model.renamingTabID != nil) renamingProject=\(model.renamingProjectID != nil) selected=\(model.activeTab?.name ?? "-")" }
+        let clickEmpty = { click(window, at: emptySidebar) }
+
+        await run("tab rename, typed 'v4', click empty sidebar", name: tabName,
+                  begin: { model.beginRename(tabID: tabID) }, edit: { type("v4") }, finish: clickEmpty, state: renaming)
+        await run("tab rename, typed 'R', Return", name: tabName,
+                  begin: { model.beginRename(tabID: tabID) }, edit: { type("R") },
+                  finish: { press(window, "\r", keyCode: 36) }, state: renaming)
+        await run("tab rename, emptied, click empty sidebar", name: tabName,
+                  begin: { model.beginRename(tabID: tabID) }, edit: empty, finish: clickEmpty, state: renaming)
+        await run("tab rename, typed 'zz', Escape", name: tabName,
+                  begin: { model.beginRename(tabID: tabID) }, edit: { type("zz") },
+                  finish: { press(window, "\u{1B}", keyCode: 53) }, state: renaming)
+        await run("project rename, typed ' v4', click empty sidebar", name: projectName,
+                  begin: { model.beginRename(projectID: projectID) }, edit: { type(" v4") }, finish: clickEmpty, state: renaming)
+        await run("project rename, emptied, click empty sidebar", name: projectName,
+                  begin: { model.beginRename(projectID: projectID) }, edit: empty, finish: clickEmpty, state: renaming)
+        await run("project rename, typed 'zz', Escape", name: projectName,
+                  begin: { model.beginRename(projectID: projectID) }, edit: { type("zz") },
+                  finish: { press(window, "\u{1B}", keyCode: 53) }, state: renaming)
+        await run("tab rename, typed 'T', click into the terminal", name: tabName,
+                  begin: { model.beginRename(tabID: tabID) }, edit: { type("T") },
+                  finish: { click(window, at: terminal) }, state: renaming)
+        if let otherFrame = ProbeFrames.frames["tab-\(other.id.uuidString.prefix(4))"] {
+            await run("tab rename, typed 'O', click another tab", name: tabName,
+                      begin: { model.beginRename(tabID: tabID) }, edit: { type("O") },
+                      finish: { click(window, at: CGPoint(x: otherFrame.midX, y: otherFrame.midY)) }, state: renaming)
+        }
+
+        // The prompt, on a new-work tab.
+        model.addTab(); await pause()
+        guard let newID = model.activeTab?.id else { return out }
+        let prompt = { "prompt=\"\(model.draft(for: newID).prompt)\" box=\(model.draft(for: newID).createWorktree)" }
+        let page = CGPoint(x: width - 60, y: height - 60)
+        await run("prompt, typed 'hello', click empty page", name: { "-" }, begin: {}, edit: { type("hello") },
+                  finish: { click(window, at: page) }, state: prompt)
+        if let box = ProbeFrames.frames["prompt"] {
+            let padding = CGPoint(x: box.midX, y: box.maxY - 8)
+            await run("prompt unfocused, click the box's padding", name: { "-" }, begin: {}, edit: {},
+                      finish: { click(window, at: padding) }, state: prompt)
+            await run("prompt focused, click the box's padding again", name: { "-" }, begin: {}, edit: {},
+                      finish: { click(window, at: padding) }, state: prompt)
+        }
+        if let checkbox = ProbeFrames.frames["checkbox"] {
+            await run("prompt focused, click the checkbox", name: { "-" }, begin: {}, edit: {},
+                      finish: { click(window, at: CGPoint(x: checkbox.minX + 7, y: checkbox.midY)) }, state: prompt)
+        }
         return out
     }
 

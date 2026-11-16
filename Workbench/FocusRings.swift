@@ -27,6 +27,32 @@ extension View {
             .focusable(isFocusable)
             .focusEffectDisabled(isFocusable)
     }
+
+    /// Marks an area larger than its text field, such as the prompt's box, where
+    /// a click keeps the field editing (decision 53). A click elsewhere ends it.
+    func keepsEditingOnClick() -> some View {
+        background(EditRegion())
+    }
+}
+
+/// Decision 53: a click on an empty area ends editing, as in Finder. The text
+/// field that edited before the click still edits after it, and the click
+/// landed outside the field and its region: nothing else took the focus.
+enum EditingClick {
+    static func endsEditing(editedBefore: AnyObject?, editedAfter: AnyObject?, clickInEditRegion: Bool) -> Bool {
+        guard let editedBefore, editedBefore === editedAfter else { return false }
+        return !clickInEditRegion
+    }
+}
+
+private struct EditRegion: NSViewRepresentable {
+    func makeNSView(context: Context) -> EditRegionView { EditRegionView() }
+    func updateNSView(_ view: EditRegionView, context: Context) {}
+}
+
+/// Takes no clicks; the input monitor reads its frame.
+private final class EditRegionView: NSView {
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
 
 private struct FocusRing<S: InsettableShape>: View {
@@ -89,13 +115,39 @@ private struct InputMonitor: NSViewRepresentable {
                 return
             }
             inputChanged?(false)
+            // Read before the click is handled, while the frames are the ones clicked.
+            let isLeftClick = event.type == .leftMouseDown
+            let editedBefore = Self.editedView(in: window)
+            let inEditRegion = isLeftClick && Self.isInEditRegion(event.locationInWindow, of: editedBefore, in: window)
             // After the click has done its work: a click on a control or on an
-            // empty part of the window leaves no control focused.
+            // empty part of the window leaves no control focused, and ends an edit
+            // (a rename saves, the prompt keeps its text).
             Task { @MainActor [weak window] in
                 guard let window, let responder = window.firstResponder, responder !== window,
-                      !(responder is NSText), !(responder is TerminalSurface) else { return }
+                      !(responder is TerminalSurface) else { return }
+                if responder is NSText {
+                    guard isLeftClick, EditingClick.endsEditing(editedBefore: editedBefore,
+                                                                editedAfter: Self.editedView(in: window),
+                                                                clickInEditRegion: inEditRegion) else { return }
+                }
                 window.makeFirstResponder(nil)
             }
+        }
+
+        /// The text field being edited: the field editor's field, or the text view itself.
+        private static func editedView(in window: NSWindow) -> NSView? {
+            guard let text = window.firstResponder as? NSTextView else { return nil }
+            if text.isFieldEditor, let field = text.delegate as? NSView { return field }
+            return text
+        }
+
+        private static func isInEditRegion(_ point: NSPoint, of field: NSView?, in window: NSWindow) -> Bool {
+            guard let field else { return false }
+            func contains(_ view: NSView) -> Bool { view.convert(view.bounds, to: nil).contains(point) }
+            func regions(in view: NSView) -> [NSView] {
+                view.subviews.flatMap { ($0 is EditRegionView ? [$0] : []) + regions(in: $0) }
+            }
+            return contains(field) || (window.contentView.map(regions) ?? []).contains(where: contains)
         }
     }
 }

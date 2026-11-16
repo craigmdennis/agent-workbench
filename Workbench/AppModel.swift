@@ -461,7 +461,8 @@ final class AppModel: GhosttyRuntimeDelegate {
     func commitRename(tabID: UUID, name: String) {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmed.isEmpty { store.updateTab(tabID) { $0.name = trimmed } }
-        renamingTabID = nil
+        // A field that leaves after another rename began saves without ending that one.
+        if renamingTabID == tabID { renamingTabID = nil }
         persist()
     }
 
@@ -489,7 +490,7 @@ final class AppModel: GhosttyRuntimeDelegate {
     /// on disk is never renamed.
     func commitRename(projectID: UUID, name: String) {
         store.renameProject(id: projectID, to: name)
-        renamingProjectID = nil
+        if renamingProjectID == projectID { renamingProjectID = nil }
         persist()
     }
 

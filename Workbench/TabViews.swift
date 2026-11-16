@@ -205,12 +205,15 @@ private struct TabItemView: View {
                    isFocusable: !isRenaming)
         .focused(focusedTab, equals: tab.id)
         .zIndex(focusedTab.wrappedValue == tab.id ? 1 : 0)
+        // While the name is edited, these keys belong to the field.
         .onKeyPress(.return) {
+            guard !isRenaming else { return .ignored }
             model.select(tabID: tab.id)
             return .handled
         }
         // The Delete key types U+007F on a Mac; SwiftUI's `.delete` is U+0008.
         .onKeyPress(keys: [.delete, KeyEquivalent("\u{7F}"), .deleteForward]) { _ in
+            guard !isRenaming else { return .ignored }
             model.requestClose(tabID: tab.id)
             return .handled
         }
@@ -252,6 +255,7 @@ struct NewWorkTabView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.section) {
             PromptField(text: promptBinding, focused: $promptFocused)
+                .probeFrame("prompt")
 
             location
 
@@ -384,6 +388,7 @@ private struct PromptField: View {
                                     lineWidth: Theme.Spacing.hairline))
         .contentShape(shape)
         .onTapGesture { focused.wrappedValue = true }
+        .keepsEditingOnClick()
     }
 }
 

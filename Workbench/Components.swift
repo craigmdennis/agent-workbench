@@ -164,6 +164,8 @@ struct RenameField: View {
                 if !isFocused { end { commit(draft) } }
             }
             .onAppear { draft = name }
+            // Selecting another tab or project removes the field: that saves too.
+            .onDisappear { end { commit(draft) } }
             // Focus once the field is in the window.
             .task { focused = true }
     }
