@@ -1,7 +1,36 @@
 import SwiftUI
 import AppKit
 
+@MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    weak static var model: AppModel?
+
+    /// S18: ask before quitting when a terminal runs a process. A logout, restart or
+    /// shutdown is never blocked, as in Ghostty.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard let model = Self.model, model.needsConfirmQuit else { return .terminateNow }
+        if let event = NSAppleEventManager.shared().currentAppleEvent,
+           event.eventID == AEEventID(kAEQuitApplication),
+           let reason = event.attributeDescriptor(forKeyword: AEKeyword(kAEQuitReason))?.enumCodeValue,
+           [kAEShutDown, kAERestart, kAEReallyLogOut].contains(reason) {
+            return .terminateNow
+        }
+        let alert = NSAlert()
+        alert.messageText = L10n.quitAlertTitle
+        alert.informativeText = L10n.quitAlertBody
+        alert.addButton(withTitle: L10n.quitAlertQuit)   // default
+        alert.addButton(withTitle: L10n.cancel)
+        let answer: (NSApplication.ModalResponse) -> Void = { response in
+            NSApp.reply(toApplicationShouldTerminate: response == .alertFirstButtonReturn)
+        }
+        if let window = NSApp.keyWindow ?? NSApp.windows.first(where: { $0.isVisible }) {
+            alert.beginSheetModal(for: window, completionHandler: answer)
+        } else {
+            answer(alert.runModal())
+        }
+        return .terminateLater
+    }
+
     func applicationWillFinishLaunching(_ notification: Notification) {
         #if DEBUG
         // Force light or dark appearance from a `-appearance` launch argument,

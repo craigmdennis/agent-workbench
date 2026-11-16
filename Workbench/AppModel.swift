@@ -118,6 +118,7 @@ final class AppModel: ObservableObject, GhosttyRuntimeDelegate {
         }
         self.configErrors = initial.configErrors.isEmpty ? runtime.diagnostics : initial.configErrors
         runtime.delegate = self
+        AppDelegate.model = self
     }
 
     /// Starts every tab's terminal. Called once the window is up, so the
@@ -391,6 +392,14 @@ final class AppModel: ObservableObject, GhosttyRuntimeDelegate {
 
     func cancelRename() {
         renamingTabID = nil
+    }
+
+    // MARK: - S18 / quit
+
+    /// True when Ghostty says a process runs in any terminal of any project.
+    var needsConfirmQuit: Bool {
+        guard let app = runtime.app else { return false }
+        return ghostty_app_needs_confirm_quit(app)
     }
 
     // MARK: - S11 / close

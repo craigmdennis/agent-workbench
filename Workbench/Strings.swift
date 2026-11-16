@@ -49,6 +49,9 @@ enum L10n {
     static let worktreeErrorBody = String(localized: "worktreeErrorBody")
     static let commandNotFoundBody = String(localized: "commandNotFoundBody")
     static let missingTabBody = String(localized: "missingTabBody")
+    static let quitAlertTitle = String(localized: "quitAlertTitle")
+    static let quitAlertBody = String(localized: "quitAlertBody")
+    static let quitAlertQuit = String(localized: "quitAlertQuit")
     static let closeTabButton = String(localized: "closeTabButton")
 
     static func duplicateTitle(folder: String, other: String) -> String {

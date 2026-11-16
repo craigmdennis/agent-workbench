@@ -6,7 +6,7 @@ import Foundation
 /// `state` key). Debug builds only; the fixtures and the argument are absent
 /// from Release.
 enum Fixture: String, CaseIterable {
-    case s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12, s13, s14, s15, s16, s17
+    case s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12, s13, s14, s15, s16, s17, s18
 
     static func fromLaunchArguments() -> Fixture? {
         guard let state = UserDefaults.standard.string(forKey: "state") else { return nil }
@@ -125,6 +125,12 @@ enum FixtureFactory {
             let two = worktreeTab("fix-sidebar", agent: .terminal, repo: repo)
             let three = WorkTab(name: "claude-1", folderPath: repo.path, branch: "main", agent: .claude, kind: .mainCheckout)
             initial.store = store(project(repo, tabs: [one, two, three], selected: two.id))
+
+        case .s18:
+            // A tab running a long command, so Quit (Command-Q) shows the alert.
+            let tab = worktreeTab("add-steer-button", agent: .terminal, repo: repo)
+            initial.store = store(project(repo, tabs: [tab]))
+            initial.commands[tab.id] = "/bin/sh -c 'sleep 600'"
 
         case .s17:
             let gone = root.appendingPathComponent("alpha-worktrees/removed-outside-workbench").path

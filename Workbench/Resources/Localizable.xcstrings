@@ -526,6 +526,36 @@
         }
       }
     },
+    "quitAlertTitle" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quit Workbench?"
+          }
+        }
+      }
+    },
+    "quitAlertBody" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All terminal sessions in every project will end. Folders and branches stay on disk."
+          }
+        }
+      }
+    },
+    "quitAlertQuit" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quit"
+          }
+        }
+      }
+    },
     "removeProject" : {
       "localizations" : {
         "en" : {
