@@ -110,8 +110,35 @@ final class GitWorktreesTests: XCTestCase {
         XCTAssertFalse(Project(folderPath: root.path).isGitRepository)
     }
 
+    func testRepositoryRootOfAFolderInsideARepository() throws {
+        let repo = makeRepo()
+        let inner = repo.appendingPathComponent("packages/app", isDirectory: true)
+        try FileManager.default.createDirectory(at: inner, withIntermediateDirectories: true)
+        // git reports /private/var where the temporary folder says /var.
+        let resolved = { (path: String?) in path.map { URL(fileURLWithPath: $0).resolvingSymlinksInPath().path } }
+        XCTAssertEqual(resolved(Git.repositoryRoot(of: repo.path)), resolved(repo.path))
+        XCTAssertEqual(resolved(Git.repositoryRoot(of: inner.path)), resolved(repo.path))
+        XCTAssertNil(Git.repositoryRoot(of: root.path))
+        XCTAssertEqual(Git.relativePath(of: inner.path, in: repo.path), "packages/app")
+        XCTAssertEqual(Git.relativePath(of: repo.path, in: repo.path), "")
+    }
+
+    /// A stand-in login shell: a script that ignores its arguments.
+    private func fakeShell(_ body: String) throws -> String {
+        let url = root.appendingPathComponent("shell-\(UUID().uuidString).sh")
+        try "#!/bin/sh\n\(body)\n".write(to: url, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
+        return url.path
+    }
+
     func testAgentCommandLookupUsesTheLoginShell() {
-        XCTAssertTrue(AgentCommand.isAvailable("ls", shell: "/bin/sh"))
-        XCTAssertFalse(AgentCommand.isAvailable("workbench-no-such-command", shell: "/bin/sh"))
+        XCTAssertEqual(AgentCommand.check("ls", shell: "/bin/sh"), .found)
+        XCTAssertEqual(AgentCommand.check("workbench-no-such-command", shell: "/bin/sh"), .missing)
+    }
+
+    func testAgentCommandCheckThatTimesOutIsNotMissing() throws {
+        let slow = try fakeShell("exec sleep 30")
+        XCTAssertEqual(AgentCommand.check("claude", shell: slow, timeout: 0.5), .timedOut)
+        XCTAssertEqual(AgentCommand.check("claude", shell: try fakeShell("exit 1"), timeout: 5), .missing)
     }
 }

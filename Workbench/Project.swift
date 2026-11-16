@@ -27,6 +27,15 @@ enum FolderKind: String, Codable, Sendable {
     case worktree, folder, mainCheckout
 }
 
+/// Which tab a tab shortcut selects (Command-1 to 9, Command-Shift-[ and ]).
+enum TabSelection: Equatable, Sendable {
+    case previous, next, last
+    case number(Int)
+
+    /// The shortcut's number: 9 is the last tab, as in Ghostty.
+    static func shortcut(_ number: Int) -> TabSelection { number == 9 ? .last : .number(number) }
+}
+
 /// One piece of work in a project. A tab without a folder is the new-work tab (S1, S2).
 struct WorkTab: Identifiable, Codable, Equatable, Hashable, Sendable {
     let id: UUID
@@ -80,10 +89,25 @@ struct Project: Identifiable, Codable, Equatable, Hashable, Sendable {
         tabs.first { $0.id == selectedTabID } ?? tabs.first
     }
 
-    /// Whether the folder is a git repository (S3). A project folder is the
-    /// repository's root, so `.git` (a folder, or a file in a worktree) decides.
+    /// A quick guess at whether the folder is a git repository, from `.git`
+    /// (a folder, or a file in a worktree) in the folder itself. Used until
+    /// `git rev-parse` answers; the app model's cached answer decides (S3).
     var isGitRepository: Bool {
         FileManager.default.fileExists(atPath: (folderPath as NSString).appendingPathComponent(".git"))
+    }
+
+    /// The tab a shortcut selects, or nil when it selects nothing. Relative to
+    /// the selected tab, with wrapping at the ends; a number past the last tab
+    /// selects nothing, and 9 is the last tab, as in Ghostty.
+    func tab(for selection: TabSelection) -> WorkTab? {
+        guard !tabs.isEmpty else { return nil }
+        let current = tabs.firstIndex { $0.id == selectedTab?.id } ?? 0
+        switch selection {
+        case .previous: return tabs[(current - 1 + tabs.count) % tabs.count]
+        case .next: return tabs[(current + 1) % tabs.count]
+        case .last: return tabs.last
+        case .number(let n): return n >= 1 && n <= tabs.count ? tabs[n - 1] : nil
+        }
     }
 
     /// The project's name is the folder's name (S4).

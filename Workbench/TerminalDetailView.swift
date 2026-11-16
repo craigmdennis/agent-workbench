@@ -3,6 +3,11 @@ import AppKit
 
 struct TerminalDetailView: View {
     @ObservedObject var model: AppModel
+    /// The sidebar is hidden, so the tabs start after the traffic lights and the sidebar toggle.
+    var sidebarHidden = false
+
+    /// The traffic lights and the sidebar toggle, which sit at the start of the title bar then.
+    private let windowControlsWidth: CGFloat = 124
 
     var body: some View {
         Group {
@@ -29,9 +34,16 @@ struct TerminalDetailView: View {
         if model.store.folderIsMissing(project) {
             MissingFolderView(project: project, model: model)
         } else {
-            VStack(spacing: 0) {
-                TabBarView(project: project, model: model)
-                TabContentView(project: project, model: model)
+            // The tab bar fills the title bar row: the content runs under the
+            // title bar, and the bar takes the title bar's height.
+            GeometryReader { geo in
+                VStack(spacing: 0) {
+                    TabBarView(project: project, model: model,
+                               height: max(geo.safeAreaInsets.top, 34),
+                               leadingInset: sidebarHidden ? windowControlsWidth : 0)
+                    TabContentView(project: project, model: model)
+                }
+                .ignoresSafeArea(.container, edges: .top)
             }
         }
     }

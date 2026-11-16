@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ContentView: View {
     @ObservedObject var model: AppModel
+    @State private var columnVisibility = NavigationSplitViewVisibility.all
 
     /// Screenshot capture forces light or dark appearance with a
     /// `-appearance` launch argument. Debug only.
@@ -18,13 +19,14 @@ struct ContentView: View {
     }
 
     var body: some View {
-        NavigationSplitView {
+        NavigationSplitView(columnVisibility: $columnVisibility) {
             SidebarView(model: model)
                 .navigationSplitViewColumnWidth(min: 180, ideal: 220, max: 320)
         } detail: {
-            TerminalDetailView(model: model)
+            TerminalDetailView(model: model, sidebarHidden: columnVisibility == .detailOnly)
         }
         .navigationSplitViewStyle(.balanced)
+        .toolbar(removing: .title)
         .frame(minWidth: 480, minHeight: 320)
         .preferredColorScheme(forcedColorScheme)
         .onAppear { model.start() }

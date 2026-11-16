@@ -6,6 +6,10 @@ import GhosttyKit
 protocol GhosttyRuntimeDelegate: AnyObject {
     /// The shell of the given tab's terminal ended (S12).
     func ghosttyChildExited(tabID: UUID)
+    /// Ghostty's tab actions, which the host maps to its own tabs.
+    func ghosttyNewTab()
+    func ghosttyCloseTab()
+    func ghosttyGotoTab(_ selection: TabSelection)
 }
 
 /// Hosts libghostty: initialises the library, loads the Ghostty configuration,
@@ -145,6 +149,27 @@ final class GhosttyRuntime {
             }
             return true
 
+        case GHOSTTY_ACTION_NEW_TAB:
+            Task { @MainActor in delegateOf(app)?.ghosttyNewTab() }
+            return true
+
+        case GHOSTTY_ACTION_CLOSE_TAB:
+            // Only "this tab"; Workbench has no "other tabs" or "tabs to the right" commands.
+            guard action.action.close_tab_mode == GHOSTTY_ACTION_CLOSE_TAB_MODE_THIS else { return false }
+            Task { @MainActor in delegateOf(app)?.ghosttyCloseTab() }
+            return true
+
+        case GHOSTTY_ACTION_GOTO_TAB:
+            let selection: TabSelection
+            switch action.action.goto_tab {
+            case GHOSTTY_GOTO_TAB_PREVIOUS: selection = .previous
+            case GHOSTTY_GOTO_TAB_NEXT: selection = .next
+            case GHOSTTY_GOTO_TAB_LAST: selection = .last
+            default: selection = .number(Int(action.action.goto_tab.rawValue))
+            }
+            Task { @MainActor in delegateOf(app)?.ghosttyGotoTab(selection) }
+            return true
+
         case GHOSTTY_ACTION_RING_BELL:
             return false
 
@@ -154,6 +179,13 @@ final class GhosttyRuntime {
         default:
             return false
         }
+    }
+
+    /// The runtime's delegate, from the app's userdata. Main actor only.
+    @MainActor
+    private static func delegateOf(_ app: ghostty_app_t) -> GhosttyRuntimeDelegate? {
+        guard let userdata = ghostty_app_userdata(app) else { return nil }
+        return Unmanaged<GhosttyRuntime>.fromOpaque(userdata).takeUnretainedValue().delegate
     }
 
     private static func surfaceView(from userdata: UnsafeMutableRawPointer?) -> TerminalSurface? {

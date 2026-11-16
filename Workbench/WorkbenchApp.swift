@@ -42,6 +42,40 @@ struct WorkbenchApp: App {
             ContentView(model: model)
         }
         .commands {
+            SidebarCommands()
+
+            CommandGroup(after: .newItem) {
+                Button("New Tab") { model.addTab() }
+                    .keyboardShortcut("t", modifiers: .command)
+                    .disabled(model.store.selectedProject == nil)
+            }
+
+            // Replaces the window's "Close" so that Command-W closes the tab, as in Ghostty.
+            CommandGroup(replacing: .saveItem) {
+                Button("Close Tab") { model.closeSelectedTab() }
+                    .keyboardShortcut("w", modifiers: .command)
+                    .disabled(model.activeTab == nil)
+                Button("Close Window") { NSApp.keyWindow?.performClose(nil) }
+                    .keyboardShortcut("w", modifiers: [.command, .shift])
+            }
+
+            CommandGroup(after: .windowArrangement) {
+                Divider()
+                Button("Show Previous Tab") { model.selectTab(.previous) }
+                    .keyboardShortcut("[", modifiers: [.command, .shift])
+                Button("Show Next Tab") { model.selectTab(.next) }
+                    .keyboardShortcut("]", modifiers: [.command, .shift])
+                Menu("Select Tab") {
+                    ForEach(1...8, id: \.self) { number in
+                        Button("Tab \(number)") { model.selectTab(.number(number)) }
+                            .keyboardShortcut(KeyEquivalent(Character("\(number)")), modifiers: .command)
+                    }
+                    Button("Last Tab") { model.selectTab(.last) }
+                        .keyboardShortcut("9", modifiers: .command)
+                }
+                .disabled(model.store.selectedProject == nil)
+            }
+
             CommandGroup(replacing: .pasteboard) {
                 Button("Copy") {
                     model.performEditAction("copy_to_clipboard")

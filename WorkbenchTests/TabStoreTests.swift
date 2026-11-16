@@ -11,6 +11,37 @@ final class TabStoreTests: XCTestCase {
         return (store, project.id)
     }
 
+    // MARK: - Tab shortcuts
+
+    private func selected(_ index: Int, of count: Int) -> Project {
+        var project = Project(folderPath: "/tmp/alpha", tabs: (1...count).map { WorkTab(name: "t\($0)") })
+        project.selectedTabID = project.tabs[index].id
+        return project
+    }
+
+    func testPreviousAndNextWrapAtTheEnds() {
+        XCTAssertEqual(selected(0, of: 3).tab(for: .previous)?.name, "t3")
+        XCTAssertEqual(selected(2, of: 3).tab(for: .next)?.name, "t1")
+        XCTAssertEqual(selected(1, of: 3).tab(for: .previous)?.name, "t1")
+        XCTAssertEqual(selected(1, of: 3).tab(for: .next)?.name, "t3")
+        XCTAssertEqual(selected(0, of: 1).tab(for: .next)?.name, "t1")
+    }
+
+    func testNumberSelectsThatTabAndPastTheLastSelectsNothing() {
+        let project = selected(0, of: 3)
+        XCTAssertEqual(project.tab(for: .number(2))?.name, "t2")
+        XCTAssertEqual(project.tab(for: .number(3))?.name, "t3")
+        XCTAssertNil(project.tab(for: .number(4)))
+        XCTAssertNil(project.tab(for: .number(0)))
+    }
+
+    func testNineIsTheLastTab() {
+        XCTAssertEqual(selected(0, of: 3).tab(for: .shortcut(9))?.name, "t3")
+        XCTAssertEqual(selected(0, of: 12).tab(for: .shortcut(9))?.name, "t12")
+        XCTAssertEqual(selected(0, of: 12).tab(for: .shortcut(8))?.name, "t8")
+        XCTAssertNil(selected(0, of: 3).tab(for: .shortcut(8)))
+    }
+
     func testNewProjectStartsWithOneNewWorkTab() {
         var store = ProjectStore()
         let project = store.addProject(folderPath: "/tmp/alpha")

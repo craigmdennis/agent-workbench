@@ -59,6 +59,21 @@ enum Git {
             error: String(decoding: errBox.data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
+    /// The root of the repository that contains `folder` (S3): the folder itself
+    /// or a folder above it. nil when `folder` is in no repository.
+    static func repositoryRoot(of folder: String) -> String? {
+        let result = run(["rev-parse", "--show-toplevel"], in: folder)
+        return result.succeeded && !result.output.isEmpty ? result.output : nil
+    }
+
+    /// `folder` relative to `root`, with no leading slash; empty when they are the same folder.
+    static func relativePath(of folder: String, in root: String) -> String {
+        let folder = URL(fileURLWithPath: folder).resolvingSymlinksInPath().path
+        let root = URL(fileURLWithPath: root).resolvingSymlinksInPath().path
+        guard folder.hasPrefix(root + "/") else { return "" }
+        return String(folder.dropFirst(root.count + 1))
+    }
+
     static func currentBranch(in folder: String) -> String? {
         let result = run(["branch", "--show-current"], in: folder)
         if result.succeeded, !result.output.isEmpty { return result.output }
@@ -119,21 +134,32 @@ struct GitFailure: Error, Equatable, Sendable {
 
 /// Finds an agent's command the way the user's own shell does (S15).
 enum AgentCommand {
+    enum Availability: Equatable, Sendable {
+        case found, missing
+        /// The shell did not answer in time. The caller starts the command anyway; the shell reports a missing command itself.
+        case timedOut
+    }
+
     /// Whether the user's login shell finds `command`: it reads the PATH the
     /// user's profile sets (`claude` lives in `~/.local/bin`), and an alias or
     /// function counts as found, as it does when typed.
-    static func isAvailable(_ command: String, shell: String = ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh") -> Bool {
+    static func check(_ command: String, shell: String = ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh",
+                      timeout: TimeInterval = 10) -> Availability {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: shell)
         process.arguments = ["-l", "-i", "-c", "command -v \(command)"]
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
         process.standardInput = FileHandle.nullDevice
-        do { try process.run() } catch { return false }
-        DispatchQueue.global().asyncAfter(deadline: .now() + 10) {
-            if process.isRunning { process.terminate() }
+        do { try process.run() } catch { return .missing }
+        let timedOut = Box()
+        DispatchQueue.global().asyncAfter(deadline: .now() + timeout) {
+            if process.isRunning { timedOut.value = true; process.terminate() }
         }
         process.waitUntilExit()
-        return process.terminationStatus == 0
+        if timedOut.value { return .timedOut }
+        return process.terminationStatus == 0 ? .found : .missing
     }
+
+    private final class Box: @unchecked Sendable { var value = false }
 }

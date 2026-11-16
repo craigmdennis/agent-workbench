@@ -80,6 +80,8 @@ final class AppModel: ObservableObject, GhosttyRuntimeDelegate {
     let terminalColorScheme: ColorScheme?
     @Published var duplicateAlert: DuplicateAlert?
     @Published var isPresentingPicker = false
+    /// Per project, the root of the git repository its folder is in; empty when it is in none (S3).
+    @Published private(set) var repositoryRoots: [UUID: String] = [:]
 
     /// One surface per tab, created when the tab starts and kept alive until it closes.
     private(set) var surfaces: [UUID: TerminalSurface] = [:]
@@ -127,6 +129,7 @@ final class AppModel: ObservableObject, GhosttyRuntimeDelegate {
         didStart = true
 
         store.ensureTabs()
+        store.projects.forEach { refreshRepository(of: $0) }
         for tab in store.allTabs where !tab.isNewWork && presetPhases[tab.id] == nil {
             startSurface(for: tab)
         }
@@ -161,6 +164,29 @@ final class AppModel: ObservableObject, GhosttyRuntimeDelegate {
     var activeTab: WorkTab? { store.selectedProject?.selectedTab }
 
     func draft(for tabID: UUID) -> NewWorkDraft { drafts[tabID] ?? NewWorkDraft() }
+
+    // MARK: - Git repository (S3)
+
+    /// Whether the project's folder is in a git repository: `git rev-parse`'s
+    /// answer, cached per project. Until it answers, the `.git` check guesses.
+    func isRepository(_ project: Project) -> Bool {
+        repositoryRoots[project.id].map { !$0.isEmpty } ?? project.isGitRepository
+    }
+
+    /// Asks git again, off the main actor. Called when a new-work tab opens.
+    func refreshRepository(of project: Project) {
+        let id = project.id, folder = project.folderPath
+        guard FileManager.default.fileExists(atPath: folder) else { return }
+        Task { [weak self] in
+            let root = await Task.detached { Git.repositoryRoot(of: folder) ?? "" }.value
+            self?.repositoryRoots[id] = root
+        }
+    }
+
+    private func refreshRepositoryIfNewWork() {
+        guard let project = store.selectedProject, project.selectedTab?.isNewWork == true else { return }
+        refreshRepository(of: project)
+    }
 
     // MARK: - Surfaces
 
@@ -221,6 +247,7 @@ final class AppModel: ObservableObject, GhosttyRuntimeDelegate {
 
     func select(projectID: UUID) {
         store.selectedProjectID = projectID
+        refreshRepositoryIfNewWork()
         applySelection()
         persist()
     }
@@ -229,6 +256,7 @@ final class AppModel: ObservableObject, GhosttyRuntimeDelegate {
         guard let project = store.project(containingTab: tabID) else { return }
         store.selectTab(tabID, in: project.id)
         renamingTabID = nil
+        refreshRepositoryIfNewWork()
         applySelection()
         persist()
     }
@@ -238,8 +266,21 @@ final class AppModel: ObservableObject, GhosttyRuntimeDelegate {
         guard let id = store.selectedProjectID else { return }
         store.addNewWorkTab(to: id)
         renamingTabID = nil
+        refreshRepositoryIfNewWork()
         applySelection()
         persist()
+    }
+
+    /// Command-1 to 9 and Command-Shift-[ and ]: selects a tab of the selected project.
+    func selectTab(_ selection: TabSelection) {
+        guard let tab = store.selectedProject?.tab(for: selection) else { return }
+        select(tabID: tab.id)
+    }
+
+    /// Command-W: closes the selected tab as its close button does, asking first when S11 does.
+    func closeSelectedTab() {
+        guard let tab = activeTab else { return }
+        requestClose(tabID: tab.id)
     }
 
     // MARK: - Launch (S5)
@@ -251,14 +292,16 @@ final class AppModel: ObservableObject, GhosttyRuntimeDelegate {
               let tab = store.tab(tabID), phase(of: tab) == .newWork else { return }
         let draft = draft(for: tabID)
         let prompt = draft.prompt.trimmingCharacters(in: .whitespacesAndNewlines)
-        let useWorktree = project.isGitRepository && draft.createWorktree
-        let isRepository = project.isGitRepository
+        let isRepository = isRepository(project)
+        let useWorktree = isRepository && draft.createWorktree
         let projectFolder = project.folderPath
+        // The worktree is of the whole repository; the tab starts in the project's folder inside it.
+        let repositoryRoot = repositoryRoots[project.id].flatMap { $0.isEmpty ? nil : $0 } ?? projectFolder
         let used = Set(project.tabs.filter { $0.id != tabID }.map(\.name))
         let name = WorkNaming.name(prompt: prompt, agent: agent) { candidate in
             used.contains(candidate) || (useWorktree
                 && (Git.branchExists(candidate, in: projectFolder)
-                    || FileManager.default.fileExists(atPath: WorkNaming.worktreePath(projectFolder: projectFolder, name: candidate))))
+                    || FileManager.default.fileExists(atPath: WorkNaming.worktreePath(projectFolder: repositoryRoot, name: candidate))))
         }
 
         launchErrors[tabID] = nil
@@ -271,9 +314,11 @@ final class AppModel: ObservableObject, GhosttyRuntimeDelegate {
         Task { [weak self] in
             let prepared = await Task.detached { () -> PreparedFolder in
                 if useWorktree {
-                    switch Git.createWorktree(name: name, projectFolder: projectFolder) {
+                    switch Git.createWorktree(name: name, projectFolder: repositoryRoot) {
                     case .success(let created):
-                        return .ready(path: created.path, branch: created.branch, kind: .worktree, warning: created.fetchWarning)
+                        let inside = Git.relativePath(of: projectFolder, in: repositoryRoot)
+                        let path = inside.isEmpty ? created.path : (created.path as NSString).appendingPathComponent(inside)
+                        return .ready(path: path, branch: created.branch, kind: .worktree, warning: created.fetchWarning)
                     case .failure(let failure):
                         return .failed(failure)
                     }
@@ -313,12 +358,13 @@ final class AppModel: ObservableObject, GhosttyRuntimeDelegate {
         tabPhases[tabID] = .launching(.starting(agent: tab.agent.displayName))
         let line = WorkNaming.commandLine(command: command, prompt: prompts[tabID] ?? "")
         Task { [weak self] in
-            let found = await Task.detached { AgentCommand.isAvailable(command) }.value
+            let availability = await Task.detached { AgentCommand.check(command) }.value
             guard let self, let tab = self.store.tab(tabID) else { return }
-            if found {
-                self.startSurface(for: tab, initialInput: line)
-            } else {
+            // A check that timed out starts the command anyway: the shell reports a missing command itself.
+            if availability == .missing {
                 self.tabPhases[tabID] = .commandNotFound(command)
+            } else {
+                self.startSurface(for: tab, initialInput: line)
             }
         }
     }
@@ -407,6 +453,7 @@ final class AppModel: ObservableObject, GhosttyRuntimeDelegate {
             return
         }
         store.addProject(folderPath: folderPath)
+        refreshRepositoryIfNewWork()
         applySelection()
         persist()
     }
@@ -416,6 +463,7 @@ final class AppModel: ObservableObject, GhosttyRuntimeDelegate {
         guard let duplicate = duplicateAlert else { return }
         duplicateAlert = nil
         store.addProject(folderPath: duplicate.folder)
+        refreshRepositoryIfNewWork()
         applySelection()
         persist()
     }
@@ -480,6 +528,12 @@ final class AppModel: ObservableObject, GhosttyRuntimeDelegate {
         guard tabPhases[tabID] == .running else { return }
         tabPhases[tabID] = .exited
     }
+
+    /// Ghostty's `new_tab`, `close_tab` and `goto_tab` from a focused terminal
+    /// (Command-T, Command-W, Command-1 to 9 and Command-Shift-[ and ]) run the menu's commands.
+    func ghosttyNewTab() { addTab() }
+    func ghosttyCloseTab() { closeSelectedTab() }
+    func ghosttyGotoTab(_ selection: TabSelection) { selectTab(selection) }
 
     // MARK: - Persistence
 

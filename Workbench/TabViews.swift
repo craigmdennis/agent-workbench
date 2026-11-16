@@ -3,9 +3,14 @@ import AppKit
 
 // MARK: - Tab bar (S1, S8, S9, S10, S11)
 
+/// The tab bar sits in the window's title bar row, above the content column
+/// (decision 15). `height` is the title bar's height; `leadingInset` clears the
+/// traffic lights and the sidebar toggle while the sidebar is hidden.
 struct TabBarView: View {
     let project: Project
     @ObservedObject var model: AppModel
+    var height: CGFloat = 34
+    var leadingInset: CGFloat = 0
 
     private let maxTabWidth: CGFloat = 200
     private let minTabWidth: CGFloat = 80
@@ -22,7 +27,7 @@ struct TabBarView: View {
         GeometryReader { geo in
             // Tabs share the width equally, up to a maximum.
             let count = CGFloat(max(project.tabs.count, 1))
-            let share = (geo.size.width - plusWidth - spacing * (count + 1) - 12) / count
+            let share = (geo.size.width - leadingInset - plusWidth - spacing * (count + 1) - 12) / count
             let width = min(maxTabWidth, max(minTabWidth, share))
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: spacing) {
@@ -37,11 +42,14 @@ struct TabBarView: View {
                     .help(L10n.newTab)
                     .accessibilityLabel(L10n.newTab)
                 }
-                .padding(.horizontal, 6)
-                .frame(minWidth: geo.size.width, alignment: .leading)
+                .padding(.leading, 6 + leadingInset)
+                .padding(.trailing, 6)
+                .frame(minWidth: geo.size.width, minHeight: geo.size.height, alignment: .leading)
+                // Empty parts of the row still move and zoom the window.
+                .background(TitleBarDragArea())
             }
         }
-        .frame(height: 34)
+        .frame(height: height)
         .terminalChrome(model: model, active: showsTerminal)
         .alert(item: $model.closeAlert) { alert in
             Alert(
@@ -49,6 +57,29 @@ struct TabBarView: View {
                 message: Text(L10n.closeAlertBody),
                 primaryButton: .default(Text(L10n.closeAlertClose)) { model.closeTab(tabID: alert.tabID) },
                 secondaryButton: .cancel(Text(L10n.cancel)))
+        }
+    }
+}
+
+/// Moves the window when dragged and zooms it on a double-click, as the
+/// title bar does. The tab row covers the title bar, so it supplies both.
+struct TitleBarDragArea: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView { DragView() }
+    func updateNSView(_ view: NSView, context: Context) {}
+
+    private final class DragView: NSView {
+        override var mouseDownCanMoveWindow: Bool { false }
+
+        override func mouseDown(with event: NSEvent) {
+            guard event.clickCount == 2 else {
+                window?.performDrag(with: event)
+                return
+            }
+            switch UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick") {
+            case "Minimize": window?.performMiniaturize(nil)
+            case "None": break
+            default: window?.performZoom(nil)
+            }
         }
     }
 }
@@ -93,8 +124,8 @@ struct TabItemView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .help(displayName)
             }
-            if hovering && !isRenaming {
-                if !tab.isNewWork {
+            if !isRenaming {
+                if hovering && !tab.isNewWork {
                     Button { model.beginRename(tabID: tab.id) } label: {
                         Image(systemName: "pencil")
                     }
@@ -102,6 +133,7 @@ struct TabItemView: View {
                     .help(L10n.renameTooltip)
                     .accessibilityLabel(L10n.renameAccessible(displayName))
                 }
+                // The close button shows at all times (decision 13), except while the tab launches.
                 if !isLaunching {
                     Button { model.requestClose(tabID: tab.id) } label: {
                         Image(systemName: "xmark")
@@ -135,7 +167,7 @@ struct NewWorkTabView: View {
     @ObservedObject var model: AppModel
     @FocusState private var promptFocused: Bool
 
-    private var isGit: Bool { project.isGitRepository }
+    private var isGit: Bool { model.isRepository(project) }
     private var draft: NewWorkDraft { model.draft(for: tab.id) }
     private var launching: LaunchProgress? {
         if case .launching(let progress) = model.phase(of: tab) { return progress }
