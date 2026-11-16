@@ -25,15 +25,19 @@ struct ContentView: View {
         GeometryReader { geo in
             let titleRowHeight = TabBarLayout.titleRowHeight(safeAreaTop: geo.safeAreaInsets.top)
             HStack(spacing: 0) {
-                if model.sidebarVisible {
-                    SidebarView(model: model, titleRowHeight: titleRowHeight)
-                        .transition(.move(edge: .leading))
-                }
+                // The sidebar stays in the window while hidden, at no width: a
+                // sidebar added back to the window missed the Tab order (rule 7).
+                SidebarView(model: model, titleRowHeight: titleRowHeight)
+                    .frame(width: model.sidebarVisible ? Theme.Size.sidebarWidth : 0, alignment: .trailing)
+                    .clipped()
+                    .disabled(!model.sidebarVisible)
+                    .accessibilityHidden(!model.sidebarVisible)
                 TerminalDetailView(model: model, titleRowHeight: titleRowHeight)
             }
             .ignoresSafeArea(.container, edges: .top)
         }
         .background(Theme.Palette.content)
+        .focusRingsFollowKeyboard()
         .toolbar {
             ToolbarItem(placement: .navigation) {
                 let label = model.sidebarVisible ? L10n.hideSidebar : L10n.showSidebar
@@ -86,9 +90,10 @@ struct SidebarView: View {
             Text(L10n.projectsLabel)
                 .font(Theme.Typography.sectionLabel)
                 .tracking(Theme.Typography.sectionLabelTracking)
-                .textCase(.uppercase)
                 .foregroundStyle(Theme.Palette.muted)
                 .padding(Theme.Spacing.sectionLabel)
+                // The rows' focus-ring room comes out of the gap under the label.
+                .padding(.bottom, -Theme.Focus.outset)
                 .padding(.top, Theme.Spacing.sidebar.top)
                 .padding(.horizontal, Theme.Spacing.sidebar.leading)
                 .accessibilityAddTraits(.isHeader)
@@ -103,6 +108,8 @@ struct SidebarView: View {
                     newProjectButton
                 }
                 .padding(.horizontal, Theme.Spacing.sidebar.leading)
+                // Room for the first row's focus ring inside the scroll view's clip (decision 48).
+                .padding(.top, Theme.Focus.outset)
                 .padding(.bottom, Theme.Spacing.sidebar.bottom)
             }
             .scrollIndicators(.automatic)
@@ -122,7 +129,7 @@ struct SidebarView: View {
 
     /// Concept `.footbtn`, under the last project.
     private var newProjectButton: some View {
-        FocusableButton {
+        FocusableButton(focusShape: RoundedRectangle(cornerRadius: Theme.Radius.row)) {
             model.newProject()
         } label: {
             HStack(spacing: Theme.Spacing.s) {
@@ -133,20 +140,29 @@ struct SidebarView: View {
             .padding(Theme.Spacing.row)
         }
         .buttonStyle(HoverButtonStyle(fills: true, cornerRadius: Theme.Radius.row))
+        .onTab(model.focusTabBar)
     }
 
     /// Each row is a Tab stop; a click, Return or Space selects it (rule 7).
+    /// A double-click edits its name (decision 46).
     private func row(_ project: Project) -> some View {
-        ProjectRowView(project: project, selected: project.id == model.store.selectedProjectID, model: model)
+        let renaming = model.renamingProjectID == project.id
+        return ProjectRowView(project: project, selected: project.id == model.store.selectedProjectID,
+                              renaming: renaming, model: model)
             .onTapGesture { model.select(projectID: project.id) }
-            .focusable()
+            .simultaneousGesture(TapGesture(count: 2).onEnded { model.beginRename(projectID: project.id) })
+            .focusRing(RoundedRectangle(cornerRadius: Theme.Radius.row), isFocusable: !renaming)
             .focused($focusedProject, equals: project.id)
-            .contentShape(.focusEffect, RoundedRectangle(cornerRadius: Theme.Radius.row))
+            .zIndex(focusedProject == project.id ? 1 : 0)
+            .probeFrame("row-\(project.id.uuidString.prefix(4))")
+            // While the name is edited, Return and Space belong to the field.
             .onKeyPress(keys: [.return, .space]) { _ in
+                guard !renaming else { return .ignored }
                 model.select(projectID: project.id)
                 return .handled
             }
             .contextMenu {
+                Button(L10n.renameProjectMenu) { model.beginRename(projectID: project.id) }
                 Button(role: .destructive) {
                     model.removeProject(id: project.id)
                 } label: {
@@ -178,10 +194,12 @@ struct SidebarView: View {
 /// Concept `.proj`: the name, the folder's parent in SF Mono when two
 /// projects share a name, and the red warning when the folder is missing.
 /// The selected row takes the panel colour with a hairline; the others take
-/// a fill under the pointer (rule 6).
+/// a fill under the pointer (rule 6). Under the pointer the row shows its
+/// rename button; while renamed, the name is a field (decision 46).
 struct ProjectRowView: View {
     let project: Project
     let selected: Bool
+    let renaming: Bool
     let model: AppModel
     @State private var hovering = false
 
@@ -198,17 +216,34 @@ struct ProjectRowView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.xxs) {
             HStack(spacing: Theme.Spacing.m) {
-                Text(project.name)
-                    .font(Theme.Typography.emphasis)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .help(project.name)
+                Group {
+                    if renaming {
+                        RenameField(name: project.name, accessibilityLabel: L10n.renameProjectTooltip) {
+                            model.commitRename(projectID: project.id, name: $0)
+                        } cancel: {
+                            model.cancelProjectRename()
+                        }
+                    } else {
+                        Text(project.name)
+                            .truncationMode(.middle)
+                    }
+                }
+                .font(Theme.Typography.emphasis)
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .probeFrame("project-\(project.id.uuidString.prefix(4))")
+                // The button stays while the name is edited, so the field keeps its width (decision 49).
+                if hovering {
+                    InlineIconButton(symbol: .rename, help: L10n.renameProjectTooltip,
+                                     label: L10n.renameProjectAccessible(project.name)) {
+                        model.beginRename(projectID: project.id)
+                    }
+                }
                 if isMissing {
                     Image(.warning)
                         .foregroundStyle(Theme.Palette.error)
-                        .help(L10n.missingTooltip(folder: project.name))
-                        .accessibilityLabel(L10n.missingTooltip(folder: project.name))
+                        .help(L10n.missingTooltip(folder: project.folderName))
+                        .accessibilityLabel(L10n.missingTooltip(folder: project.folderName))
                 }
             }
             if showsParent {
@@ -230,6 +265,8 @@ struct ProjectRowView: View {
         }
         .contentShape(shape)
         .onHover { hovering = $0 }
+        // The folder on disk, which a renamed project no longer shows.
+        .help((project.folderPath as NSString).abbreviatingWithTildeInPath)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
     }

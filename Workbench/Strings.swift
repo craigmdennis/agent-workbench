@@ -59,6 +59,9 @@ enum L10n {
     static let showSidebars = String(localized: "showSidebars")
     static let hideSidebars = String(localized: "hideSidebars")
     static let focusProjects = String(localized: "focusProjects")
+    static let renameTabMenu = String(localized: "renameTabMenu")
+    static let renameProjectMenu = String(localized: "renameProjectMenu")
+    static let renameProjectTooltip = String(localized: "renameProjectTooltip")
 
     static func duplicateTitle(folder: String, other: String) -> String {
         String.localizedStringWithFormat(NSLocalizedString("duplicateTitle", comment: ""), folder, other)
@@ -118,6 +121,10 @@ enum L10n {
 
     static func renameAccessible(_ a0: String) -> String {
         String.localizedStringWithFormat(NSLocalizedString("renameAccessible", comment: ""), a0)
+    }
+
+    static func renameProjectAccessible(_ a0: String) -> String {
+        String.localizedStringWithFormat(NSLocalizedString("renameProjectAccessible", comment: ""), a0)
     }
 
     static func closeAccessible(_ a0: String) -> String {

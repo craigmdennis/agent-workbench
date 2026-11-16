@@ -537,12 +537,12 @@
       }
     },
     "projectsLabel" : {
-      "comment" : "The sidebar's label above the project rows. Shown in upper case by style.",
+      "comment" : "The sidebar's label above the project rows. Upper case in the string, as the design shows it.",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Projects"
+            "value" : "PROJECTS"
           }
         }
       }
@@ -613,6 +613,50 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Rename tab %@"
+          }
+        }
+      }
+    },
+    "renameProjectAccessible" : {
+      "comment" : "Accessibility label of the pencil button on a project row. %@ is the project's name.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rename project %@"
+          }
+        }
+      }
+    },
+    "renameProjectMenu" : {
+      "comment" : "Menu item: edits the selected project's name in the sidebar. The folder keeps its name.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rename Project"
+          }
+        }
+      }
+    },
+    "renameProjectTooltip" : {
+      "comment" : "Tooltip of the pencil button on a project row.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rename project"
+          }
+        }
+      }
+    },
+    "renameTabMenu" : {
+      "comment" : "Menu item: edits the selected tab's name in place.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rename Tab"
           }
         }
       }

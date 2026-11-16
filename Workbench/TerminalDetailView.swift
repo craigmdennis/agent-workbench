@@ -215,7 +215,7 @@ struct MissingFolderView: View {
     let model: AppModel
 
     var body: some View {
-        MessagePanel(title: L10n.missingTitle(folder: project.name, parent: project.parentPath),
+        MessagePanel(title: L10n.missingTitle(folder: project.folderName, parent: project.parentPath),
                      message: L10n.missingBody) {
             HStack(spacing: Theme.Spacing.l) {
                 FocusableButton(L10n.locateFolder) { model.locateFolder(projectID: project.id) }

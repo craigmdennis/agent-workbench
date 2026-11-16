@@ -68,12 +68,17 @@ struct Project: Identifiable, Codable, Equatable, Hashable, Sendable {
     var folderPath: String
     var tabs: [WorkTab]
     var selectedTabID: UUID?
+    /// The name the user gave the project in Workbench, if any (decision 46).
+    /// The folder on disk keeps its name.
+    var customName: String?
 
-    init(id: UUID = UUID(), folderPath: String, tabs: [WorkTab] = [], selectedTabID: UUID? = nil) {
+    init(id: UUID = UUID(), folderPath: String, tabs: [WorkTab] = [], selectedTabID: UUID? = nil,
+         customName: String? = nil) {
         self.id = id
         self.folderPath = folderPath
         self.tabs = tabs
         self.selectedTabID = selectedTabID
+        self.customName = customName
     }
 
     // Slice 1 stores have no tabs; they decode to none, and the app adds the new-work tab.
@@ -83,6 +88,7 @@ struct Project: Identifiable, Codable, Equatable, Hashable, Sendable {
         folderPath = try container.decode(String.self, forKey: .folderPath)
         tabs = try container.decodeIfPresent([WorkTab].self, forKey: .tabs) ?? []
         selectedTabID = try container.decodeIfPresent(UUID.self, forKey: .selectedTabID)
+        customName = try container.decodeIfPresent(String.self, forKey: .customName)
     }
 
     var selectedTab: WorkTab? {
@@ -118,8 +124,14 @@ struct Project: Identifiable, Codable, Equatable, Hashable, Sendable {
         return !(tab.isNewWork && tabs.count == 1)
     }
 
-    /// The project's name is the folder's name (S4).
+    /// The name in the sidebar: the user's name for the project, or else the
+    /// folder's name (S4, decision 46).
     var name: String {
+        customName ?? folderName
+    }
+
+    /// The folder's name on disk.
+    var folderName: String {
         (folderPath as NSString).lastPathComponent
     }
 
@@ -172,6 +184,14 @@ struct ProjectStore: Codable, Equatable, Sendable {
             }
         }
         return true
+    }
+
+    /// Renames the project in Workbench only; the folder keeps its name. An
+    /// empty name, or the folder's own name, goes back to the folder's name.
+    mutating func renameProject(id: UUID, to name: String) {
+        guard let index = projects.firstIndex(where: { $0.id == id }) else { return }
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        projects[index].customName = trimmed.isEmpty || trimmed == projects[index].folderName ? nil : trimmed
     }
 
     // MARK: - Validation (S7, S8, S11)

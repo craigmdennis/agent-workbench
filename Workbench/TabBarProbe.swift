@@ -25,6 +25,33 @@ struct TabBarProbe: NSViewRepresentable {
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(2))
             let launch = "== AT LAUNCH (keyWindow=\(NSApp.keyWindow === view.window)): " + (view.window.map(Probe.focusLine) ?? "-") + "\n"
+            // `-pressTabs N` (with `-pressFocusProjects YES` first): leaves keyboard focus N Tabs on, for a capture.
+            if UserDefaults.standard.object(forKey: "pressTabs") != nil, let window = view.window {
+                var log = launch
+                if UserDefaults.standard.bool(forKey: "pressToggleSidebar") {
+                    for _ in 0..<2 { Probe.toggleSidebar(window); try? await Task.sleep(for: .milliseconds(800)) }
+                }
+                if UserDefaults.standard.bool(forKey: "pressFocusProjects") {
+                    Probe.press(window, "e", keyCode: 14, [.command, .shift])
+                    try? await Task.sleep(for: .milliseconds(600))
+                    log += "Cmd-Shift-E: " + Probe.focusLine(window) + "\n"
+                }
+                for step in 0..<UserDefaults.standard.integer(forKey: "pressTabs") {
+                    Probe.press(window, "\t", keyCode: 48)
+                    try? await Task.sleep(for: .milliseconds(300))
+                    log += "Tab \(step + 1): " + Probe.focusLine(window) + "\n"
+                }
+                try? (log + "focus: " + Probe.focusLine(window) + "\n").write(toFile: path, atomically: true, encoding: .utf8)
+                return
+            }
+            if UserDefaults.standard.bool(forKey: "probeRenameFrames") {
+                try? (launch + (await Probe.renameFrames(view))).write(toFile: path, atomically: true, encoding: .utf8)
+                return
+            }
+            if UserDefaults.standard.bool(forKey: "probeClicks") {
+                try? (launch + (await Probe.clicksAndRename(view))).write(toFile: path, atomically: true, encoding: .utf8)
+                return
+            }
             if UserDefaults.standard.bool(forKey: "probeSidebarKeys") {
                 try? (launch + (await Probe.sidebarKeys(view))).write(toFile: path, atomically: true, encoding: .utf8)
                 return
@@ -175,9 +202,89 @@ extension AppModel {
         return out
     }
 
+    /// Posts a click at a point in SwiftUI's global (top-left) coordinates.
+    static func click(_ window: NSWindow, at point: CGPoint) {
+        let height = window.contentView?.bounds.height ?? 0
+        let base = CGPoint(x: point.x, y: height - point.y)
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            guard let event = NSEvent.mouseEvent(with: type, location: base, modifierFlags: [],
+                                                 timestamp: ProcessInfo.processInfo.systemUptime,
+                                                 windowNumber: window.windowNumber, context: nil,
+                                                 eventNumber: 0, clickCount: 1, pressure: 1) else { continue }
+            NSApp.postEvent(event, atStart: false)
+        }
+    }
+
+    /// Decision 45 and 46: a click on the checkbox, then on the empty sidebar;
+    /// then a project rename typed, saved with Return, cancelled with Escape, and emptied.
+    static func clicksAndRename(_ view: NSView) async -> String {
+        guard let window = view.window, let model = AppDelegate.model else { return "CLICKS: none\n" }
+        var out = "== CLICKS (keyWindow=\(NSApp.keyWindow === window))\n"
+        let pause = { try? await Task.sleep(for: .milliseconds(500)) }
+        let box = { model.activeTab.map { "\(model.draft(for: $0.id).createWorktree)" } ?? "-" }
+        out += "  start: box=\(box()) " + focusLine(window) + "\n"
+        if let checkbox = ProbeFrames.frames["checkbox"] {
+            click(window, at: CGPoint(x: checkbox.minX + 7, y: checkbox.midY)); await pause()
+            out += "  click checkbox: box=\(box()) " + focusLine(window) + "\n"
+        }
+        click(window, at: CGPoint(x: 100, y: (window.contentView?.bounds.height ?? 0) - 40)); await pause()
+        out += "  click empty sidebar: " + focusLine(window) + "\n"
+        press(window, "\t", keyCode: 48); await pause()
+        out += "  Tab: " + focusLine(window) + "\n"
+
+        guard let id = model.store.selectedProjectID else { return out }
+        let name = { model.store.projects.first { $0.id == id }?.name ?? "-" }
+        let type = { (text: String) in for c in text { press(window, String(c), keyCode: c == " " ? 49 : 7) } }
+        model.beginRename(projectID: id); await pause()
+        out += "  rename: field=\(focusLine(window))\n"
+        type(" x y"); press(window, "\r", keyCode: 36); await pause()
+        out += "  typed ' x y' + Return: name=\(name()) renaming=\(model.renamingProjectID != nil) selected=\(model.store.selectedProjectID == id)\n"
+        model.beginRename(projectID: id); await pause()
+        type("zz"); press(window, "\u{1B}", keyCode: 53); await pause()
+        out += "  typed 'zz' + Escape: name=\(name()) renaming=\(model.renamingProjectID != nil)\n"
+        model.beginRename(projectID: id); await pause()
+        for _ in 0..<40 { press(window, "\u{7F}", keyCode: 51) }
+        press(window, "\r", keyCode: 36); await pause()
+        out += "  emptied + Return: name=\(name()) custom=\(model.store.projects.first { $0.id == id }?.customName ?? "nil")\n"
+        return out
+    }
+
+    /// Decision 49: the frames of a tab and a project row, and of their names,
+    /// before, during, while typing, and after a rename.
+    static func renameFrames(_ view: NSView) async -> String {
+        guard let window = view.window, let model = AppDelegate.model,
+              let project = model.store.selectedProject,
+              let tab = project.tabs.first(where: { !$0.isNewWork }) else { return "RENAME: none\n" }
+        var out = "== RENAME FRAMES (keyWindow=\(NSApp.keyWindow === window))\n"
+        let pause = { try? await Task.sleep(for: .milliseconds(600)) }
+        func frames(_ keys: [String]) -> String {
+            keys.map { key in "\(key)=\(ProbeFrames.frames.first { $0.key == key }.map { "\($0.value)" } ?? "-")" }
+                .joined(separator: " ")
+        }
+        let tabKeys = ["tab-\(tab.id.uuidString.prefix(4))", "title-\(tab.id.uuidString.prefix(4))", "bar"]
+        let rowKeys = ["row-\(project.id.uuidString.prefix(4))", "project-\(project.id.uuidString.prefix(4))"]
+        let type = { for c in "abc" { press(window, String(c), keyCode: 0) } }
+        for (name, keys, begin, end) in [
+            ("tab", tabKeys, { model.beginRename(tabID: tab.id) }, { model.cancelRename() }),
+            ("project", rowKeys, { model.beginRename(projectID: project.id) }, { model.cancelProjectRename() }),
+        ] as [(String, [String], () -> Void, () -> Void)] {
+            await pause()
+            out += "  \(name) before:  " + frames(keys) + "\n"
+            begin(); await pause()
+            out += "  \(name) editing: " + frames(keys) + " responder=\(focusLine(window).prefix(40))\n"
+            type(); await pause()
+            out += "  \(name) typed:   " + frames(keys) + "\n"
+            press(window, "\u{1B}", keyCode: 53); await pause()
+            end(); await pause()
+            out += "  \(name) after:   " + frames(keys) + "\n"
+        }
+        return out
+    }
+
     static func focusLine(_ window: NSWindow) -> String {
         var s = window.firstResponder.map { "\(type(of: $0))" } ?? "nil"
         if let v = window.firstResponder as? NSView { s += " frame=\(v.convert(v.bounds, to: nil))" }
+        if let text = window.firstResponder as? NSText { s += " text=\"\(text.string.prefix(20))\"" }
         if let model = AppDelegate.model { s += " model=\(model.focusProbe)" }
         return s
     }

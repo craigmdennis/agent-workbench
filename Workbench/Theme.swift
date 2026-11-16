@@ -49,6 +49,13 @@ enum Theme {
         static let page = EdgeInsets(top: 36, leading: 36, bottom: 28, trailing: 36)
     }
 
+    /// The keyboard focus ring (decision 48): its width, drawn outside the
+    /// control's edge. Every container leaves at least this much room around
+    /// a focusable control, so no ring is cut off.
+    enum Focus {
+        static let outset: CGFloat = 3
+    }
+
     enum Radius {
         /// Icon buttons in the tab bar (concept `.tabplus`).
         static let control: CGFloat = 6
@@ -71,6 +78,8 @@ enum Theme {
         static let selectionLine: CGFloat = 2
         /// The accent line under the tab name while it is edited (concept `.tab .tabin`).
         static let editLine: CGFloat = 1.5
+        /// A symbol button inside a tab or a project row (close, rename).
+        static let inlineButton: CGFloat = 16
         /// The prompt field's height before it grows with its text (concept `textarea.prompt`).
         static let promptMinHeight: CGFloat = 120
         static let promptMaxLines = 12
@@ -106,6 +115,8 @@ enum Theme {
         static let sidebar = ChromeColor(role: .sidebar)
         /// Concept `--accent`, blue: selection, focus and buttons. The user's accent colour.
         static let accent = Color.accentColor
+        /// The keyboard focus ring: the system's colour for it, from the user's accent.
+        static let focusRing = Color(nsColor: .keyboardFocusIndicatorColor)
         /// Concept `--main`, orange: the main checkout.
         static let mainCheckout = Color.orange
         /// Concept `--warn-mark`, yellow: warnings.

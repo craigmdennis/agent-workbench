@@ -85,6 +85,11 @@ struct WorkbenchApp: App {
                 Button("New Tab") { model.addTab() }
                     .keyboardShortcut("t", modifiers: .command)
                     .disabled(model.store.selectedProject == nil)
+                // Rule 7: each rename has a menu item as well as the double-click.
+                Button(L10n.renameTabMenu, action: model.renameActiveTab)
+                    .disabled(!model.canRenameActiveTab)
+                Button(L10n.renameProjectMenu, action: model.renameSelectedProject)
+                    .disabled(model.store.selectedProject == nil)
             }
 
             // Replaces the window's "Close" so that Command-W closes the tab, as in Ghostty.

@@ -6,10 +6,11 @@ import AppKit
 
 extension View {
     /// Rule 7: a button is a Tab stop even with the system's keyboard navigation
-    /// off, and Space runs it, as it does a focused button. With keyboard
-    /// navigation on, the button takes focus itself.
-    func keyboardFocusable(_ action: @escaping () -> Void) -> some View {
-        focusable(!NSApp.isFullKeyboardAccessEnabled)
+    /// off, with Workbench's focus ring around `shape`, and Space runs it, as it
+    /// does a focused button. With keyboard navigation on, the button takes
+    /// focus itself, with the system's ring.
+    func keyboardFocusable<S: InsettableShape>(_ shape: S, _ action: @escaping () -> Void) -> some View {
+        focusRing(shape, isFocusable: !NSApp.isFullKeyboardAccessEnabled)
             .onKeyPress(.space) {
                 action()
                 return .handled
@@ -17,14 +18,27 @@ extension View {
     }
 }
 
+extension View {
+    /// Moves focus on Tab (not Shift-Tab) with `move`, which returns false to
+    /// leave the key to the next control in SwiftUI's order (rule 7).
+    func onTab(_ move: @escaping () -> Bool) -> some View {
+        onKeyPress(.tab, phases: .down) { press in
+            guard !press.modifiers.contains(.shift) else { return .ignored }
+            return move() ? .handled : .ignored
+        }
+    }
+}
+
 /// A button that is a Tab stop and runs on Space (rule 7).
 struct FocusableButton<Label: View>: View {
+    /// The button's outline, which the focus ring follows.
+    var focusShape = RoundedRectangle(cornerRadius: Theme.Radius.control)
     let action: () -> Void
     @ViewBuilder let label: Label
 
     var body: some View {
         Button(action: action) { label }
-            .keyboardFocusable(action)
+            .keyboardFocusable(focusShape, action)
     }
 }
 
@@ -96,6 +110,69 @@ struct IconButton: View {
         .buttonStyle(HoverButtonStyle())
         .help(help)
         .accessibilityLabel(label)
+    }
+}
+
+/// A symbol button inside a tab or a project row: the tab's close and rename
+/// buttons, the row's rename button. The tab or row is the Tab stop, so the
+/// button is not.
+struct InlineIconButton: View {
+    let symbol: Theme.Symbol
+    let help: String
+    let label: String
+    let action: () -> Void
+
+    var body: some View {
+        IconButton(symbol: symbol, width: Theme.Size.inlineButton, height: Theme.Size.inlineButton,
+                   help: help, label: label, action: action)
+            .focusable(false)
+    }
+}
+
+/// The in-place name field of a tab (S10) and of a project row (decision 46),
+/// with the accent line under it (concept `.tab .tabin`). Return saves,
+/// Escape cancels, and leaving the field saves. It takes exactly the frame of
+/// the label it replaces, a hidden copy of that label, and draws its line
+/// inside it, so nothing moves while the name is edited (decision 49).
+struct RenameField: View {
+    let name: String
+    let accessibilityLabel: String
+    let commit: (String) -> Void
+    let cancel: () -> Void
+    @State private var draft = ""
+    @State private var ended = false
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        Text(name)
+            .hidden()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .overlay(alignment: .leading) { field }
+            .overlay(alignment: .bottom) {
+                Rectangle().fill(Theme.Palette.accent).frame(height: Theme.Size.editLine)
+            }
+    }
+
+    private var field: some View {
+        TextField("", text: $draft)
+            .textFieldStyle(.plain)
+            .accessibilityLabel(accessibilityLabel)
+            .focused($focused)
+            .onSubmit { end { commit(draft) } }
+            .onExitCommand { end(cancel) }
+            .onChange(of: focused) { _, isFocused in
+                if !isFocused { end { commit(draft) } }
+            }
+            .onAppear { draft = name }
+            // Focus once the field is in the window.
+            .task { focused = true }
+    }
+
+    /// Runs the first of save or cancel only.
+    private func end(_ action: () -> Void) {
+        guard !ended else { return }
+        ended = true
+        action()
     }
 }
 

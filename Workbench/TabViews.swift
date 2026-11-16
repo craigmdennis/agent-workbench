@@ -23,7 +23,6 @@ enum TabBarLayout {
     /// Below this width a tab takes `Theme.Spacing.tight` padding, so the close button keeps its place.
     static let narrowTabWidth: CGFloat = 40
     static let plusHeight: CGFloat = 28
-    static let iconButtonSize: CGFloat = 16
 
     /// Tabs share the bar equally up to 200 pt. With many open they shrink with
     /// no minimum, so the row never overflows and `plus` stays in the bar (decision 28).
@@ -69,7 +68,8 @@ struct TabBarView: View {
                 }
                 IconButton(symbol: .add, width: TabBarLayout.plusWidth, height: TabBarLayout.plusHeight,
                            help: L10n.newTab, label: L10n.newTab) { model.addTab() }
-                    .keyboardFocusable { model.addTab() }
+                    .keyboardFocusable(RoundedRectangle(cornerRadius: Theme.Radius.control)) { model.addTab() }
+                    .onTab(model.focusTerminal)
                     .probeFrame("plus")
             }
             .padding(.leading, TabBarLayout.edge + inset)
@@ -83,6 +83,11 @@ struct TabBarView: View {
         .frame(height: height)
         .overlay(alignment: .bottom) { Hairline() }
         .onChange(of: focusedTab) { _, id in model.focusedTabID = id }
+        .onChange(of: model.tabBarFocusRequested) { _, requested in
+            guard requested else { return }
+            focusedTab = project.tabs.first?.id
+            model.tabBarFocusRequested = false
+        }
         .background(Theme.Palette.content)
         .probeFrame("bar")
         #if DEBUG
@@ -128,8 +133,6 @@ private struct TabItemView: View {
     let width: CGFloat
     var focusedTab: FocusState<UUID?>.Binding
     @State private var hovering = false
-    @State private var draftName = ""
-    @FocusState private var fieldFocused: Bool
 
     private var displayName: String { tab.isNewWork && tab.name.isEmpty ? L10n.newTab : tab.name }
     private var isNarrow: Bool { width < TabBarLayout.narrowTabWidth }
@@ -141,42 +144,33 @@ private struct TabItemView: View {
 
     var body: some View {
         HStack(spacing: Theme.Spacing.m) {
-            if isRenaming {
-                TextField("", text: $draftName)
-                    .textFieldStyle(.plain)
-                    .focused($fieldFocused)
-                    .onSubmit { model.commitRename(tabID: tab.id, name: draftName) }
-                    .onExitCommand { model.cancelRename() }
-                    .onChange(of: fieldFocused) { _, focused in
-                        if !focused, model.renamingTabID == tab.id {
-                            model.commitRename(tabID: tab.id, name: draftName)
-                        }
+            // The field takes the name's place exactly; the buttons stay (decision 49).
+            Group {
+                if isRenaming {
+                    RenameField(name: tab.name, accessibilityLabel: L10n.renameTooltip) {
+                        model.commitRename(tabID: tab.id, name: $0)
+                    } cancel: {
+                        model.cancelRename()
                     }
-                    .editLine(true)
-                    .onAppear {
-                        draftName = tab.name
-                        DispatchQueue.main.async { fieldFocused = true }
-                    }
-            } else {
-                Text(displayName)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .probeFrame("title-\(tab.id.uuidString.prefix(4))")
-                    .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
-                    .help(displayName)
-            }
-            if !isRenaming {
-                if hovering && !tab.isNewWork {
-                    tabButton(.rename, help: L10n.renameTooltip, label: L10n.renameAccessible(displayName)) {
-                        model.beginRename(tabID: tab.id)
-                    }
+                } else {
+                    Text(displayName)
+                        .truncationMode(.tail)
+                        .help(displayName)
                 }
-                // The close button shows at all times (decision 13), except while the
-                // tab launches and where closing would change nothing (decision 35).
-                if !isLaunching && model.canClose(tabID: tab.id) {
-                    tabButton(.close, help: L10n.closeTooltip, label: L10n.closeAccessible(displayName)) {
-                        model.requestClose(tabID: tab.id)
-                    }
+            }
+            .lineLimit(1)
+            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+            .probeFrame("title-\(tab.id.uuidString.prefix(4))")
+            if hovering && !tab.isNewWork {
+                InlineIconButton(symbol: .rename, help: L10n.renameTooltip, label: L10n.renameAccessible(displayName)) {
+                    model.beginRename(tabID: tab.id)
+                }
+            }
+            // The close button shows at all times (decision 13), except while the
+            // tab launches and where closing would change nothing (decision 35).
+            if !isLaunching && model.canClose(tabID: tab.id) {
+                InlineIconButton(symbol: .close, help: L10n.closeTooltip, label: L10n.closeAccessible(displayName)) {
+                    model.requestClose(tabID: tab.id)
                 }
             }
         }
@@ -205,9 +199,12 @@ private struct TabItemView: View {
         .simultaneousGesture(TapGesture(count: 2).onEnded { model.beginRename(tabID: tab.id) })
         // Each tab is one stop in the Tab order (rule 7): Return selects it,
         // Delete closes it, asking first when S11 does.
-        .focusable(!isRenaming)
+        // The tab fills the title bar row, so its ring draws just inside the
+        // tab's frame, where neither the row nor a neighbour can cut it (decision 48).
+        .focusRing(RoundedRectangle(cornerRadius: Theme.Radius.control).inset(by: Theme.Focus.outset),
+                   isFocusable: !isRenaming)
         .focused(focusedTab, equals: tab.id)
-        .contentShape(.focusEffect, RoundedRectangle(cornerRadius: Theme.Radius.control))
+        .zIndex(focusedTab.wrappedValue == tab.id ? 1 : 0)
         .onKeyPress(.return) {
             model.select(tabID: tab.id)
             return .handled
@@ -219,14 +216,6 @@ private struct TabItemView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(selected ? .isSelected : [])
-    }
-
-    /// The tab's close and rename buttons. The tab is the Tab stop, so they are not.
-    private func tabButton(_ symbol: Theme.Symbol, help: String, label: String,
-                           action: @escaping () -> Void) -> some View {
-        IconButton(symbol: symbol, width: TabBarLayout.iconButtonSize, height: TabBarLayout.iconButtonSize,
-                   help: help, label: label, action: action)
-            .focusable(false)
     }
 }
 
@@ -296,8 +285,11 @@ struct NewWorkTabView: View {
             HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.ml) {
                 Toggle(L10n.createWorktree, isOn: worktreeBinding)
                     .toggleStyle(.checkbox)
-                    .keyboardFocusable { worktreeBinding.wrappedValue.toggle() }
+                    .keyboardFocusable(RoundedRectangle(cornerRadius: Theme.Radius.control)) {
+                        worktreeBinding.wrappedValue.toggle()
+                    }
                     .fixedSize()
+                    .probeFrame("checkbox")
                 if let other = otherMainCheckoutTab {
                     MainCheckoutWarning(otherName: other.name)
                 } else {
@@ -310,7 +302,7 @@ struct NewWorkTabView: View {
     }
 
     private func launchButton(_ agent: TabAgent) -> some View {
-        FocusableButton {
+        FocusableButton(focusShape: RoundedRectangle(cornerRadius: Theme.Radius.button)) {
             model.launch(tabID: tab.id, agent: agent)
         } label: {
             HStack(spacing: Theme.Spacing.iconGap) {
@@ -432,7 +424,6 @@ private struct OutlinedButtonStyle: ButtonStyle {
                 .overlay(shape.strokeBorder(hovering && isEnabled ? AnyShapeStyle(Theme.Palette.accent)
                                                                   : AnyShapeStyle(Theme.Palette.line),
                                             lineWidth: Theme.Spacing.hairline))
-                .contentShape(.focusEffect, shape)
                 .contentShape(shape)
                 .onHover { hovering = $0 }
         }
@@ -465,18 +456,6 @@ private struct MainCheckoutWarning: View {
                 Text(L10n.mainInUseBody).foregroundStyle(Theme.Palette.muted)
             }
         }
-    }
-}
-
-private extension View {
-    /// The accent line under the tab name while it is edited (concept `.tab .tabin`).
-    func editLine(_ shown: Bool) -> some View {
-        padding(.bottom, Theme.Spacing.xxs)
-            .overlay(alignment: .bottom) {
-                Rectangle()
-                    .fill(shown ? Theme.Palette.accent : .clear)
-                    .frame(height: Theme.Size.editLine)
-            }
     }
 }
 

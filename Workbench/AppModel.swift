@@ -74,6 +74,8 @@ final class AppModel: GhosttyRuntimeDelegate {
     var fetchWarnings: [UUID: FetchWarning] = [:]
     var configErrors: [String] = []
     var renamingTabID: UUID?
+    /// The project whose sidebar row edits its name (decision 46).
+    var renamingProjectID: UUID?
     var closeAlert: CloseTabAlert?
     /// The window's colours, from the terminal's in the Ghostty configuration.
     let chrome: ChromePalette
@@ -83,6 +85,8 @@ final class AppModel: GhosttyRuntimeDelegate {
     var sidebarVisible = true
     /// Command-Shift-E: the projects list takes keyboard focus when it next can.
     var sidebarFocusRequested = false
+    /// Tab from the sidebar's last control: the first tab takes keyboard focus (rule 7).
+    var tabBarFocusRequested = false
     /// The tab with keyboard focus in the tab bar, if any: Delete and Command-W close it.
     @ObservationIgnored var focusedTabID: UUID?
     /// The project row with keyboard focus in the sidebar, if any.
@@ -152,6 +156,10 @@ final class AppModel: GhosttyRuntimeDelegate {
             DispatchQueue.main.async { [weak self] in self?.closeAlert = CloseTabAlert(tabID: id) }
         }
         renamingTabID = renameOnStart
+        #if DEBUG
+        // `-renameProject YES` opens with the selected project's row in rename mode, for screenshots.
+        if UserDefaults.standard.bool(forKey: "renameProject") { renamingProjectID = store.selectedProjectID }
+        #endif
     }
 
     // MARK: - Tab state
@@ -247,6 +255,8 @@ final class AppModel: GhosttyRuntimeDelegate {
         // so the keyboard can move on from it (rule 7).
         if NSApp.currentEvent?.type == .keyDown,
            focusedProjectID != nil || focusedTabID != nil { return }
+        // A name being edited keeps the keyboard.
+        if renamingTabID != nil || renamingProjectID != nil { return }
         if let activeID, let view = surfaces[activeID] {
             window.makeFirstResponder(view)
         } else if window.firstResponder is TerminalSurface {
@@ -318,6 +328,26 @@ final class AppModel: GhosttyRuntimeDelegate {
     func focusProjects() {
         if !sidebarVisible { toggleSidebar() }
         sidebarFocusRequested = true
+    }
+
+    // Rule 7 with a terminal showing: SwiftUI orders the title bar row after
+    // the content, and the terminal keeps Tab, so Tab from the sidebar would
+    // stop in the terminal before the tabs. These two steps give the order
+    // sidebar, tabs, `plus`, terminal. Other content keeps SwiftUI's order,
+    // which reaches every control.
+
+    /// Tab from "New Project": the first tab, when the selected tab shows a terminal.
+    func focusTabBar() -> Bool {
+        guard let tab = activeTab, showsTerminal(tab) else { return false }
+        tabBarFocusRequested = true
+        return true
+    }
+
+    /// Tab from `plus`: the selected tab's terminal, when it shows one.
+    func focusTerminal() -> Bool {
+        guard let tab = activeTab, showsTerminal(tab), let view = surfaces[tab.id],
+              let window = view.window else { return false }
+        return window.makeFirstResponder(view)
     }
 
     // MARK: - Launch (S5)
@@ -415,7 +445,16 @@ final class AppModel: GhosttyRuntimeDelegate {
 
     func beginRename(tabID: UUID) {
         guard let tab = store.tab(tabID), !tab.isNewWork else { return }
+        renamingProjectID = nil
         renamingTabID = tabID
+    }
+
+    /// "Rename Tab": the selected tab, unless it is the new-work tab.
+    var canRenameActiveTab: Bool { activeTab.map { !$0.isNewWork } ?? false }
+
+    func renameActiveTab() {
+        guard let id = activeTab?.id else { return }
+        beginRename(tabID: id)
     }
 
     /// Enter saves. The worktree and branch keep their names.
@@ -428,6 +467,34 @@ final class AppModel: GhosttyRuntimeDelegate {
 
     func cancelRename() {
         renamingTabID = nil
+    }
+
+    // MARK: - Project rename (decision 46)
+
+    /// The row's name becomes a field. "Rename Project" shows the sidebar first.
+    func beginRename(projectID: UUID) {
+        guard store.projects.contains(where: { $0.id == projectID }) else { return }
+        renamingTabID = nil
+        if !sidebarVisible { toggleSidebar() }
+        renamingProjectID = projectID
+    }
+
+    /// "Rename Project": the selected project.
+    func renameSelectedProject() {
+        guard let id = store.selectedProjectID else { return }
+        beginRename(projectID: id)
+    }
+
+    /// Return saves. An empty name goes back to the folder's name; the folder
+    /// on disk is never renamed.
+    func commitRename(projectID: UUID, name: String) {
+        store.renameProject(id: projectID, to: name)
+        renamingProjectID = nil
+        persist()
+    }
+
+    func cancelProjectRename() {
+        renamingProjectID = nil
     }
 
     // MARK: - S18 / quit
