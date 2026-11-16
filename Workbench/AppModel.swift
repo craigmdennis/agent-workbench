@@ -455,8 +455,17 @@ final class AppModel: ObservableObject, GhosttyRuntimeDelegate {
         }
     }
 
+    /// Whether the tab's close button, Command-W and "Close Tab" close it (decision 35).
+    func canClose(tabID: UUID) -> Bool {
+        store.project(containingTab: tabID)?.canClose(tabID) ?? false
+    }
+
+    /// Whether "Close Tab" is enabled. With one tab, the focused tab is the selected one.
+    var canCloseActiveTab: Bool { activeTab.map { canClose(tabID: $0.id) } ?? false }
+
     /// Ends the terminal and removes the tab. The worktree and branch stay on disk.
     func closeTab(tabID: UUID) {
+        guard canClose(tabID: tabID) else { return }
         closeAlert = nil
         if renamingTabID == tabID { renamingTabID = nil }
         freeSurface(for: tabID)

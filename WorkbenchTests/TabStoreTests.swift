@@ -90,6 +90,20 @@ final class TabStoreTests: XCTestCase {
         XCTAssertEqual(store.projects[0].selectedTabID, store.projects[0].tabs[0].id)
     }
 
+    func testOnlyNewWorkTabCannotClose() {
+        var (store, id) = storeWithTabs([])
+        store.ensureTabs()
+        let newWork = store.projects[0].tabs[0].id
+        XCTAssertFalse(store.projects[0].canClose(newWork))
+        store.addNewWorkTab(to: id)
+        XCTAssertTrue(store.projects[0].canClose(newWork))
+    }
+
+    func testLastRunningTabCanClose() {
+        let (store, _) = storeWithTabs(["a"])
+        XCTAssertTrue(store.projects[0].canClose(store.projects[0].tabs[0].id))
+    }
+
     func testEnsureTabsGivesATabToProjectsWithNone() {
         var store = ProjectStore(projects: [Project(folderPath: "/tmp/a"), Project(folderPath: "/tmp/b")])
         store.ensureTabs()

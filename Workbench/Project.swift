@@ -110,6 +110,14 @@ struct Project: Identifiable, Codable, Equatable, Hashable, Sendable {
         }
     }
 
+    /// Whether closing the tab changes anything. The new-work tab alone in its
+    /// project would only come back as the same "New tab", so it does not close
+    /// (decision 35). A running tab that is the last one closes, to S1.
+    func canClose(_ tabID: UUID) -> Bool {
+        guard let tab = tabs.first(where: { $0.id == tabID }) else { return false }
+        return !(tab.isNewWork && tabs.count == 1)
+    }
+
     /// The project's name is the folder's name (S4).
     var name: String {
         (folderPath as NSString).lastPathComponent

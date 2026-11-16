@@ -92,7 +92,7 @@ struct WorkbenchApp: App {
             CommandGroup(replacing: .saveItem) {
                 Button("Close Tab") { model.closeSelectedTab() }
                     .keyboardShortcut("w", modifiers: .command)
-                    .disabled(model.activeTab == nil)
+                    .disabled(!model.canCloseActiveTab)
                 Button("Close Window") { NSApp.keyWindow?.performClose(nil) }
                     .keyboardShortcut("w", modifiers: [.command, .shift])
             }

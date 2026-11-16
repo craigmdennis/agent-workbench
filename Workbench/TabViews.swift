@@ -12,6 +12,14 @@ enum TabBarLayout {
     /// The traffic lights and the sidebar toggle at the start of the title bar.
     /// Measured on macOS 26: the toggle's glass platter ends at x = 144.
     static let windowControlsWidth: CGFloat = 144
+    /// The bar's height when the title bar reports none.
+    static let minHeight: CGFloat = 34
+    static let tabHeight: CGFloat = 26
+    static let tabPadding: CGFloat = 8
+    /// Below this width a tab takes `Theme.Spacing.tight` padding, so the close button keeps its place.
+    static let narrowTabWidth: CGFloat = 40
+    static let plusHeight: CGFloat = 24
+    static let iconButtonSize: CGFloat = 16
 
     /// Tabs share the bar equally up to 200 pt. With many open they shrink with
     /// no minimum, so the row never overflows and `plus` stays in the bar (decision 28).
@@ -35,7 +43,7 @@ enum TabBarLayout {
 struct TabBarView: View {
     let project: Project
     @ObservedObject var model: AppModel
-    var height: CGFloat = 34
+    var height = TabBarLayout.minHeight
     @FocusState private var focusedTab: UUID?
 
     private var activeTabID: UUID? { project.selectedTab?.id }
@@ -54,14 +62,10 @@ struct TabBarView: View {
                                 width: width, focusedTab: $focusedTab)
                         .probeFrame("tab-\(tab.id.uuidString.prefix(4))")
                 }
-                Button { model.addTab() } label: {
-                    Image(systemName: "plus").frame(width: TabBarLayout.plusWidth, height: 24)
-                }
-                .buttonStyle(HoverButtonStyle())
-                .keyboardFocusable { model.addTab() }
-                .help(L10n.newTab)
-                .accessibilityLabel(L10n.newTab)
-                .probeFrame("plus")
+                IconButton(symbol: .add, width: TabBarLayout.plusWidth, height: TabBarLayout.plusHeight,
+                           help: L10n.newTab, label: L10n.newTab) { model.addTab() }
+                    .keyboardFocusable { model.addTab() }
+                    .probeFrame("plus")
             }
             .padding(.leading, TabBarLayout.edge + inset)
             .padding(.trailing, TabBarLayout.edge)
@@ -86,45 +90,9 @@ struct TabBarView: View {
     }
 }
 
-extension View {
-    /// Rule 7: a button is a Tab stop even with the system's keyboard navigation
-    /// off, and Space runs it, as it does a focused button. With keyboard
-    /// navigation on, the button takes focus itself.
-    func keyboardFocusable(_ action: @escaping () -> Void) -> some View {
-        focusable(!NSApp.isFullKeyboardAccessEnabled)
-            .onKeyPress(.space) {
-                action()
-                return .handled
-            }
-    }
-}
-
-/// A borderless button with a subtle fill under the pointer, as macOS draws
-/// behind toolbar and source list items (rule 6).
-struct HoverButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        HoverBody(configuration: configuration)
-    }
-
-    private struct HoverBody: View {
-        let configuration: ButtonStyleConfiguration
-        @State private var hovering = false
-        @Environment(\.isEnabled) private var isEnabled
-
-        var body: some View {
-            configuration.label
-                .contentShape(Rectangle())
-                .background(
-                    RoundedRectangle(cornerRadius: 5)
-                        .fill(Color.primary.opacity(!isEnabled ? 0 : configuration.isPressed ? 0.14 : hovering ? 0.08 : 0)))
-                .onHover { hovering = $0 }
-        }
-    }
-}
-
 /// Moves the window when dragged and zooms it on a double-click, as the
 /// title bar does. The tab row covers the title bar, so it supplies both.
-struct TitleBarDragArea: NSViewRepresentable {
+private struct TitleBarDragArea: NSViewRepresentable {
     func makeNSView(context: Context) -> NSView { DragView() }
     func updateNSView(_ view: NSView, context: Context) {}
 
@@ -145,7 +113,7 @@ struct TitleBarDragArea: NSViewRepresentable {
     }
 }
 
-struct TabItemView: View {
+private struct TabItemView: View {
     let tab: WorkTab
     let selected: Bool
     @ObservedObject var model: AppModel
@@ -163,7 +131,7 @@ struct TabItemView: View {
     }
 
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: Theme.Spacing.xs) {
             if isRenaming {
                 TextField("", text: $draftName)
                     .textFieldStyle(.plain)
@@ -175,7 +143,7 @@ struct TabItemView: View {
                             model.commitRename(tabID: tab.id, name: draftName)
                         }
                     }
-                    .overlay(alignment: .bottom) { Rectangle().frame(height: 1) }
+                    .overlay(alignment: .bottom) { Rectangle().frame(height: Theme.Spacing.hairline) }
                     .onAppear {
                         draftName = tab.name
                         DispatchQueue.main.async { fieldFocused = true }
@@ -190,13 +158,14 @@ struct TabItemView: View {
             }
             if !isRenaming {
                 if hovering && !tab.isNewWork {
-                    iconButton("pencil", help: L10n.renameTooltip, label: L10n.renameAccessible(displayName)) {
+                    tabButton(.rename, help: L10n.renameTooltip, label: L10n.renameAccessible(displayName)) {
                         model.beginRename(tabID: tab.id)
                     }
                 }
-                // The close button shows at all times (decision 13), except while the tab launches.
-                if !isLaunching {
-                    iconButton("xmark", help: L10n.closeTooltip, label: L10n.closeAccessible(displayName)) {
+                // The close button shows at all times (decision 13), except while the
+                // tab launches and where closing would change nothing (decision 35).
+                if !isLaunching && model.canClose(tabID: tab.id) {
+                    tabButton(.close, help: L10n.closeTooltip, label: L10n.closeAccessible(displayName)) {
                         model.requestClose(tabID: tab.id)
                     }
                 }
@@ -204,12 +173,10 @@ struct TabItemView: View {
         }
         .font(.callout)
         // Many open tabs leave little room: the close button keeps its place.
-        .padding(.horizontal, width < 40 ? 3 : 8)
-        .frame(width: width, height: 26)
-        .background(
-            RoundedRectangle(cornerRadius: 6)
-                .fill(Color.primary.opacity(selected ? 0.14 : hovering ? 0.07 : 0)))
-        .clipShape(RoundedRectangle(cornerRadius: 6))
+        .padding(.horizontal, width < TabBarLayout.narrowTabWidth ? Theme.Spacing.tight : TabBarLayout.tabPadding)
+        .frame(width: width, height: TabBarLayout.tabHeight)
+        .background(HoverFill(opacity: selected ? Theme.Fill.selected : hovering ? Theme.Fill.hover : 0))
+        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.item))
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .onTapGesture {
@@ -222,7 +189,7 @@ struct TabItemView: View {
         // Delete closes it, asking first when S11 does.
         .focusable(!isRenaming)
         .focused(focusedTab, equals: tab.id)
-        .contentShape(.focusEffect, RoundedRectangle(cornerRadius: 6))
+        .contentShape(.focusEffect, RoundedRectangle(cornerRadius: Theme.Radius.item))
         .onKeyPress(.return) {
             model.select(tabID: tab.id)
             return .handled
@@ -237,14 +204,39 @@ struct TabItemView: View {
     }
 
     /// The tab's close and rename buttons. The tab is the Tab stop, so they are not.
-    private func iconButton(_ symbol: String, help: String, label: String, action: @escaping () -> Void) -> some View {
+    private func tabButton(_ symbol: Theme.Symbol, help: String, label: String,
+                           action: @escaping () -> Void) -> some View {
+        IconButton(symbol: symbol, width: TabBarLayout.iconButtonSize, height: TabBarLayout.iconButtonSize,
+                   help: help, label: label, action: action)
+            .focusable(false)
+    }
+}
+
+/// A borderless symbol button with a hover fill: `plus`, close and rename.
+private struct IconButton: View {
+    let symbol: Theme.Symbol
+    let width: CGFloat
+    let height: CGFloat
+    let help: String
+    let label: String
+    let action: () -> Void
+
+    var body: some View {
         Button(action: action) {
-            Image(systemName: symbol).frame(width: 16, height: 16)
+            Image(symbol).frame(width: width, height: height)
         }
         .buttonStyle(HoverButtonStyle())
-        .focusable(false)
         .help(help)
         .accessibilityLabel(label)
+    }
+}
+
+private extension TabAgent {
+    var symbol: Theme.Symbol {
+        switch self {
+        case .terminal: .terminal
+        case .claude: .claude
+        }
     }
 }
 
@@ -269,19 +261,19 @@ struct NewWorkTabView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: Theme.Spacing.xl) {
             TextField(L10n.promptPlaceholder, text: promptBinding, axis: .vertical)
                 .textFieldStyle(.plain)
                 .lineLimit(3...8)
                 .focused($promptFocused)
-                .padding(10)
-                .background(RoundedRectangle(cornerRadius: 8).fill(Color(nsColor: .textBackgroundColor)))
-                .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color(nsColor: .separatorColor)))
+                .padding(Theme.Spacing.ml)
+                .background(RoundedRectangle(cornerRadius: Theme.Radius.field).fill(Color(nsColor: .textBackgroundColor)))
+                .overlay(RoundedRectangle(cornerRadius: Theme.Radius.field).stroke(Color(nsColor: .separatorColor)))
                 .accessibilityLabel(L10n.promptLabel)
 
             location
 
-            HStack(spacing: 12) {
+            HStack(spacing: Theme.Spacing.l) {
                 launchButton(.terminal)
                 launchButton(.claude)
             }
@@ -289,8 +281,8 @@ struct NewWorkTabView: View {
             status
         }
         .disabled(launching != nil)
-        .padding(24)
-        .frame(maxWidth: 520)
+        .padding(Theme.Spacing.xxl)
+        .frame(maxWidth: Theme.Size.formWidth)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onAppear { DispatchQueue.main.async { promptFocused = true } }
     }
@@ -307,7 +299,7 @@ struct NewWorkTabView: View {
     @ViewBuilder
     private var location: some View {
         if isGit {
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
                 Toggle(L10n.createWorktree, isOn: worktreeBinding)
                     .toggleStyle(.checkbox)
                     .keyboardFocusable { worktreeBinding.wrappedValue.toggle() }
@@ -317,7 +309,7 @@ struct NewWorkTabView: View {
                     Text(draft.createWorktree ? L10n.hintWorktree : L10n.hintMainCheckout)
                         .font(.callout)
                         .foregroundStyle(.secondary)
-                        .padding(.leading, 20)
+                        .padding(.leading, Theme.Spacing.checkboxIndent)
                 }
             }
         } else {
@@ -328,23 +320,17 @@ struct NewWorkTabView: View {
     }
 
     private func launchButton(_ agent: TabAgent) -> some View {
-        Button {
+        FocusableButton {
             model.launch(tabID: tab.id, agent: agent)
         } label: {
-            HStack(spacing: 6) {
-                switch agent {
-                case .terminal:
-                    Image(systemName: "terminal")
-                case .claude:
-                    SymbolIcon(shape: Symbols.claude, size: 14)
-                        .foregroundStyle(Color(red: 0xD9 / 255, green: 0x77 / 255, blue: 0x57 / 255))
-                }
+            HStack(spacing: Theme.Spacing.s) {
+                Image(agent.symbol)
+                    .foregroundStyle(agent == .claude ? AnyShapeStyle(Theme.Palette.claude) : AnyShapeStyle(.primary))
                 Text(agent.displayName)
             }
             .frame(maxWidth: .infinity)
         }
         .controlSize(.large)
-        .keyboardFocusable { model.launch(tabID: tab.id, agent: agent) }
         .help(tooltip(for: agent))
         .accessibilityLabel(agent == .terminal ? L10n.startTerminalLabel : L10n.startClaudeLabel)
     }
@@ -364,7 +350,7 @@ struct NewWorkTabView: View {
     @ViewBuilder
     private var status: some View {
         if let launching {
-            HStack(spacing: 8) {
+            HStack(spacing: Theme.Spacing.m) {
                 ProgressView().controlSize(.small)
                 switch launching {
                 case .worktree(let remote):
@@ -377,9 +363,9 @@ struct NewWorkTabView: View {
             .font(.callout)
             .foregroundStyle(.secondary)
         } else if let error = model.launchErrors[tab.id] {
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
                 Text(error.isEmpty ? L10n.worktreeErrorEmpty : L10n.worktreeError(error))
-                    .foregroundStyle(.red)
+                    .foregroundStyle(Theme.Palette.error)
                     .textSelection(.enabled)
                 Text(L10n.worktreeErrorBody)
                     .font(.callout)
@@ -390,21 +376,32 @@ struct NewWorkTabView: View {
 }
 
 /// A warning is yellow and carries a symbol, so colour is not the only signal.
-struct MainCheckoutWarning: View {
+private struct WarningLabel<Content: View>: View {
+    let accessibilityLabel: String
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.s) {
+            Image(.warning).foregroundStyle(Theme.Palette.warning)
+            content
+        }
+        .font(.callout)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(accessibilityLabel)
+    }
+}
+
+private struct MainCheckoutWarning: View {
     let otherName: String
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.yellow)
-            VStack(alignment: .leading, spacing: 1) {
+        WarningLabel(accessibilityLabel: "\(L10n.mainInUseAccessible(otherName)). \(L10n.mainInUseBody)") {
+            VStack(alignment: .leading, spacing: Theme.Spacing.hairline) {
                 Text(L10n.mainInUseTitle(otherName)).bold()
                 Text(L10n.mainInUseBody).foregroundStyle(.secondary)
             }
         }
-        .font(.callout)
-        .padding(.leading, 20)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(L10n.mainInUseAccessible(otherName)). \(L10n.mainInUseBody)")
+        .padding(.leading, Theme.Spacing.checkboxIndent)
     }
 }
 
@@ -417,11 +414,17 @@ struct TabHeaderView: View {
     private var path: String { tab.folderPath ?? "" }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 10) {
+        VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+            HStack(spacing: Theme.Spacing.ml) {
                 kindBadge
-                if tab.kind != .mainCheckout, let branch = tab.branch { branchBadge(branch) }
-                if tab.agent == .claude { agentBadge }
+                if tab.kind != .mainCheckout, let branch = tab.branch {
+                    HeaderBadge(symbol: .branch, text: branch, help: L10n.branchTooltip(branch),
+                                accessibilityLabel: L10n.branchTooltip(branch))
+                }
+                if tab.agent == .claude {
+                    HeaderBadge(symbol: .claude, text: L10n.agentClaude, help: L10n.agentTooltip(L10n.agentClaude),
+                                accessibilityLabel: L10n.agentTooltip(L10n.agentClaude))
+                }
                 Text((path as NSString).abbreviatingWithTildeInPath)
                     .font(.callout)
                     .foregroundStyle(.secondary)
@@ -432,17 +435,13 @@ struct TabHeaderView: View {
                 Spacer(minLength: 0)
             }
             if let warning = model.fetchWarnings[tab.id] {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.yellow)
+                WarningLabel(accessibilityLabel: L10n.fetchWarningAccessible(warning.remote, warning.defaultBranch)) {
                     Text(L10n.fetchWarning(warning.remote, warning.defaultBranch))
                 }
-                .font(.callout)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(L10n.fetchWarningAccessible(warning.remote, warning.defaultBranch))
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
+        .padding(.horizontal, Theme.Spacing.l)
+        .padding(.vertical, Theme.Spacing.m)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
@@ -450,46 +449,36 @@ struct TabHeaderView: View {
     private var kindBadge: some View {
         switch tab.kind {
         case .worktree:
-            SymbolIcon(shape: Symbols.worktree, size: 13).foregroundStyle(.secondary)
-                .help(L10n.badgeWorktree).accessibilityLabel(L10n.badgeWorktree)
+            HeaderBadge(symbol: .worktree, help: L10n.badgeWorktree, accessibilityLabel: L10n.badgeWorktree)
         case .mainCheckout:
-            HStack(spacing: 4) {
-                SymbolIcon(shape: Symbols.gitBranch)
-                Text(tab.branch ?? "")
-            }
-            .font(.callout)
-            .foregroundStyle(.orange)
-            .help(L10n.badgeMainTooltip)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(L10n.badgeMainAccessible(tab.branch ?? ""))
+            HeaderBadge(symbol: .branch, text: tab.branch ?? "", style: AnyShapeStyle(Theme.Palette.mainCheckout),
+                        help: L10n.badgeMainTooltip, accessibilityLabel: L10n.badgeMainAccessible(tab.branch ?? ""))
         default:
-            Image(systemName: "folder").foregroundStyle(.secondary)
-                .help(L10n.badgeFolder).accessibilityLabel(L10n.badgeFolder)
+            HeaderBadge(symbol: .folder, help: L10n.badgeFolder, accessibilityLabel: L10n.badgeFolder)
         }
     }
+}
 
-    private func branchBadge(_ branch: String) -> some View {
-        HStack(spacing: 4) {
-            SymbolIcon(shape: Symbols.gitBranch)
-            Text(branch).lineLimit(1).truncationMode(.middle)
+/// A symbol, with text when it names something, in the tab header (S6, S7).
+private struct HeaderBadge: View {
+    let symbol: Theme.Symbol
+    var text: String?
+    var style = AnyShapeStyle(.secondary)
+    let help: String
+    let accessibilityLabel: String
+
+    var body: some View {
+        HStack(spacing: Theme.Spacing.xs) {
+            Image(symbol)
+            if let text {
+                Text(text).lineLimit(1).truncationMode(.middle)
+            }
         }
         .font(.callout)
-        .foregroundStyle(.secondary)
-        .help(L10n.branchTooltip(branch))
+        .foregroundStyle(style)
+        .help(help)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(L10n.branchTooltip(branch))
-    }
-
-    private var agentBadge: some View {
-        HStack(spacing: 4) {
-            SymbolIcon(shape: Symbols.claude)
-            Text(L10n.agentClaude)
-        }
-        .font(.callout)
-        .foregroundStyle(.secondary)
-        .help(L10n.agentTooltip(L10n.agentClaude))
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(L10n.agentTooltip(L10n.agentClaude))
+        .accessibilityLabel(accessibilityLabel)
     }
 }
 
@@ -501,9 +490,8 @@ struct CommandNotFoundView: View {
     @ObservedObject var model: AppModel
 
     var body: some View {
-        TabErrorView(title: L10n.commandNotFound(command), message: L10n.commandNotFoundBody) {
-            Button(L10n.tryAgain) { model.retryAgent(tabID: tab.id) }
-                .keyboardFocusable { model.retryAgent(tabID: tab.id) }
+        MessagePanel(title: L10n.commandNotFound(command), message: L10n.commandNotFoundBody) {
+            FocusableButton(L10n.tryAgain) { model.retryAgent(tabID: tab.id) }
                 .accessibilityLabel(L10n.tryAgainAccessible(command))
         }
     }
@@ -516,38 +504,10 @@ struct MissingTabFolderView: View {
     @ObservedObject var model: AppModel
 
     var body: some View {
-        TabErrorView(title: L10n.missingTitle(folder: tab.folderName, parent: tab.folderParentPath),
+        MessagePanel(title: L10n.missingTitle(folder: tab.folderName, parent: tab.folderParentPath),
                      message: L10n.missingTabBody) {
-            Button(L10n.closeTabButton) { model.closeTab(tabID: tab.id) }
-                .keyboardFocusable { model.closeTab(tabID: tab.id) }
+            FocusableButton(L10n.closeTabButton) { model.closeTab(tabID: tab.id) }
                 .accessibilityLabel(L10n.closeAccessible(tab.name))
         }
     }
 }
-
-/// A red error in place of the terminal: it states the error and offers one action.
-struct TabErrorView<Action: View>: View {
-    let title: String
-    let message: String
-    @ViewBuilder let action: Action
-
-    var body: some View {
-        VStack(spacing: 12) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .font(.system(size: 40))
-                .foregroundStyle(.red)
-            Text(title)
-                .font(.title3)
-                .foregroundStyle(.red)
-                .multilineTextAlignment(.center)
-                .textSelection(.enabled)
-            Text(message)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-            action
-        }
-        .padding()
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-}
-

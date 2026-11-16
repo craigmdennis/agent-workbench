@@ -36,7 +36,7 @@ struct TerminalDetailView: View {
             // the row (`background(_:ignoresSafeAreaEdges: .all)`), and in a
             // VStack it drew over the tabs.
             GeometryReader { geo in
-                let barHeight = max(geo.safeAreaInsets.top, 34)
+                let barHeight = max(geo.safeAreaInsets.top, TabBarLayout.minHeight)
                 TabContentView(project: project, model: model)
                     .padding(.top, barHeight)
                     .overlay(alignment: .top) {
@@ -67,26 +67,10 @@ struct EmptyStateView: View {
     @ObservedObject var model: AppModel
 
     var body: some View {
-        VStack(spacing: 12) {
-            Spacer()
-            Image(systemName: "terminal")
-                .font(.system(size: 40))
-                .foregroundStyle(.secondary)
-            Text(L10n.noProjectsTitle)
-                .font(.title2)
-            Text(L10n.noProjectsBody)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-            Button {
-                model.newProject()
-            } label: {
-                Text(L10n.newProject)
-            }
-            .keyboardFocusable { model.newProject() }
-            Spacer()
+        MessagePanel(role: .placeholder, symbol: .terminal, title: L10n.noProjectsTitle, titleFont: .title2,
+                     message: L10n.noProjectsBody) {
+            FocusableButton(L10n.newProject) { model.newProject() }
         }
-        .padding()
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
@@ -95,9 +79,6 @@ struct EmptyStateView: View {
 struct TabContentView: View {
     let project: Project
     @ObservedObject var model: AppModel
-
-    /// Space between the terminal and the sidebar and the window edges.
-    private let terminalMargin: CGFloat = 8
 
     private var tab: WorkTab? { project.selectedTab }
 
@@ -114,7 +95,7 @@ struct TabContentView: View {
             }
             ZStack {
                 terminalStack
-                    .padding(terminalMargin)
+                    .padding(Theme.Size.terminalMargin)
                     .background(showsTerminal ? (model.terminalBackground ?? Color(nsColor: .windowBackgroundColor)) : .clear,
                                 ignoresSafeAreaEdges: .all)
                 if let tab, !showsTerminal {
@@ -197,28 +178,23 @@ struct ConfigErrorBanner: View {
     @ObservedObject var model: AppModel
 
     var body: some View {
-        HStack(alignment: .top, spacing: 8) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .foregroundStyle(.red)
-            VStack(alignment: .leading, spacing: 2) {
+        HStack(alignment: .top, spacing: Theme.Spacing.m) {
+            Image(.warning).foregroundStyle(Theme.Palette.error)
+            VStack(alignment: .leading, spacing: Theme.Spacing.xxs) {
                 Text(L10n.configErrors(model.configErrors.count))
-                    .foregroundStyle(.red)
                 ForEach(Array(model.configErrors.enumerated()), id: \.offset) { _, message in
                     Text(message)
                         .font(.callout)
-                        .foregroundStyle(.red)
                         .textSelection(.enabled)
                 }
             }
+            .foregroundStyle(Theme.Palette.error)
             Spacer()
-            Button(L10n.openConfiguration) {
-                model.openConfiguration()
-            }
-            .keyboardFocusable { model.openConfiguration() }
+            FocusableButton(L10n.openConfiguration) { model.openConfiguration() }
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .background(Color.red.opacity(0.12))
+        .padding(.horizontal, Theme.Spacing.ml)
+        .padding(.vertical, Theme.Spacing.s)
+        .background(Theme.Palette.errorBackground)
     }
 }
 
@@ -230,13 +206,10 @@ struct RestartShellBar: View {
 
     var body: some View {
         HStack {
-            Button(L10n.restartShell) {
-                model.restartShell(tabID: tab.id)
-            }
-            .keyboardFocusable { model.restartShell(tabID: tab.id) }
-            .accessibilityLabel(L10n.restartShell)
+            FocusableButton(L10n.restartShell) { model.restartShell(tabID: tab.id) }
+                .accessibilityLabel(L10n.restartShell)
         }
-        .padding(8)
+        .padding(Theme.Spacing.m)
         .frame(maxWidth: .infinity)
         .background(Color(NSColor.controlBackgroundColor))
     }
@@ -249,30 +222,13 @@ struct MissingFolderView: View {
     @ObservedObject var model: AppModel
 
     var body: some View {
-        VStack(spacing: 12) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .font(.system(size: 40))
-                .foregroundStyle(.red)
-            Text(L10n.missingTitle(folder: project.name, parent: project.parentPath))
-                .font(.title3)
-                .foregroundStyle(.red)
-                .multilineTextAlignment(.center)
-            Text(L10n.missingBody)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-            HStack(spacing: 12) {
-                Button(L10n.locateFolder) {
-                    model.locateFolder(projectID: project.id)
-                }
-                .keyboardFocusable { model.locateFolder(projectID: project.id) }
-                Button(L10n.removeProject) {
-                    model.removeProject(id: project.id)
-                }
-                .keyboardFocusable { model.removeProject(id: project.id) }
+        MessagePanel(title: L10n.missingTitle(folder: project.name, parent: project.parentPath),
+                     message: L10n.missingBody) {
+            HStack(spacing: Theme.Spacing.l) {
+                FocusableButton(L10n.locateFolder) { model.locateFolder(projectID: project.id) }
+                FocusableButton(L10n.removeProject) { model.removeProject(id: project.id) }
             }
         }
-        .padding()
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
@@ -284,22 +240,9 @@ struct FailedTerminalView: View {
     @ObservedObject var model: AppModel
 
     var body: some View {
-        VStack(spacing: 12) {
-            Image(systemName: "exclamationmark.octagon.fill")
-                .font(.system(size: 40))
-                .foregroundStyle(.red)
-            Text(message)
-                .foregroundStyle(.red)
-                .multilineTextAlignment(.center)
-                .textSelection(.enabled)
-                .frame(maxWidth: 420)
-            Button(L10n.tryAgain) {
-                model.restartShell(tabID: tab.id)
-            }
-            .keyboardFocusable { model.restartShell(tabID: tab.id) }
+        MessagePanel(symbol: .failure, title: message, titleFont: .body) {
+            FocusableButton(L10n.tryAgain) { model.restartShell(tabID: tab.id) }
         }
-        .padding()
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var message: String {

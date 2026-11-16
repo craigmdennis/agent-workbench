@@ -20,13 +20,14 @@ struct ContentView: View {
     var body: some View {
         NavigationSplitView(columnVisibility: $model.columnVisibility) {
             SidebarView(model: model)
-                .navigationSplitViewColumnWidth(min: 180, ideal: 220, max: 320)
+                .navigationSplitViewColumnWidth(min: Theme.Size.sidebarMin, ideal: Theme.Size.sidebarIdeal,
+                                                max: Theme.Size.sidebarMax)
         } detail: {
             TerminalDetailView(model: model)
         }
         .navigationSplitViewStyle(.balanced)
         .toolbar(removing: .title)
-        .frame(minWidth: 480, minHeight: 320)
+        .frame(minWidth: Theme.Size.windowMinWidth, minHeight: Theme.Size.windowMinHeight)
         .preferredColorScheme(forcedColorScheme)
         .onAppear { model.start() }
         .alert(item: $model.duplicateAlert) { alert in
@@ -77,18 +78,17 @@ struct SidebarView: View {
 
             Divider()
 
-            Button {
+            FocusableButton {
                 model.newProject()
             } label: {
-                Label(L10n.newProject, systemImage: "plus")
+                Label(L10n.newProject, systemImage: Theme.Symbol.add.rawValue)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 4)
-                    .padding(.vertical, 3)
+                    .padding(.horizontal, Theme.Spacing.xs)
+                    .padding(.vertical, Theme.Spacing.tight)
             }
             .buttonStyle(HoverButtonStyle())
-            .keyboardFocusable { model.newProject() }
-            .padding(.horizontal, 6)
-            .padding(.vertical, 4)
+            .padding(.horizontal, Theme.Spacing.s)
+            .padding(.vertical, Theme.Spacing.xs)
         }
     }
 
@@ -124,13 +124,13 @@ struct ProjectRowView: View {
     @State private var hovering = false
 
     var body: some View {
-        HStack(spacing: 6) {
-            Image(systemName: isMissing ? "exclamationmark.triangle.fill" : "folder")
-                .foregroundStyle(isMissing ? .red : .secondary)
+        HStack(spacing: Theme.Spacing.s) {
+            Image(isMissing ? .warning : .folder)
+                .foregroundStyle(isMissing ? AnyShapeStyle(Theme.Palette.error) : AnyShapeStyle(.secondary))
                 .help(isMissing ? L10n.missingTooltip(folder: project.name) : "")
                 .accessibilityLabel(isMissing ? L10n.missingTooltip(folder: project.name) : "Folder")
 
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: Theme.Spacing.hairline) {
                 Text(project.name)
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -144,16 +144,15 @@ struct ProjectRowView: View {
                 }
             }
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, Theme.Spacing.xxs)
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         // The selected row has the list's own highlight; the others take a fill
         // under the pointer, as the list's selection would sit (rule 6).
         .background(
-            RoundedRectangle(cornerRadius: 6)
-                .fill(Color.primary.opacity(hovering && model.store.selectedProjectID != project.id ? 0.07 : 0))
-                .padding(.horizontal, -6)
-                .padding(.vertical, -2))
+            HoverFill(opacity: hovering && model.store.selectedProjectID != project.id ? Theme.Fill.hover : 0)
+                .padding(.horizontal, -Theme.Spacing.s)
+                .padding(.vertical, -Theme.Spacing.xxs))
     }
 }
