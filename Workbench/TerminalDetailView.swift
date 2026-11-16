@@ -17,8 +17,8 @@ struct TerminalDetailView: View {
                 EmptyStateView(model: model)
             }
         }
-        .toolbarBackground(toolbarTint ?? Color(nsColor: .windowBackgroundColor), for: .windowToolbar)
-        .toolbarBackgroundVisibility(toolbarTint == nil ? .automatic : .visible, for: .windowToolbar)
+        // The tab bar draws the title bar row itself, so the toolbar paints no background over it.
+        .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         .background(TitlebarSeparator(hidden: toolbarTint != nil))
     }
 

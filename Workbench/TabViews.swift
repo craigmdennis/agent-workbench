@@ -51,6 +51,9 @@ struct TabBarView: View {
         }
         .frame(height: height)
         .terminalChrome(model: model, active: showsTerminal)
+        #if DEBUG
+        .background(TabBarProbe())
+        #endif
         .alert(item: $model.closeAlert) { alert in
             Alert(
                 title: Text(L10n.closeAlertTitle),
@@ -457,3 +460,25 @@ struct TabErrorView<Action: View>: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
+
+#if DEBUG
+/// Debug only: with `-probeLog <path>`, writes the tab bar's frame in window
+/// coordinates and the view that a click on its first tab reaches.
+struct TabBarProbe: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView { NSView() }
+    func updateNSView(_ view: NSView, context: Context) {
+        guard let path = UserDefaults.standard.string(forKey: "probeLog") else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+            guard let window = view.window, let frame = view.superview.map({ $0.convert($0.bounds, to: nil) }),
+                  let root = window.contentView?.superview else { return }
+            let point = NSPoint(x: frame.minX + 60, y: frame.midY)
+            let hit = root.hitTest(root.convert(point, from: nil))
+            var chain: [String] = []
+            var v = hit
+            while let c = v { chain.append(String(describing: type(of: c))); v = c.superview }
+            let text = "window=\(window.frame.size) tabBarFrame(window coords)=\(frame) contentLayoutRect=\(window.contentLayoutRect) point=\(point)\nhit chain=\(chain.joined(separator: " < "))\n"
+            try? text.write(toFile: path, atomically: true, encoding: .utf8)
+        }
+    }
+}
+#endif
