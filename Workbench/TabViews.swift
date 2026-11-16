@@ -34,6 +34,7 @@ struct TabBarView: View {
                     ForEach(project.tabs) { tab in
                         TabItemView(tab: tab, selected: tab.id == activeTabID, model: model)
                             .frame(width: width)
+                            .probeFrame("tab-\(tab.id.uuidString.prefix(4))")
                     }
                     Button { model.addTab() } label: {
                         Image(systemName: "plus").frame(width: plusWidth, height: 24)
@@ -41,6 +42,7 @@ struct TabBarView: View {
                     .buttonStyle(.plain)
                     .help(L10n.newTab)
                     .accessibilityLabel(L10n.newTab)
+                    .probeFrame("plus")
                 }
                 .padding(.leading, 6 + leadingInset)
                 .padding(.trailing, 6)
@@ -48,9 +50,15 @@ struct TabBarView: View {
                 // Empty parts of the row still move and zoom the window.
                 .background(TitleBarDragArea())
             }
+            // The row is inside the title bar's safe area, and the scroll view
+            // would otherwise inset its content by it and draw a scroll-edge
+            // effect over the bar's top edge.
+            .contentMargins(0, for: .scrollContent)
+            .scrollEdgeEffectHidden(true, for: .all)
         }
         .frame(height: height)
         .terminalChrome(model: model, active: showsTerminal)
+        .probeFrame("bar")
         #if DEBUG
         .background(TabBarProbe())
         #endif
@@ -462,6 +470,19 @@ struct TabErrorView<Action: View>: View {
 }
 
 #if DEBUG
+/// Debug only: frames of the tab bar's parts in window coordinates (top left).
+@MainActor enum ProbeFrames { static var frames: [String: CGRect] = [:] }
+
+extension View {
+    func probeFrame(_ name: String) -> some View {
+        onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { ProbeFrames.frames[name] = $0 }
+    }
+}
+#else
+extension View { func probeFrame(_ name: String) -> some View { self } }
+#endif
+
+#if DEBUG
 /// Debug only: with `-probeLog <path>`, writes the tab bar's frame in window
 /// coordinates and the view that a click on its first tab reaches.
 struct TabBarProbe: NSViewRepresentable {
@@ -476,7 +497,16 @@ struct TabBarProbe: NSViewRepresentable {
             var chain: [String] = []
             var v = hit
             while let c = v { chain.append(String(describing: type(of: c))); v = c.superview }
-            let text = "window=\(window.frame.size) tabBarFrame(window coords)=\(frame) contentLayoutRect=\(window.contentLayoutRect) point=\(point)\nhit chain=\(chain.joined(separator: " < "))\n"
+            let parts = ProbeFrames.frames.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: "\n")
+            var scrolls: [String] = []
+            func walk(_ v: NSView) {
+                if let sv = v as? NSScrollView, sv.convert(sv.bounds, to: nil).height < 60 {
+                    scrolls.append("scroll frame=\(sv.convert(sv.bounds, to: nil)) insets=\(sv.contentInsets) visible=\(sv.documentVisibleRect) doc=\(sv.documentView?.frame ?? .zero) flipped=\(sv.documentView?.isFlipped ?? false)")
+                }
+                v.subviews.forEach(walk)
+            }
+            if let top = window.contentView?.superview { walk(top) }
+            let text = parts + "\n" + scrolls.joined(separator: "\n") + "\nwindow=\(window.frame.size) tabBarFrame(window coords)=\(frame) contentLayoutRect=\(window.contentLayoutRect) point=\(point)\nhit chain=\(chain.joined(separator: " < "))\n"
             try? text.write(toFile: path, atomically: true, encoding: .utf8)
         }
     }
