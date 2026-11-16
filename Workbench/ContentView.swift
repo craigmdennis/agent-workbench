@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct ContentView: View {
-    @ObservedObject var model: AppModel
+    @Bindable var model: AppModel
 
     /// Screenshot capture forces light or dark appearance with a
     /// `-appearance` launch argument. Debug only.
@@ -50,68 +50,100 @@ struct ContentView: View {
     }
 }
 
+/// The projects column (concept `.side`): one row per project, then "New Project".
 struct SidebarView: View {
-    @ObservedObject var model: AppModel
-    @FocusState private var listFocused: Bool
+    let model: AppModel
+    @FocusState private var focusedProject: UUID?
 
     var body: some View {
         VStack(spacing: 0) {
-            List(selection: projectSelection) {
+            // A List with no selection: the rows draw the concept's selection
+            // themselves. The List's table keeps the sidebar in the window's
+            // key view loop; with a ScrollView, Tab cycled inside the sidebar
+            // and never reached the tabs (rule 7).
+            List {
                 ForEach(model.store.projects) { project in
-                    ProjectRowView(project: project, model: model)
-                        .tag(project.id)
-                        .contextMenu {
-                            Button(role: .destructive) {
-                                model.removeProject(id: project.id)
-                            } label: {
-                                Text(L10n.removeProject)
-                            }
-                        }
+                    row(project)
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(Theme.Spacing.rowGap)
                 }
             }
             .listStyle(.sidebar)
-            .focused($listFocused)
-            // Command-Shift-E. A hidden sidebar reports itself visible when its
-            // slide ends; the list can take focus from then.
-            .onChange(of: model.sidebarFocusRequested) { focusListIfRequested() }
-            .onChange(of: model.columnVisibility) { focusListIfRequested() }
-
-            Divider()
+            .scrollContentBackground(.hidden)
+            // Up and Down move the selection, as in a list (rule 7).
+            .onKeyPress(.upArrow) { moveSelection(by: -1) }
+            .onKeyPress(.downArrow) { moveSelection(by: 1) }
 
             FocusableButton {
                 model.newProject()
             } label: {
-                Label(L10n.newProject, systemImage: Theme.Symbol.add.rawValue)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, Theme.Spacing.xs)
-                    .padding(.vertical, Theme.Spacing.tight)
+                HStack(spacing: Theme.Spacing.s) {
+                    Image(.add)
+                    Text(L10n.newProject)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(Theme.Spacing.row)
             }
-            .buttonStyle(HoverButtonStyle())
-            .padding(.horizontal, Theme.Spacing.s)
-            .padding(.vertical, Theme.Spacing.xs)
+            .buttonStyle(HoverButtonStyle(fills: true, cornerRadius: Theme.Radius.row))
+            .padding(.horizontal, Theme.Spacing.sidebar.leading)
+            .padding(.bottom, Theme.Spacing.sidebar.bottom)
         }
+        .onChange(of: focusedProject) { _, id in model.focusedProjectID = id }
+        // Command-Shift-E. A hidden sidebar reports itself visible when its
+        // slide ends; the selected row can take focus from then.
+        .onChange(of: model.sidebarFocusRequested) { focusSelectedIfRequested() }
+        .onChange(of: model.columnVisibility) { focusSelectedIfRequested() }
     }
 
-    private func focusListIfRequested() {
+    /// Each row is a Tab stop; a click, Return or Space selects it (rule 7).
+    private func row(_ project: Project) -> some View {
+        ProjectRowView(project: project, selected: project.id == model.store.selectedProjectID, model: model)
+            .onTapGesture { model.select(projectID: project.id) }
+            .focusable()
+            .focused($focusedProject, equals: project.id)
+            .contentShape(.focusEffect, RoundedRectangle(cornerRadius: Theme.Radius.row))
+            .onKeyPress(keys: [.return, .space]) { _ in
+                model.select(projectID: project.id)
+                return .handled
+            }
+            .contextMenu {
+                Button(role: .destructive) {
+                    model.removeProject(id: project.id)
+                } label: {
+                    Text(L10n.removeProject)
+                }
+            }
+    }
+
+    private func moveSelection(by offset: Int) -> KeyPress.Result {
+        let projects = model.store.projects
+        guard let current = focusedProject ?? model.store.selectedProjectID,
+              let index = projects.firstIndex(where: { $0.id == current }),
+              projects.indices.contains(index + offset) else { return .ignored }
+        let next = projects[index + offset].id
+        focusedProject = next
+        model.select(projectID: next)
+        return .handled
+    }
+
+    private func focusSelectedIfRequested() {
         guard model.sidebarFocusRequested, model.sidebarVisible else { return }
         DispatchQueue.main.async {
-            listFocused = true
+            focusedProject = model.store.selectedProjectID
             model.sidebarFocusRequested = false
         }
     }
-
-    private var projectSelection: Binding<UUID?> {
-        Binding(
-            get: { model.store.selectedProjectID },
-            set: { id in
-                if let id { model.select(projectID: id) }
-            })
-    }
 }
 
+/// Concept `.proj`: the name, the folder's parent in SF Mono when two
+/// projects share a name, and the red warning when the folder is missing.
+/// The selected row takes the panel colour with a hairline; the others take
+/// a fill under the pointer (rule 6).
 struct ProjectRowView: View {
     let project: Project
-    @ObservedObject var model: AppModel
+    let selected: Bool
+    let model: AppModel
+    @State private var hovering = false
 
     private var isMissing: Bool {
         model.store.folderIsMissing(project)
@@ -121,38 +153,44 @@ struct ProjectRowView: View {
         model.store.sharesName(with: project)
     }
 
-    @State private var hovering = false
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: Theme.Radius.row) }
 
     var body: some View {
-        HStack(spacing: Theme.Spacing.s) {
-            Image(isMissing ? .warning : .folder)
-                .foregroundStyle(isMissing ? AnyShapeStyle(Theme.Palette.error) : AnyShapeStyle(.secondary))
-                .help(isMissing ? L10n.missingTooltip(folder: project.name) : "")
-                .accessibilityLabel(isMissing ? L10n.missingTooltip(folder: project.name) : "Folder")
-
-            VStack(alignment: .leading, spacing: Theme.Spacing.hairline) {
+        VStack(alignment: .leading, spacing: Theme.Spacing.xxs) {
+            HStack(spacing: Theme.Spacing.m) {
                 Text(project.name)
+                    .font(Theme.Typography.emphasis)
                     .lineLimit(1)
                     .truncationMode(.middle)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .help(project.name)
-                if showsParent {
-                    Text(project.parentPath)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
+                if isMissing {
+                    Image(.warning)
+                        .foregroundStyle(Theme.Palette.error)
+                        .help(L10n.missingTooltip(folder: project.name))
+                        .accessibilityLabel(L10n.missingTooltip(folder: project.name))
                 }
             }
+            if showsParent {
+                Text(project.parentPath)
+                    .font(Theme.Typography.rowDetail)
+                    .foregroundStyle(Theme.Palette.muted)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
         }
-        .padding(.vertical, Theme.Spacing.xxs)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .contentShape(Rectangle())
+        .padding(Theme.Spacing.row)
+        .background {
+            if selected {
+                shape.fill(Theme.Palette.panel)
+                    .overlay(shape.strokeBorder(Theme.Palette.line, lineWidth: Theme.Spacing.hairline))
+            } else {
+                HoverFill(opacity: hovering ? Theme.Fill.hover : 0)
+            }
+        }
+        .contentShape(shape)
         .onHover { hovering = $0 }
-        // The selected row has the list's own highlight; the others take a fill
-        // under the pointer, as the list's selection would sit (rule 6).
-        .background(
-            HoverFill(opacity: hovering && model.store.selectedProjectID != project.id ? Theme.Fill.hover : 0)
-                .padding(.horizontal, -Theme.Spacing.s)
-                .padding(.vertical, -Theme.Spacing.xxs))
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
     }
 }

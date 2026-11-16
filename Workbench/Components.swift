@@ -34,69 +34,71 @@ extension FocusableButton where Label == Text {
     }
 }
 
-/// The fill behind a clickable item: under the pointer, pressed or selected (rule 6).
+/// The fill behind a clickable item under the pointer or pressed (rule 6).
 struct HoverFill: View {
     let opacity: Double
-    var cornerRadius = Theme.Radius.item
+    var cornerRadius = Theme.Radius.row
 
     var body: some View {
-        RoundedRectangle(cornerRadius: cornerRadius).fill(Color.primary.opacity(opacity))
+        RoundedRectangle(cornerRadius: cornerRadius).fill(Theme.Palette.text.opacity(opacity))
     }
 }
 
-/// A borderless button with a subtle fill under the pointer, as macOS draws
-/// behind toolbar and source list items (rule 6).
+/// A borderless button in the muted colour that takes the text colour under
+/// the pointer (rule 6, concept `.tabplus` and `.tab .x`). With `fills`, it
+/// also takes a fill, as the sidebar's footer button does (concept `.footbtn`).
 struct HoverButtonStyle: ButtonStyle {
+    var fills = false
+    var cornerRadius = Theme.Radius.control
+
     func makeBody(configuration: Configuration) -> some View {
-        HoverBody(configuration: configuration)
+        HoverBody(configuration: configuration, fills: fills, cornerRadius: cornerRadius)
     }
 
     private struct HoverBody: View {
         let configuration: ButtonStyleConfiguration
+        let fills: Bool
+        let cornerRadius: CGFloat
         @State private var hovering = false
         @Environment(\.isEnabled) private var isEnabled
 
-        private var opacity: Double {
-            guard isEnabled else { return 0 }
+        private var active: Bool { isEnabled && (hovering || configuration.isPressed) }
+
+        private var fill: Double {
+            guard fills, isEnabled else { return 0 }
             return configuration.isPressed ? Theme.Fill.pressed : hovering ? Theme.Fill.hover : 0
         }
 
         var body: some View {
             configuration.label
+                .foregroundStyle(active ? Theme.Palette.text : Theme.Palette.muted)
                 .contentShape(Rectangle())
-                .background(HoverFill(opacity: opacity, cornerRadius: Theme.Radius.control))
+                .background(HoverFill(opacity: fill, cornerRadius: cornerRadius))
                 .onHover { hovering = $0 }
         }
     }
 }
 
-/// A message in place of a panel's content: a symbol, a title, an optional
-/// message and actions. An error is red and says what is wrong (rule 5).
+/// An error in place of a panel's content: a symbol, a title, an optional
+/// message and actions. It is red and says what is wrong (rule 5).
 struct MessagePanel<Actions: View>: View {
-    enum Role { case error, placeholder }
-
-    var role = Role.error
     var symbol = Theme.Symbol.warning
     let title: String
     var titleFont = Font.title3
     var message: String?
     @ViewBuilder let actions: Actions
 
-    private var tint: AnyShapeStyle {
-        role == .error ? AnyShapeStyle(Theme.Palette.error) : AnyShapeStyle(.secondary)
-    }
-
     var body: some View {
         VStack(spacing: Theme.Spacing.l) {
             Image(symbol)
                 .font(Theme.Typography.panelSymbol)
-                .foregroundStyle(tint)
+                .foregroundStyle(Theme.Palette.error)
             Text(title)
                 .font(titleFont)
-                .foregroundStyle(role == .error ? AnyShapeStyle(Theme.Palette.error) : AnyShapeStyle(.primary))
+                .foregroundStyle(Theme.Palette.error)
                 .textSelection(.enabled)
             if let message {
-                Text(message).foregroundStyle(.secondary)
+                Text(message).foregroundStyle(Theme.Palette.muted)
             }
             actions
         }

@@ -50,20 +50,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 @MainActor
 struct WorkbenchApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
-    @StateObject private var model: AppModel
+    // A private `@State` defers its initial value until SwiftUI installs the
+    // state, after NSApplication exists; the Ghostty runtime needs `NSApp`.
+    @State private var model = AppModel(initial: initialState())
 
-    init() {
-        let initial: AppInitialState
+    private static func initialState() -> AppInitialState {
         #if DEBUG
         if let fixture = Fixture.fromLaunchArguments() {
-            initial = FixtureFactory.makeInitialState(for: fixture)
-        } else {
-            initial = .fromPersistence()
+            return FixtureFactory.makeInitialState(for: fixture)
         }
-        #else
-        initial = .fromPersistence()
         #endif
-        _model = StateObject(wrappedValue: AppModel(initial: initial))
+        return .fromPersistence()
     }
 
     var body: some Scene {

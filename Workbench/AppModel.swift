@@ -64,43 +64,46 @@ private enum PreparedFolder: Sendable {
 }
 
 @MainActor
-final class AppModel: ObservableObject, GhosttyRuntimeDelegate {
-    @Published var store: ProjectStore
-    @Published private(set) var runtime: GhosttyRuntime
-    @Published var tabPhases: [UUID: TabPhase] = [:]
-    @Published var drafts: [UUID: NewWorkDraft] = [:]
-    @Published var launchErrors: [UUID: String] = [:]
-    @Published var fetchWarnings: [UUID: FetchWarning] = [:]
-    @Published var configErrors: [String] = []
-    @Published var renamingTabID: UUID?
-    @Published var closeAlert: CloseTabAlert?
+@Observable
+final class AppModel: GhosttyRuntimeDelegate {
+    var store: ProjectStore
+    let runtime: GhosttyRuntime
+    var tabPhases: [UUID: TabPhase] = [:]
+    var drafts: [UUID: NewWorkDraft] = [:]
+    var launchErrors: [UUID: String] = [:]
+    var fetchWarnings: [UUID: FetchWarning] = [:]
+    var configErrors: [String] = []
+    var renamingTabID: UUID?
+    var closeAlert: CloseTabAlert?
     /// The terminal's background from the Ghostty configuration; nil falls back to the window background.
     let terminalBackground: Color?
     /// Light or dark, to match `terminalBackground`, so the tab bar and header stay legible on it.
     let terminalColorScheme: ColorScheme?
-    @Published var duplicateAlert: DuplicateAlert?
-    @Published var isPresentingPicker = false
+    var duplicateAlert: DuplicateAlert?
+    var isPresentingPicker = false
     /// The projects sidebar, bound to the split view's column visibility.
-    @Published var columnVisibility = NavigationSplitViewVisibility.all
+    var columnVisibility = NavigationSplitViewVisibility.all
     /// Command-Shift-E: the projects list takes keyboard focus when it next can.
-    @Published var sidebarFocusRequested = false
+    var sidebarFocusRequested = false
     /// The tab with keyboard focus in the tab bar, if any: Delete and Command-W close it.
-    var focusedTabID: UUID?
+    @ObservationIgnored var focusedTabID: UUID?
+    /// The project row with keyboard focus in the sidebar, if any.
+    @ObservationIgnored var focusedProjectID: UUID?
     /// Per project, the root of the git repository its folder is in; empty when it is in none (S3).
-    @Published private(set) var repositoryRoots: [UUID: String] = [:]
+    private(set) var repositoryRoots: [UUID: String] = [:]
 
     /// One surface per tab, created when the tab starts and kept alive until it closes.
     private(set) var surfaces: [UUID: TerminalSurface] = [:]
 
     private let commands: [UUID: String]
-    private var prompts: [UUID: String] = [:]
+    @ObservationIgnored private var prompts: [UUID: String] = [:]
     private let presetPhases: [UUID: TabPhase]
     private let presentPickerOnStart: Bool
     private let duplicateOnStart: DuplicateAlert?
     private let closeAlertOnStart: UUID?
     private let renameOnStart: UUID?
     private let persistsStore: Bool
-    private var didStart = false
+    @ObservationIgnored private var didStart = false
 
     init(initial: AppInitialState) {
         self.store = initial.store
@@ -246,10 +249,10 @@ final class AppModel: ObservableObject, GhosttyRuntimeDelegate {
             surfaceView.setFocused(selected)
         }
         guard let window = NSApp.keyWindow ?? NSApp.windows.first(where: { $0.isVisible }) else { return }
-        // A key press in the projects list or on a focused tab keeps the focus
-        // there, so the keyboard can move on from it (rule 7).
+        // A key press on a focused project row or tab keeps the focus there,
+        // so the keyboard can move on from it (rule 7).
         if NSApp.currentEvent?.type == .keyDown,
-           window.firstResponder is NSTableView || focusedTabID != nil { return }
+           focusedProjectID != nil || focusedTabID != nil { return }
         if let activeID, let view = surfaces[activeID] {
             window.makeFirstResponder(view)
         } else if window.firstResponder is TerminalSurface {

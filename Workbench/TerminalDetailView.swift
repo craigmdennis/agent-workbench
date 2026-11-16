@@ -2,7 +2,7 @@ import SwiftUI
 import AppKit
 
 struct TerminalDetailView: View {
-    @ObservedObject var model: AppModel
+    let model: AppModel
 
     var body: some View {
         Group {
@@ -14,14 +14,8 @@ struct TerminalDetailView: View {
         }
         // The tab bar draws the title bar row itself, so the toolbar paints no background over it.
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
-        .background(TitlebarSeparator(hidden: toolbarTint != nil))
-    }
-
-    /// The terminal's background while a running or exited terminal shows, so
-    /// the title bar and toolbar match it (decision 34 of slice 1); nil keeps the system look.
-    private var toolbarTint: Color? {
-        guard let tab = model.activeTab, model.showsTerminal(tab) else { return nil }
-        return model.terminalBackground
+        // The tab bar draws its own hairline (concept `.tabs`).
+        .background(HiddenTitlebarSeparator())
     }
 
     @ViewBuilder
@@ -49,14 +43,12 @@ struct TerminalDetailView: View {
 }
 
 /// Hides the line between the title bar and the content of the hosting window.
-private struct TitlebarSeparator: NSViewRepresentable {
-    let hidden: Bool
-
+private struct HiddenTitlebarSeparator: NSViewRepresentable {
     func makeNSView(context: Context) -> NSView { NSView() }
 
     func updateNSView(_ view: NSView, context: Context) {
         DispatchQueue.main.async {
-            view.window?.titlebarSeparatorStyle = hidden ? .none : .automatic
+            view.window?.titlebarSeparatorStyle = .none
         }
     }
 }
@@ -64,11 +56,14 @@ private struct TitlebarSeparator: NSViewRepresentable {
 // MARK: - Empty state (no projects)
 
 struct EmptyStateView: View {
-    @ObservedObject var model: AppModel
+    let model: AppModel
 
     var body: some View {
-        MessagePanel(role: .placeholder, symbol: .terminal, title: L10n.noProjectsTitle, titleFont: .title2,
-                     message: L10n.noProjectsBody) {
+        ContentUnavailableView {
+            Label { Text(L10n.noProjectsTitle) } icon: { Image(.terminal) }
+        } description: {
+            Text(L10n.noProjectsBody)
+        } actions: {
             FocusableButton(L10n.newProject) { model.newProject() }
         }
     }
@@ -78,7 +73,7 @@ struct EmptyStateView: View {
 
 struct TabContentView: View {
     let project: Project
-    @ObservedObject var model: AppModel
+    let model: AppModel
 
     private var tab: WorkTab? { project.selectedTab }
 
@@ -96,11 +91,11 @@ struct TabContentView: View {
             ZStack {
                 terminalStack
                     .padding(Theme.Size.terminalMargin)
-                    .background(showsTerminal ? (model.terminalBackground ?? Color(nsColor: .windowBackgroundColor)) : .clear,
+                    .background(showsTerminal ? (model.terminalBackground ?? Theme.Palette.window) : .clear,
                                 ignoresSafeAreaEdges: .all)
                 if let tab, !showsTerminal {
                     panel(for: tab)
-                        .background(Color(nsColor: .windowBackgroundColor), ignoresSafeAreaEdges: .all)
+                        .background(Theme.Palette.window, ignoresSafeAreaEdges: .all)
                 }
             }
             if let tab, model.phase(of: tab) == .exited {
@@ -167,7 +162,7 @@ extension View {
                 self.background(background)
             }
         } else {
-            self.background(Color(nsColor: .windowBackgroundColor))
+            self.background(Theme.Palette.window)
         }
     }
 }
@@ -175,7 +170,7 @@ extension View {
 // MARK: - Config error banner
 
 struct ConfigErrorBanner: View {
-    @ObservedObject var model: AppModel
+    let model: AppModel
 
     var body: some View {
         HStack(alignment: .top, spacing: Theme.Spacing.m) {
@@ -202,7 +197,7 @@ struct ConfigErrorBanner: View {
 
 struct RestartShellBar: View {
     let tab: WorkTab
-    @ObservedObject var model: AppModel
+    let model: AppModel
 
     var body: some View {
         HStack {
@@ -211,7 +206,7 @@ struct RestartShellBar: View {
         }
         .padding(Theme.Spacing.m)
         .frame(maxWidth: .infinity)
-        .background(Color(NSColor.controlBackgroundColor))
+        .background(Theme.Palette.panel)
     }
 }
 
@@ -219,7 +214,7 @@ struct RestartShellBar: View {
 
 struct MissingFolderView: View {
     let project: Project
-    @ObservedObject var model: AppModel
+    let model: AppModel
 
     var body: some View {
         MessagePanel(title: L10n.missingTitle(folder: project.name, parent: project.parentPath),
@@ -237,7 +232,7 @@ struct MissingFolderView: View {
 struct FailedTerminalView: View {
     let tab: WorkTab
     let error: String
-    @ObservedObject var model: AppModel
+    let model: AppModel
 
     var body: some View {
         MessagePanel(symbol: .failure, title: message, titleFont: .body) {
