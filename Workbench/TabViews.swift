@@ -132,6 +132,7 @@ struct TabItemView: View {
                 Text(displayName)
                     .lineLimit(1)
                     .truncationMode(.tail)
+                    .probeFrame("title-\(tab.id.uuidString.prefix(4))")
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .help(displayName)
             }
@@ -469,46 +470,3 @@ struct TabErrorView<Action: View>: View {
     }
 }
 
-#if DEBUG
-/// Debug only: frames of the tab bar's parts in window coordinates (top left).
-@MainActor enum ProbeFrames { static var frames: [String: CGRect] = [:] }
-
-extension View {
-    func probeFrame(_ name: String) -> some View {
-        onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { ProbeFrames.frames[name] = $0 }
-    }
-}
-#else
-extension View { func probeFrame(_ name: String) -> some View { self } }
-#endif
-
-#if DEBUG
-/// Debug only: with `-probeLog <path>`, writes the tab bar's frame in window
-/// coordinates and the view that a click on its first tab reaches.
-struct TabBarProbe: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSView { NSView() }
-    func updateNSView(_ view: NSView, context: Context) {
-        guard let path = UserDefaults.standard.string(forKey: "probeLog") else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
-            guard let window = view.window, let frame = view.superview.map({ $0.convert($0.bounds, to: nil) }),
-                  let root = window.contentView?.superview else { return }
-            let point = NSPoint(x: frame.minX + 60, y: frame.midY)
-            let hit = root.hitTest(root.convert(point, from: nil))
-            var chain: [String] = []
-            var v = hit
-            while let c = v { chain.append(String(describing: type(of: c))); v = c.superview }
-            let parts = ProbeFrames.frames.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: "\n")
-            var scrolls: [String] = []
-            func walk(_ v: NSView) {
-                if let sv = v as? NSScrollView, sv.convert(sv.bounds, to: nil).height < 60 {
-                    scrolls.append("scroll frame=\(sv.convert(sv.bounds, to: nil)) insets=\(sv.contentInsets) visible=\(sv.documentVisibleRect) doc=\(sv.documentView?.frame ?? .zero) flipped=\(sv.documentView?.isFlipped ?? false)")
-                }
-                v.subviews.forEach(walk)
-            }
-            if let top = window.contentView?.superview { walk(top) }
-            let text = parts + "\n" + scrolls.joined(separator: "\n") + "\nwindow=\(window.frame.size) tabBarFrame(window coords)=\(frame) contentLayoutRect=\(window.contentLayoutRect) point=\(point)\nhit chain=\(chain.joined(separator: " < "))\n"
-            try? text.write(toFile: path, atomically: true, encoding: .utf8)
-        }
-    }
-}
-#endif

@@ -7,7 +7,8 @@ struct TerminalDetailView: View {
     var sidebarHidden = false
 
     /// The traffic lights and the sidebar toggle, which sit at the start of the title bar then.
-    private let windowControlsWidth: CGFloat = 124
+    /// Measured on macOS 26: the toggle's glass platter ends at x = 144.
+    private let windowControlsWidth: CGFloat = 144
 
     var body: some View {
         Group {
@@ -35,15 +36,20 @@ struct TerminalDetailView: View {
             MissingFolderView(project: project, model: model)
         } else {
             // The tab bar fills the title bar row: the content runs under the
-            // title bar, and the bar takes the title bar's height.
+            // title bar, and the bar takes the title bar's height. The bar is an
+            // overlay so that it draws in front of the content: a background in
+            // the content that touches the title bar's safe area extends up into
+            // the row (`background(_:ignoresSafeAreaEdges: .all)`), and in a
+            // VStack it drew over the tabs.
             GeometryReader { geo in
-                VStack(spacing: 0) {
-                    TabBarView(project: project, model: model,
-                               height: max(geo.safeAreaInsets.top, 34),
-                               leadingInset: sidebarHidden ? windowControlsWidth : 0)
-                    TabContentView(project: project, model: model)
-                }
-                .ignoresSafeArea(.container, edges: .top)
+                let barHeight = max(geo.safeAreaInsets.top, 34)
+                TabContentView(project: project, model: model)
+                    .padding(.top, barHeight)
+                    .overlay(alignment: .top) {
+                        TabBarView(project: project, model: model, height: barHeight,
+                                   leadingInset: sidebarHidden ? windowControlsWidth : 0)
+                    }
+                    .ignoresSafeArea(.container, edges: .top)
             }
         }
     }
