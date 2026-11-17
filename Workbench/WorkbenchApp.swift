@@ -121,21 +121,17 @@ struct WorkbenchApp: App {
                 .disabled(model.store.selectedProject == nil)
             }
 
-            CommandGroup(replacing: .pasteboard) {
-                Button("Copy") {
-                    model.performEditAction("copy_to_clipboard")
+            // The system Edit menu stays whole (rule 11): its items go to the
+            // first responder, a text field or the terminal (`TerminalSurface`).
+            // Find, Spelling and Grammar, Substitutions, Transformations and Speech.
+            TextEditingCommands()
+            // SwiftUI's Edit menu has no Paste and Match Style; it goes to the
+            // first responder, as the system item does.
+            CommandGroup(after: .pasteboard) {
+                Button("Paste and Match Style") {
+                    NSApp.sendAction(#selector(NSTextView.pasteAsPlainText(_:)), to: nil, from: nil)
                 }
-                .keyboardShortcut("c", modifiers: .command)
-
-                Button("Paste") {
-                    model.performEditAction("paste_from_clipboard")
-                }
-                .keyboardShortcut("v", modifiers: .command)
-
-                Button("Select All") {
-                    model.performEditAction("select_all")
-                }
-                .keyboardShortcut("a", modifiers: .command)
+                .keyboardShortcut("v", modifiers: [.command, .option, .shift])
             }
         }
     }

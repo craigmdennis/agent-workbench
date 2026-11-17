@@ -1,3 +1,4 @@
+import AppKit
 import Testing
 @testable import Workbench
 
@@ -38,5 +39,24 @@ struct CloseRequestTests {
         #expect(CloseRequest(isLaunching: false, isRunning: true, processRuns: false) == .close)
         #expect(CloseRequest(isLaunching: false, isRunning: false, processRuns: true) == .close)
         #expect(CloseRequest(isLaunching: true, isRunning: false, processRuns: false) == .ignore)
+    }
+}
+
+struct TerminalEditTests {
+
+    @Test func `The terminal answers Copy, Paste, Paste and Match Style and Select All with Ghostty's actions`() {
+        #expect(TerminalEdit(#selector(NSText.copy(_:)))?.ghosttyAction == "copy_to_clipboard")
+        #expect(TerminalEdit(#selector(NSText.paste(_:)))?.ghosttyAction == "paste_from_clipboard")
+        #expect(TerminalEdit(#selector(NSTextView.pasteAsPlainText(_:)))?.ghosttyAction == "paste_from_clipboard")
+        #expect(TerminalEdit(#selector(NSText.selectAll(_:)))?.ghosttyAction == "select_all")
+        // Cut, Delete and the rest stay with text fields.
+        #expect(TerminalEdit(#selector(NSText.cut(_:))) == nil)
+        #expect(TerminalEdit(#selector(NSText.delete(_:))) == nil)
+    }
+
+    @Test func `Copy needs a selection; the others are always enabled`() {
+        #expect(!TerminalEdit.copy.isEnabled(hasSelection: false))
+        #expect(TerminalEdit.copy.isEnabled(hasSelection: true))
+        #expect(TerminalEdit.allCases.filter { $0 != .copy }.allSatisfy { $0.isEnabled(hasSelection: false) })
     }
 }

@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import GhosttyKit
 
 #if DEBUG
 /// Debug only: frames of the tab bar's parts in window coordinates (top left).
@@ -54,6 +55,10 @@ struct TabBarProbe: NSViewRepresentable {
                 let rows = ProbeFrames.frames.filter { $0.key.hasPrefix("row-") }.sorted { $0.value.minY < $1.value.minY }
                 try? (launch + rows.map { "\($0.key) y=\($0.value.minY) height=\($0.value.height)" }.joined(separator: "\n") + "\n")
                     .write(toFile: path, atomically: true, encoding: .utf8)
+                return
+            }
+            if UserDefaults.standard.bool(forKey: "probeEdit"), let window = view.window {
+                try? (launch + (await Probe.edit(window))).write(toFile: path, atomically: true, encoding: .utf8)
                 return
             }
             if UserDefaults.standard.bool(forKey: "probeRenameFrames") {
@@ -274,6 +279,66 @@ extension AppModel {
 
     static func buttons(in view: NSView) -> [String] {
         (view as? NSButton).map { [$0.title] } ?? view.subviews.flatMap(buttons)
+    }
+
+    /// `-probeEdit YES` (rule 11): the Edit menu's shortcuts, then its items, on
+    /// whatever has the keyboard: a text field (S2's prompt, S10's rename field)
+    /// or a terminal (S7). The user's clipboard is put back afterwards.
+    static func edit(_ window: NSWindow) async -> String {
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+        try? await Task.sleep(for: .milliseconds(600))
+        let board = NSPasteboard.general
+        let saved = board.string(forType: .string)
+        defer { board.clearContents(); if let saved { board.setString(saved, forType: .string) } }
+        var out = "== EDIT active=\(NSApp.isActive) key=\(window.isKeyWindow) responder=\(window.firstResponder.map { "\(type(of: $0))" } ?? "nil")\n"
+        let state = {
+            let text = window.firstResponder as? NSTextView
+            return text.map { "text=\"\($0.string)\" selected=\($0.selectedRange())" } ?? "responder=\(window.firstResponder.map { "\(type(of: $0))" } ?? "nil")"
+        }
+        let clip = { "clipboard=\"\((board.string(forType: .string) ?? "").prefix(60))\"" }
+        func key(_ name: String, _ c: String, _ code: UInt16, _ flags: NSEvent.ModifierFlags = .command) async {
+            // Posted as the keyboard would, through the window and the menu.
+            press(window, c, keyCode: code, flags)
+            try? await Task.sleep(for: .milliseconds(400))
+            out += "\(name): \(state()) \(clip())\n"
+        }
+        func item(_ name: String, _ action: Selector) async {
+            let edit = NSApp.mainMenu?.items.compactMap(\.submenu).first { $0.items.contains { $0.action == #selector(NSText.copy(_:)) } }
+            guard let edit, let index = edit.items.firstIndex(where: { $0.action == action }) else {
+                out += "menu \(name): no item\n"; return
+            }
+            edit.update()
+            let enabled = edit.items[index].isEnabled
+            if enabled { edit.performActionForItem(at: index) }
+            try? await Task.sleep(for: .milliseconds(300))
+            out += "menu \(name) enabled=\(enabled): \(state()) \(clip())\n"
+        }
+        board.clearContents(); board.setString("pasted", forType: .string)
+        out += "start: \(state()) \(clip())\n"
+        if window.firstResponder is NSTextView {
+            await key("Cmd-A", "a", 0); await key("Cmd-C", "c", 8); await key("Cmd-X", "x", 7)
+            await key("Cmd-Z", "z", 6); await key("Shift-Cmd-Z", "Z", 6, [.command, .shift]); await key("Cmd-V", "v", 9)
+            await item("Select All", #selector(NSText.selectAll(_:))); await item("Cut", #selector(NSText.cut(_:)))
+            await item("Undo", Selector(("undo:"))); await item("Redo", Selector(("redo:")))
+            await item("Paste", #selector(NSText.paste(_:))); await item("Select All", #selector(NSText.selectAll(_:)))
+            await item("Copy", #selector(NSText.copy(_:)))
+            await item("Paste and Match Style", #selector(NSTextView.pasteAsPlainText(_:)))
+            await item("Delete", #selector(NSText.delete(_:)))
+        } else {
+            out += "paste target: \(NSApp.target(forAction: #selector(NSText.paste(_:))).map { "\(type(of: $0))" } ?? "nil")\n"
+            await key("Cmd-A", "a", 0); await key("Cmd-C", "c", 8)
+            board.clearContents(); board.setString("echo pasted-into-terminal", forType: .string)
+            await key("Cmd-V", "v", 9)
+            if let surface = window.firstResponder as? TerminalSurface, let ghostty = surface.ghosttySurface {
+                await item("Select All", #selector(NSText.selectAll(_:)))
+                await item("Copy", #selector(NSText.copy(_:)))
+                out += "terminal has selection=\(ghostty_surface_has_selection(ghostty))\n"
+            }
+        }
+        out += "menu Edit items: " + (NSApp.mainMenu?.items.compactMap(\.submenu).first { $0.items.contains { $0.action == #selector(NSText.copy(_:)) } }?
+            .items.filter { !$0.isHidden && !$0.isAlternate }.map { $0.isSeparatorItem ? "|" : $0.title + ($0.submenu.map { " [" + $0.items.map(\.title).joined(separator: "/") + "]" } ?? "") }.joined(separator: ", ") ?? "-") + "\n"
+        return out
     }
 
     /// Posts a click at a point in SwiftUI's global (top-left) coordinates.

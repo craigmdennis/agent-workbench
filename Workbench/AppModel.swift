@@ -871,18 +871,6 @@ final class AppModel: GhosttyRuntimeDelegate {
         try? ProjectPersistence.saveStore(store)
     }
 
-    // MARK: - Edit actions (Copy / Paste / Select All)
-
-    func performEditAction(_ action: String) {
-        guard let id = activeTab?.id,
-              let surfaceView = surfaces[id],
-              let surface = surfaceView.ghosttySurface else { return }
-        let length = UInt(action.lengthOfBytes(using: .utf8))
-        action.withCString { cString in
-            _ = ghostty_surface_binding_action(surface, cString, length)
-        }
-    }
-
     // MARK: - S12 / open configuration
 
     func openConfiguration() {
