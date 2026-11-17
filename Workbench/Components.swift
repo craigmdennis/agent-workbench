@@ -316,15 +316,21 @@ struct OutlinedButtonStyle: ButtonStyle {
 
 /// A small outlined button that is a Tab stop and runs on Space (rules 6, 7):
 /// a Closed work row's buttons.
+/// With `agent`, its mark leads the title, as on the launch buttons (decision 71).
 struct SmallButton: View {
     let title: String
+    var agent: TabAgent?
     let help: String
     let accessibilityLabel: String
     let action: () -> Void
 
     var body: some View {
         FocusableButton(focusShape: RoundedRectangle(cornerRadius: Theme.Radius.control), action: action) {
-            Text(title)
+            if let agent {
+                AgentLabel(agent: agent, title: title)
+            } else {
+                Text(title)
+            }
         }
         .buttonStyle(OutlinedButtonStyle(size: .small))
         .help(help)
@@ -431,6 +437,23 @@ struct KindBadge: View {
                  help: L10n.badgeMainTooltip, accessibilityLabel: L10n.badgeMainAccessible(branch ?? ""))
         case .folder:
             Pill(symbol: .folder, help: L10n.badgeFolder, accessibilityLabel: L10n.badgeFolder)
+        }
+    }
+}
+
+/// An agent's mark in its brand colour before a title (concept `.launch
+/// button`): the launch buttons, Resume and Open in Closed work, and the C10
+/// bar's Resume.
+struct AgentLabel: View {
+    let agent: TabAgent
+    let title: String
+
+    var body: some View {
+        HStack(spacing: Theme.Spacing.iconGap) {
+            Icon(agent.symbol)
+                .foregroundStyle(agent == .claude ? AnyShapeStyle(Theme.Palette.claude)
+                                                  : AnyShapeStyle(Theme.Palette.text))
+            Text(title)
         }
     }
 }

@@ -300,12 +300,7 @@ struct NewWorkTabView: View {
         FocusableButton(focusShape: RoundedRectangle(cornerRadius: Theme.Radius.button)) {
             model.launch(tabID: tab.id, agent: agent)
         } label: {
-            HStack(spacing: Theme.Spacing.iconGap) {
-                Icon(agent.symbol)
-                    .foregroundStyle(agent == .claude ? AnyShapeStyle(Theme.Palette.claude)
-                                                      : AnyShapeStyle(Theme.Palette.text))
-                Text(agent.displayName)
-            }
+            AgentLabel(agent: agent, title: agent.displayName)
         }
         .buttonStyle(OutlinedButtonStyle())
         .help(tooltip(for: agent))

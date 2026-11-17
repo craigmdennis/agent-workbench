@@ -49,6 +49,13 @@ struct TabBarProbe: NSViewRepresentable {
                 try? (launch + (await Probe.close(how, window, model))).write(toFile: path, atomically: true, encoding: .utf8)
                 return
             }
+            // `-probeRows YES`: each Closed work row's frame.
+            if UserDefaults.standard.bool(forKey: "probeRows") {
+                let rows = ProbeFrames.frames.filter { $0.key.hasPrefix("row-") }.sorted { $0.value.minY < $1.value.minY }
+                try? (launch + rows.map { "\($0.key) y=\($0.value.minY) height=\($0.value.height)" }.joined(separator: "\n") + "\n")
+                    .write(toFile: path, atomically: true, encoding: .utf8)
+                return
+            }
             if UserDefaults.standard.bool(forKey: "probeRenameFrames") {
                 try? (launch + (await Probe.renameFrames(view))).write(toFile: path, atomically: true, encoding: .utf8)
                 return

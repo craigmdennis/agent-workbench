@@ -52,7 +52,12 @@ private struct ClosedWorkRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.s) {
-            HStack(alignment: .top, spacing: Theme.Spacing.xl) {
+            // Every row is as tall as a row with all three lines (decision 70):
+            // a hidden three-line row sets the height, and the text and the
+            // buttons sit centred in it.
+            ZStack {
+                RowHeight()
+                HStack(alignment: .center, spacing: Theme.Spacing.xl) {
                 VStack(alignment: .leading, spacing: Theme.Spacing.rowLines) {
                     HStack(spacing: Theme.Spacing.m) {
                         Text(item.name)
@@ -67,14 +72,17 @@ private struct ClosedWorkRow: View {
                     if let prompt = item.session?.firstPrompt {
                         Text(prompt)
                             .foregroundStyle(Theme.Palette.text)
-                            .lineLimit(2)
+                            .lineLimit(1)
+                            .help(prompt)
                     }
                     RowMeta(item: item)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 buttons
+                }
             }
             .disabled(isBusy)
+            .probeFrame("row-\(item.name)")
             if let other = otherMainCheckoutTab {
                 MainCheckoutWarning(otherName: other.name)
             }
@@ -100,7 +108,7 @@ private struct ClosedWorkRow: View {
         if item.kind != .missingWorktree {
             HStack(spacing: Theme.Spacing.s) {
                 if item.session != nil {
-                    SmallButton(title: L10n.resume, help: L10n.resumeTooltip,
+                    SmallButton(title: L10n.resume, agent: .claude, help: L10n.resumeTooltip,
                                 accessibilityLabel: L10n.resumeAccessible(item.name)) {
                         model.resume(item, into: newWorkTab.id)
                     }
@@ -130,7 +138,8 @@ private struct ClosedWorkRow: View {
     }
 
     private var openButton: some View {
-        SmallButton(title: L10n.open, help: openTooltip, accessibilityLabel: L10n.openAccessible(item.name)) {
+        SmallButton(title: L10n.open, agent: .terminal, help: openTooltip,
+                    accessibilityLabel: L10n.openAccessible(item.name)) {
             model.open(item, into: newWorkTab.id)
         }
     }
@@ -180,6 +189,24 @@ private struct ClosedWorkRow: View {
                 .disabled(isBusy)
             }
         }
+    }
+}
+
+/// The height of a row with all three lines: the name with a badge, the first
+/// prompt and the meta line, in the row's own fonts and spacing. Hidden; it
+/// only sets the height.
+private struct RowHeight: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.rowLines) {
+            HStack(spacing: Theme.Spacing.m) {
+                Text(verbatim: " ").font(Theme.Typography.rowTitle)
+                KindBadge(kind: .folder, branch: nil)
+            }
+            Text(verbatim: " ")
+            Text(verbatim: " ").font(Theme.Typography.path)
+        }
+        .hidden()
+        .accessibilityHidden(true)
     }
 }
 

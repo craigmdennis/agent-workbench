@@ -244,7 +244,9 @@ struct ResumeSessionBar: View {
             Text(L10n.resumeBarText)
                 .foregroundStyle(Theme.Palette.muted)
             Spacer()
-            FocusableButton(L10n.resume) { model.resumeSession(tabID: tab.id) }
+            FocusableButton { model.resumeSession(tabID: tab.id) } label: {
+                AgentLabel(agent: .claude, title: L10n.resume)
+            }
                 .help(L10n.resumeBarTooltip)
                 .accessibilityLabel(L10n.resumeBarAccessible(tab.name))
         }
