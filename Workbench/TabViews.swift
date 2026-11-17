@@ -222,7 +222,7 @@ struct NewWorkTabView: View {
     let project: Project
     let tab: WorkTab
     let model: AppModel
-    @FocusState private var promptFocused: Bool
+    @State private var promptEditing = false
 
     private var isGit: Bool { model.isRepository(project) }
     private var draft: NewWorkDraft { model.draft(for: tab.id) }
@@ -241,7 +241,7 @@ struct NewWorkTabView: View {
     var body: some View {
         PanelScrollView(alignment: .topLeading) {
             VStack(alignment: .leading, spacing: Theme.Spacing.section) {
-                PromptField(text: promptBinding, focused: $promptFocused)
+                PromptField(text: promptBinding, isEditing: $promptEditing)
                     .probeFrame("prompt")
 
                 location
@@ -259,7 +259,7 @@ struct NewWorkTabView: View {
             .disabled(launching != nil)
             .padding(Theme.Spacing.page)
         }
-        .onAppear { DispatchQueue.main.async { promptFocused = true } }
+        .onAppear { promptEditing = true }
     }
 
     private var promptBinding: Binding<String> {
@@ -345,34 +345,35 @@ struct NewWorkTabView: View {
 
 /// Concept `textarea.prompt`: a box in the panel colour with a hairline
 /// border, several lines tall, the placeholder at its top left, and an accent
-/// border while it is edited. A click anywhere in the box edits the prompt.
+/// border while it is edited. The whole box inside the border is the text view
+/// (rule 11, decision 80).
 private struct PromptField: View {
     @Binding var text: String
-    var focused: FocusState<Bool>.Binding
+    @Binding var isEditing: Bool
 
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: Theme.Radius.field) }
 
     var body: some View {
-        TextField(text: $text, prompt: Text(L10n.promptPlaceholder).foregroundStyle(Theme.Palette.muted),
-                  axis: .vertical) {
-            Text(L10n.promptLabel)
-        }
-        .textFieldStyle(.plain)
-        .font(Theme.Typography.prompt)
-        .foregroundStyle(Theme.Palette.text)
-        .lineLimit(1...Theme.Size.promptMaxLines)
-        .focused(focused)
-        // The accent border shows the focus.
-        .focusEffectDisabled()
-        .padding(Theme.Spacing.prompt)
-        .frame(maxWidth: .infinity, minHeight: Theme.Size.promptMinHeight, alignment: .topLeading)
-        .background(shape.fill(Theme.Palette.panel))
-        .overlay(shape.strokeBorder(focused.wrappedValue ? AnyShapeStyle(Theme.Palette.accent)
-                                                         : AnyShapeStyle(Theme.Palette.line),
-                                    lineWidth: Theme.Spacing.hairline))
-        .contentShape(shape)
-        .onTapGesture { focused.wrappedValue = true }
-        .keepsEditingOnClick()
+        PromptTextView(text: $text, isEditing: $isEditing,
+                       accessibilityLabel: L10n.promptLabel, placeholder: L10n.promptPlaceholder)
+            .overlay(alignment: .topLeading) {
+                if text.isEmpty {
+                    Text(L10n.promptPlaceholder)
+                        .font(Theme.Typography.prompt)
+                        .foregroundStyle(Theme.Palette.muted)
+                        .padding(Theme.Spacing.prompt)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .background(shape.fill(Theme.Palette.panel))
+            .clipShape(shape)
+            // The accent border shows the focus; there is no focus ring.
+            .overlay(shape.strokeBorder(isEditing ? AnyShapeStyle(Theme.Palette.accent)
+                                                  : AnyShapeStyle(Theme.Palette.line),
+                                        lineWidth: Theme.Spacing.hairline))
+            .keepsEditingOnClick()
     }
 }
 

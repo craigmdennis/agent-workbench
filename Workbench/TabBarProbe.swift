@@ -50,6 +50,11 @@ struct TabBarProbe: NSViewRepresentable {
                 try? (launch + (await Probe.close(how, window, model))).write(toFile: path, atomically: true, encoding: .utf8)
                 return
             }
+            // `-probePrompt YES` (on S2): the prompt's keys, then the view under each point of its box and where a click puts the caret.
+            if UserDefaults.standard.bool(forKey: "probePrompt"), let window = view.window {
+                try? (launch + (await Probe.prompt(window))).write(toFile: path, atomically: true, encoding: .utf8)
+                return
+            }
             // `-probeScroll YES`: the panel scroll views' elasticity, then the last row in the smallest window.
             if UserDefaults.standard.bool(forKey: "probeScroll"), let window = view.window {
                 try? (launch + (await Probe.scroll(window))).write(toFile: path, atomically: true, encoding: .utf8)
@@ -118,6 +123,115 @@ extension AppModel {
 }
 
 @MainActor private enum Probe {
+    static func promptState(_ window: NSWindow) -> String {
+        let model = AppDelegate.model
+        let text = model?.activeTab.map { model!.draft(for: $0.id).prompt } ?? "-"
+        var line = "draft=\"\(text.replacingOccurrences(of: "\n", with: "\\n"))\" responder=\(window.firstResponder.map { "\(type(of: $0))" } ?? "nil")"
+        if let tv = window.firstResponder as? NSTextView { line += " caret=\(tv.selectedRange().location)" }
+        return line
+    }
+
+    static func click(_ window: NSWindow, atTopLeft p: CGPoint) {
+        let height = window.contentView?.bounds.height ?? 0
+        let location = NSPoint(x: p.x, y: height - p.y)
+        func event(_ type: NSEvent.EventType) -> NSEvent? {
+            NSEvent.mouseEvent(with: type, location: location, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                               windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
+        }
+        guard let down = event(.leftMouseDown), let up = event(.leftMouseUp) else { return }
+        NSApp.postEvent(up, atStart: false)   // a text view's mouse-down tracks until the mouse-up
+        // To the view under the point, as a click in the key window reaches it
+        // (this instance is often not the active app).
+        // The window makes a view that accepts it first responder, then hands it the mouse-down.
+        guard let hit = window.contentView?.superview?.hitTest(location) else { return }
+        if hit.acceptsFirstResponder { window.makeFirstResponder(hit) }
+        hit.mouseDown(with: down)
+    }
+
+    static func prompt(_ window: NSWindow) async -> String {
+        guard let model = AppDelegate.model, let tab = model.activeTab else { return "no tab\n" }
+        var out = "== KEYS\n  start: " + promptState(window) + "\n"
+        let keys: [(String, String, UInt16, NSEvent.ModifierFlags)] = [
+            ("a", "a", 0, []), ("Return", "\r", 36, []), ("b", "b", 11, []), ("Shift-Return", "\r", 36, .shift),
+            ("c", "c", 8, []), ("Option-Return", "\r", 36, .option), ("d", "d", 2, []), ("Escape", "\u{1b}", 53, []),
+        ]
+        for (name, chars, code, flags) in keys {
+            press(window, chars, keyCode: code, flags)
+            try? await Task.sleep(for: .milliseconds(300))
+            out += "  \(name): " + promptState(window) + "\n"
+        }
+        press(window, "\t", keyCode: 48)
+        try? await Task.sleep(for: .milliseconds(300))
+        out += "  Tab: " + promptState(window) + "\n"
+
+        model.drafts[tab.id, default: NewWorkDraft()].prompt = "first line\nsecond line"
+        try? await Task.sleep(for: .milliseconds(300))
+        guard let box = ProbeFrames.frames["prompt"] else { return out + "no prompt frame\n" }
+        out += "== BOX (top-left) \(box)\n"
+        let points: [(String, CGPoint)] = [
+            ("padding top-left", CGPoint(x: box.minX + 4, y: box.minY + 4)),
+            ("first line, after 'fi'", CGPoint(x: box.minX + 14 + 9, y: box.minY + 12 + 8)),
+            ("second line start", CGPoint(x: box.minX + 14 + 1, y: box.minY + 12 + 25)),
+            ("below the last line", CGPoint(x: box.midX, y: box.maxY - 20)),
+            ("padding bottom-right", CGPoint(x: box.maxX - 4, y: box.maxY - 4)),
+        ]
+        let height = window.contentView?.bounds.height ?? 0
+        for (name, p) in points {
+            window.makeFirstResponder(nil)
+            try? await Task.sleep(for: .milliseconds(200))
+            let hit = window.contentView?.superview?.hitTest(NSPoint(x: p.x, y: height - p.y))
+            click(window, atTopLeft: p)
+            try? await Task.sleep(for: .milliseconds(300))
+            var index = ""
+            if let tv = hit as? NSTextView {
+                let local = tv.convert(NSPoint(x: p.x, y: height - p.y), from: nil)
+                index = " local=\(local) indexAt=\(tv.characterIndexForInsertion(at: local)) string=\"\(tv.string.replacingOccurrences(of: "\n", with: "\\n"))\" inset=\(tv.textContainerInset) flipped=\(tv.isFlipped) frame=\(tv.frame)"
+            }
+            out += "  \(name) \(p): hit=\(hit.map { "\(type(of: $0))" } ?? "nil") then " + promptState(window) + index + "\n"
+        }
+        // Drag-select from the empty space below the text up into the first line.
+        window.makeFirstResponder(nil)
+        try? await Task.sleep(for: .milliseconds(200))
+        do {
+            let h = window.contentView?.bounds.height ?? 0
+            func ev(_ t: NSEvent.EventType, _ p: CGPoint) -> NSEvent? {
+                NSEvent.mouseEvent(with: t, location: NSPoint(x: p.x, y: h - p.y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                   windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
+            }
+            let from = CGPoint(x: box.midX, y: box.maxY - 20), to = CGPoint(x: box.minX + 14 + 9, y: box.minY + 12 + 8)
+            if let down = ev(.leftMouseDown, from), let drag = ev(.leftMouseDragged, to), let up = ev(.leftMouseUp, to) {
+                NSApp.postEvent(drag, atStart: false); NSApp.postEvent(up, atStart: false)
+                if let hit = window.contentView?.superview?.hitTest(down.locationInWindow) {
+                    if hit.acceptsFirstResponder { window.makeFirstResponder(hit) }
+                    hit.mouseDown(with: down)
+                }
+            }
+            try? await Task.sleep(for: .milliseconds(300))
+            var sel = "-"
+            if let tv = window.firstResponder as? NSTextView { sel = "\(tv.selectedRange())" }
+            out += "  drag from below the text to 'fi': selection=\(sel)\n"
+        }
+        // Through the app's own event queue: a click on the second line, then decision 53, a click on the empty sidebar.
+        window.makeFirstResponder(nil)
+        try? await Task.sleep(for: .milliseconds(200))
+        click(window, at: CGPoint(x: box.minX + 14 + 1, y: box.minY + 12 + 25))
+        try? await Task.sleep(for: .milliseconds(400))
+        out += "  queued click, second line start: " + promptState(window) + "\n"
+        click(window, at: CGPoint(x: 100, y: (window.contentView?.bounds.height ?? 0) - 60))
+        try? await Task.sleep(for: .milliseconds(400))
+        out += "  queued click, empty sidebar (decision 53): " + promptState(window) + "\n"
+        // Growth and the maximum height.
+        for lines in [1, 6, 12, 20] {
+            model.drafts[tab.id, default: NewWorkDraft()].prompt = (1...lines).map { "line \($0)" }.joined(separator: "\n")
+            try? await Task.sleep(for: .milliseconds(400))
+            let frame = ProbeFrames.frames["prompt"] ?? .zero
+            func all(_ v: NSView) -> [NSScrollView] { ((v as? NSScrollView).map { [$0] } ?? []) + v.subviews.flatMap(all) }
+            let sv = all(window.contentView ?? NSView()).first { ($0.documentView as? NSTextView) != nil }
+            out += "  \(lines) lines: box height=\(frame.height) doc=\(sv?.documentView?.frame.height ?? 0) visible=\(sv?.contentView.bounds.height ?? 0) vElastic=\(sv?.verticalScrollElasticity.rawValue ?? -1)\n"
+        }
+        return out
+    }
+
     static func scrollViews(in view: NSView) -> [NSScrollView] {
         (view as? NSScrollView).map { [$0] } ?? view.subviews.flatMap(scrollViews(in:))
     }

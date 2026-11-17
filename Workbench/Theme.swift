@@ -197,7 +197,8 @@ enum Theme {
         /// 13 pt medium: sidebar rows and launch buttons (concept `.proj .name`, `.launch button`).
         static let emphasis = Font.body.weight(.medium)
         /// 14 pt: the prompt (concept `textarea.prompt`). No macOS text style is 14 pt.
-        static let prompt = Font.system(size: 14)
+        static let promptSize: CGFloat = 14
+        static let prompt = Font.system(size: promptSize)
         /// 12 pt semibold, letter-spaced, upper case: the sidebar's "Projects" (concept `.eyebrow`).
         static let sectionLabel = Font.callout.weight(.semibold)
         /// Concept `.eyebrow` letter-spacing, 0.08 em of 12 pt.
