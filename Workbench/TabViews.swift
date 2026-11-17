@@ -93,13 +93,6 @@ struct TabBarView: View {
         #if DEBUG
         .background(TabBarProbe())
         #endif
-        .alert(item: $model.closeAlert) { alert in
-            Alert(
-                title: Text(L10n.closeAlertTitle),
-                message: Text(CloseAlertBody(tab: model.store.tab(alert.tabID)).text),
-                primaryButton: .default(Text(L10n.closeAlertClose)) { model.closeTab(tabID: alert.tabID) },
-                secondaryButton: .cancel(Text(L10n.cancel)))
-        }
     }
 }
 
@@ -172,6 +165,7 @@ private struct TabItemView: View {
                 InlineIconButton(symbol: .close, help: L10n.closeTooltip, label: L10n.closeAccessible(displayName)) {
                     model.requestClose(tabID: tab.id)
                 }
+                .probeFrame("close-\(tab.name)")
             }
         }
         .font(Theme.Typography.body)
@@ -307,7 +301,7 @@ struct NewWorkTabView: View {
             model.launch(tabID: tab.id, agent: agent)
         } label: {
             HStack(spacing: Theme.Spacing.iconGap) {
-                Image(agent.symbol)
+                Icon(agent.symbol)
                     .foregroundStyle(agent == .claude ? AnyShapeStyle(Theme.Palette.claude)
                                                       : AnyShapeStyle(Theme.Palette.text))
                 Text(agent.displayName)

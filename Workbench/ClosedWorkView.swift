@@ -112,9 +112,11 @@ private struct ClosedWorkRow: View {
         }
     }
 
-    // C5: every row; nothing on disk changes (decision 63).
+    // C5: every row; nothing on disk changes (decision 63). A borderless
+    // `xmark`, a lower priority than Resume or Open (decision 67).
     private var removeButton: some View {
-        SmallButton(title: L10n.remove, help: removeTooltip, accessibilityLabel: L10n.removeAccessible(item.name)) {
+        InlineIconButton(symbol: .close, help: removeTooltip, label: L10n.removeAccessible(item.name),
+                         isTabStop: true) {
             model.remove(item, from: project.id)
         }
     }
@@ -193,7 +195,7 @@ private struct RowMeta: View {
                 if item.date != nil { Text(verbatim: "·").accessibilityHidden(true) }
             }
             if item.session != nil {
-                Image(TabAgent.claude.symbol)
+                Icon(TabAgent.claude.symbol)
                 Text(L10n.agentClaude)
             }
             if let date = item.date {

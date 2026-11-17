@@ -30,3 +30,13 @@ struct CloseAlertBodyTests {
         #expect(WorkNaming.unique("steer", isTaken: { ["steer", "steer-2"].contains($0) }) == "steer-3")
     }
 }
+
+struct CloseRequestTests {
+
+    @Test func `A tab running a process asks first; an idle or ended one closes; a launching one waits`() {
+        #expect(CloseRequest(isLaunching: false, isRunning: true, processRuns: true) == .ask)
+        #expect(CloseRequest(isLaunching: false, isRunning: true, processRuns: false) == .close)
+        #expect(CloseRequest(isLaunching: false, isRunning: false, processRuns: true) == .close)
+        #expect(CloseRequest(isLaunching: true, isRunning: false, processRuns: false) == .ignore)
+    }
+}

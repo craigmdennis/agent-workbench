@@ -129,7 +129,7 @@ struct SidebarView: View {
             model.newProject()
         } label: {
             HStack(spacing: Theme.Spacing.s) {
-                Image(.add)
+                Icon(.add)
                 Text(L10n.newProject)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -236,7 +236,7 @@ struct ProjectRowView: View {
                     }
                 }
                 if isMissing {
-                    Image(.warning)
+                    Icon(.warning)
                         .foregroundStyle(Theme.Palette.error)
                         .help(L10n.missingTooltip(folder: project.folderName))
                         .accessibilityLabel(L10n.missingTooltip(folder: project.folderName))

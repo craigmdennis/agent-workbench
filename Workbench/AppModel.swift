@@ -25,9 +25,19 @@ struct NewWorkDraft: Equatable {
     var createWorktree = true
 }
 
-struct CloseTabAlert: Equatable, Identifiable {
+/// The S11 alert on screen, for the tab it would close.
+struct CloseTabAlert: Equatable {
     let tabID: UUID
-    var id: UUID { tabID }
+}
+
+/// What closing a tab does (S11): nothing while it launches, ask while its
+/// terminal runs a process, and otherwise close at once.
+enum CloseRequest: Equatable {
+    case ignore, ask, close
+
+    init(isLaunching: Bool, isRunning: Bool, processRuns: Bool) {
+        self = isLaunching ? .ignore : isRunning && processRuns ? .ask : .close
+    }
 }
 
 /// The seed used to construct an `AppModel` (from persistence or, in Debug,
@@ -170,7 +180,7 @@ final class AppModel: GhosttyRuntimeDelegate {
             DispatchQueue.main.async { [weak self] in self?.duplicateAlert = duplicate }
         }
         if let id = closeAlertOnStart {
-            DispatchQueue.main.async { [weak self] in self?.closeAlert = CloseTabAlert(tabID: id) }
+            DispatchQueue.main.async { [weak self] in self?.presentCloseAlert(tabID: id) }
         }
         renamingTabID = renameOnStart
         #if DEBUG
@@ -533,12 +543,32 @@ final class AppModel: GhosttyRuntimeDelegate {
     /// Closes the tab, asking first when Ghostty says a process is running.
     func requestClose(tabID: UUID) {
         guard let tab = store.tab(tabID) else { return }
-        if case .launching = phase(of: tab) { return }
-        if let surface = surfaces[tabID]?.ghosttySurface, phase(of: tab) == .running,
-           ghostty_surface_needs_confirm_quit(surface) {
-            closeAlert = CloseTabAlert(tabID: tabID)
-        } else {
-            closeTab(tabID: tabID)
+        var isLaunching = false
+        if case .launching = phase(of: tab) { isLaunching = true }
+        let processRuns = surfaces[tabID]?.ghosttySurface.map { ghostty_surface_needs_confirm_quit($0) } ?? false
+        switch CloseRequest(isLaunching: isLaunching, isRunning: phase(of: tab) == .running, processRuns: processRuns) {
+        case .ignore: break
+        case .ask: presentCloseAlert(tabID: tabID)
+        case .close: closeTab(tabID: tabID)
+        }
+    }
+
+    /// S11: asks as a sheet on the window, as the quit alert does (S18). The
+    /// SwiftUI `.alert` on the tab bar never presented, so a tab running a
+    /// process could not close.
+    private func presentCloseAlert(tabID: UUID) {
+        guard closeAlert == nil,
+              let window = surfaces[tabID]?.window ?? NSApp.keyWindow ?? NSApp.windows.first(where: \.isVisible)
+        else { return }
+        closeAlert = CloseTabAlert(tabID: tabID)
+        let alert = NSAlert()
+        alert.messageText = L10n.closeAlertTitle
+        alert.informativeText = CloseAlertBody(tab: store.tab(tabID)).text
+        alert.addButton(withTitle: L10n.closeAlertClose)   // default
+        alert.addButton(withTitle: L10n.cancel)
+        alert.beginSheetModal(for: window) { [weak self] response in
+            self?.closeAlert = nil
+            if response == .alertFirstButtonReturn { self?.closeTab(tabID: tabID) }
         }
     }
 

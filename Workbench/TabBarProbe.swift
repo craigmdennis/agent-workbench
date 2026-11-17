@@ -44,6 +44,11 @@ struct TabBarProbe: NSViewRepresentable {
                 try? (log + "focus: " + Probe.focusLine(window) + "\n").write(toFile: path, atomically: true, encoding: .utf8)
                 return
             }
+            if let how = UserDefaults.standard.string(forKey: "probeClose"), let window = view.window,
+               let model = AppDelegate.model {
+                try? (launch + (await Probe.close(how, window, model))).write(toFile: path, atomically: true, encoding: .utf8)
+                return
+            }
             if UserDefaults.standard.bool(forKey: "probeRenameFrames") {
                 try? (launch + (await Probe.renameFrames(view))).write(toFile: path, atomically: true, encoding: .utf8)
                 return
@@ -215,6 +220,53 @@ extension AppModel {
         await step("Tab (second tab)", "\t", 48)
         await step("Cmd-W on focused tab", "w", 13, .command)
         return out
+    }
+
+    /// `-probeClose xmark|cmdw|menu|delete`: closes the first tab that way,
+    /// confirms the S11 alert if it shows, and logs the alert and the tabs.
+    static func close(_ how: String, _ window: NSWindow, _ model: AppModel) async -> String {
+        let names = { model.store.selectedProject?.tabs.map { $0.isNewWork ? "New tab" : $0.name } ?? [] }
+        guard let first = model.store.selectedProject?.tabs.first else { return "no tab\n" }
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+        try? await Task.sleep(for: .milliseconds(500))
+        var out = "== CLOSE via \(how); active=\(NSApp.isActive) key=\(window.isKeyWindow); tabs before: \(names())\n"
+        switch how {
+        case "xmark":
+            let frame = ProbeFrames.frames["close-\(first.name)"] ?? .zero
+            out += "xmark frame=\(frame) hit=\(window.contentView?.hitTest(CGPoint(x: frame.midX, y: (window.contentView?.bounds.height ?? 0) - frame.midY)).map { "\(type(of: $0))" } ?? "nil")\n"
+            click(window, at: CGPoint(x: frame.midX, y: frame.midY))
+        case "cmdw":
+            model.select(tabID: first.id)
+            try? await Task.sleep(for: .milliseconds(400))
+            menuKey(window, "w", keyCode: 13, .command)
+        case "menu":
+            model.select(tabID: first.id)
+            try? await Task.sleep(for: .milliseconds(400))
+            let item = NSApp.mainMenu?.items.compactMap(\.submenu).flatMap(\.items).first { $0.title == "Close Tab" }
+            out += "menu item enabled=\(item?.isEnabled ?? false)\n"
+            if let item, let menu = item.menu { menu.performActionForItem(at: menu.index(of: item)) }
+        case "delete":
+            model.tabBarFocusRequested = true
+            try? await Task.sleep(for: .milliseconds(400))
+            out += "focusedTab=\(model.focusedTabID == first.id)\n"
+            press(window, "\u{7F}", keyCode: 51)
+        default: break
+        }
+        try? await Task.sleep(for: .milliseconds(800))
+        out += "closeAlert=\(model.closeAlert != nil) sheet=\(window.attachedSheet.map { "\(type(of: $0))" } ?? "none") tabs=\(names())\n"
+        out += "windows: " + NSApp.windows.map { "\(type(of: $0)) visible=\($0.isVisible) sheet=\($0.isSheet)" }.joined(separator: "; ") + " modal=\(NSApp.modalWindow.map { "\(type(of: $0))" } ?? "none") active=\(NSApp.isActive)\n"
+        if let sheet = window.attachedSheet {
+            out += "sheet buttons=\(sheet.contentView.map { buttons(in: $0) } ?? [])\n"
+            sheet.defaultButtonCell?.performClick(nil)
+            try? await Task.sleep(for: .milliseconds(800))
+        }
+        out += "after: closeAlert=\(model.closeAlert != nil) sheet=\(window.attachedSheet != nil) tabs=\(names())\n"
+        return out
+    }
+
+    static func buttons(in view: NSView) -> [String] {
+        (view as? NSButton).map { [$0.title] } ?? view.subviews.flatMap(buttons)
     }
 
     /// Posts a click at a point in SwiftUI's global (top-left) coordinates.

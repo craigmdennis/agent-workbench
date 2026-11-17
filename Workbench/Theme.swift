@@ -82,14 +82,18 @@ enum Theme {
         static let panelSymbol: CGFloat = 40
         /// The widest line of a full-panel message.
         static let panelTextWidth: CGFloat = 420
-        /// A pill badge's height, and the width of one that holds a symbol alone (concept `.kicon.solo`).
-        static let pill: CGFloat = 22
+        /// A badge that holds a symbol alone (concept `.kicon.solo`): a circle as
+        /// tall as a badge with text, the 15 pt line of `Typography.badge` plus
+        /// `Spacing.pill`'s 1 pt above and below (decision 66).
+        static let pill: CGFloat = 17
         /// The accent line under the selected tab (concept `.tab[aria-selected]`).
         static let selectionLine: CGFloat = 2
         /// The accent line under the tab name while it is edited (concept `.tab .tabin`).
         static let editLine: CGFloat = 1.5
         /// A symbol button inside a tab or a project row (close, rename).
         static let inlineButton: CGFloat = 16
+        /// A row's symbol button that is a Tab stop (a Closed work row's Remove).
+        static let rowButton: CGFloat = 24
         /// The prompt field's height before it grows with its text (concept `textarea.prompt`).
         static let promptMinHeight: CGFloat = 120
         static let promptMaxLines = 12
@@ -214,8 +218,12 @@ enum Theme {
         static let panelSymbol = Font.system(size: Size.panelSymbol)
     }
 
-    /// Every icon is an SF Symbol (rule 8).
+    /// Every icon is an SF Symbol (rule 8), drawn through `Icon` in one
+    /// weight (rule 10).
     enum Symbol: String, CaseIterable {
+        /// Every symbol's weight (rule 10, decision 68).
+        static let weight = Font.Weight.semibold
+
         case add = "plus"
         case sidebar = "sidebar.left"
         case close = "xmark"
@@ -230,8 +238,20 @@ enum Theme {
     }
 }
 
-extension Image {
-    init(_ symbol: Theme.Symbol) {
-        self.init(systemName: symbol.rawValue)
+/// An SF Symbol in the app's one symbol weight (rule 10). `scale` keeps a
+/// symbol at its text's size or smaller: `.small` in badges.
+struct Icon: View {
+    let symbol: Theme.Symbol
+    var scale = Image.Scale.medium
+
+    init(_ symbol: Theme.Symbol, scale: Image.Scale = .medium) {
+        self.symbol = symbol
+        self.scale = scale
+    }
+
+    var body: some View {
+        Image(systemName: symbol.rawValue)
+            .imageScale(scale)
+            .fontWeight(Theme.Symbol.weight)
     }
 }

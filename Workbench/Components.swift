@@ -101,31 +101,41 @@ struct IconButton: View {
     let height: CGFloat
     let help: String
     let label: String
+    var fills = false
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            Image(symbol).frame(width: width, height: height)
+            Icon(symbol).frame(width: width, height: height)
         }
-        .buttonStyle(HoverButtonStyle())
+        .buttonStyle(HoverButtonStyle(fills: fills))
         .help(help)
         .accessibilityLabel(label)
     }
 }
 
-/// A symbol button inside a tab or a project row: the tab's close and rename
-/// buttons, the row's rename button. The tab or row is the Tab stop, so the
-/// button is not.
+/// A symbol button inside a tab or a row: the tab's close and rename buttons,
+/// the project row's rename button, a Closed work row's Remove. In a tab or a
+/// project row, that is the Tab stop, so the button is not. With `isTabStop`
+/// (a Closed work row), the button is a Tab stop itself, in a larger frame
+/// with a hover fill (rules 6, 7).
 struct InlineIconButton: View {
     let symbol: Theme.Symbol
     let help: String
     let label: String
+    var isTabStop = false
     let action: () -> Void
 
     var body: some View {
-        IconButton(symbol: symbol, width: Theme.Size.inlineButton, height: Theme.Size.inlineButton,
-                   help: help, label: label, action: action)
-            .focusable(false)
+        if isTabStop {
+            IconButton(symbol: symbol, width: Theme.Size.rowButton, height: Theme.Size.rowButton,
+                       help: help, label: label, fills: true, action: action)
+                .keyboardFocusable(RoundedRectangle(cornerRadius: Theme.Radius.control), action)
+        } else {
+            IconButton(symbol: symbol, width: Theme.Size.inlineButton, height: Theme.Size.inlineButton,
+                       help: help, label: label, action: action)
+                .focusable(false)
+        }
     }
 }
 
@@ -214,7 +224,7 @@ struct MessagePanel<Actions: View>: View {
 
     var body: some View {
         VStack(spacing: Theme.Spacing.l) {
-            Image(symbol)
+            Icon(symbol)
                 .font(Theme.Typography.panelSymbol)
                 .foregroundStyle(Theme.Palette.error)
             Text(title)
@@ -334,7 +344,7 @@ struct MessageLabel<Content: View>: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.s) {
-            Image(tone == .error ? .failure : .warning)
+            Icon(tone == .error ? .failure : .warning)
                 .foregroundStyle(tone == .error ? Theme.Palette.error : Theme.Palette.warning)
             content
         }
@@ -369,8 +379,11 @@ struct Pill: View {
     let accessibilityLabel: String
 
     var body: some View {
-        HStack(spacing: Theme.Spacing.xs) {
-            Image(symbol)
+        // The symbol at the small scale sits on the text's baseline, no taller
+        // than its capitals (decision 66). The text sets the badge's height;
+        // a symbol alone sits in a circle of that height.
+        HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.xs) {
+            Icon(symbol, scale: .small)
             if let text {
                 Text(text).lineLimit(1).truncationMode(.middle)
             }
@@ -378,7 +391,7 @@ struct Pill: View {
         .font(Theme.Typography.badge)
         .foregroundStyle(tint.map(AnyShapeStyle.init) ?? AnyShapeStyle(Theme.Palette.muted))
         .padding(text == nil ? EdgeInsets() : Theme.Spacing.pill)
-        .frame(minWidth: Theme.Size.pill, minHeight: Theme.Size.pill)
+        .frame(width: text == nil ? Theme.Size.pill : nil, height: text == nil ? Theme.Size.pill : nil)
         .overlay(Capsule().strokeBorder(tint.map(AnyShapeStyle.init) ?? AnyShapeStyle(Theme.Palette.line),
                                         lineWidth: Theme.Spacing.hairline))
         .fixedSize(horizontal: false, vertical: true)

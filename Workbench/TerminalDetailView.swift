@@ -98,7 +98,7 @@ struct EmptyStateView: View {
 
     var body: some View {
         ContentUnavailableView {
-            Label { Text(L10n.noProjectsTitle) } icon: { Image(.terminal) }
+            Label { Text(L10n.noProjectsTitle) } icon: { Icon(.terminal) }
         } description: {
             Text(L10n.noProjectsBody)
         } actions: {
@@ -195,7 +195,7 @@ struct ConfigErrorBanner: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: Theme.Spacing.m) {
-            Image(.warning).foregroundStyle(Theme.Palette.error)
+            Icon(.warning).foregroundStyle(Theme.Palette.error)
             VStack(alignment: .leading, spacing: Theme.Spacing.xxs) {
                 Text(L10n.configErrors(model.configErrors.count))
                 ForEach(Array(model.configErrors.enumerated()), id: \.offset) { _, message in
