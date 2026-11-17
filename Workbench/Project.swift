@@ -44,15 +44,18 @@ struct WorkTab: Identifiable, Codable, Equatable, Hashable, Sendable {
     var branch: String?
     var agent: TabAgent
     var kind: FolderKind?
+    /// The Claude session the tab started or resumed (`--session-id`, `--resume`).
+    var sessionID: String?
 
     init(id: UUID = UUID(), name: String = "", folderPath: String? = nil, branch: String? = nil,
-         agent: TabAgent = .terminal, kind: FolderKind? = nil) {
+         agent: TabAgent = .terminal, kind: FolderKind? = nil, sessionID: String? = nil) {
         self.id = id
         self.name = name
         self.folderPath = folderPath
         self.branch = branch
         self.agent = agent
         self.kind = kind
+        self.sessionID = sessionID
     }
 
     var isNewWork: Bool { folderPath == nil }
@@ -71,14 +74,22 @@ struct Project: Identifiable, Codable, Equatable, Hashable, Sendable {
     /// The name the user gave the project in Workbench, if any (decision 46).
     /// The folder on disk keeps its name.
     var customName: String?
+    /// Claude tabs closed in the main checkout or a plain folder, newest
+    /// first: their Closed work rows (decision 59).
+    var closedTabs: [ClosedTab]
+    /// The IDs of Closed work rows the user removed, so they stay off the
+    /// list after a relaunch (C5, decision 63). Nothing on disk changes.
+    var removedWork: [String]
 
     init(id: UUID = UUID(), folderPath: String, tabs: [WorkTab] = [], selectedTabID: UUID? = nil,
-         customName: String? = nil) {
+         customName: String? = nil, closedTabs: [ClosedTab] = [], removedWork: [String] = []) {
         self.id = id
         self.folderPath = folderPath
         self.tabs = tabs
         self.selectedTabID = selectedTabID
         self.customName = customName
+        self.closedTabs = closedTabs
+        self.removedWork = removedWork
     }
 
     // Slice 1 stores have no tabs; they decode to none, and the app adds the new-work tab.
@@ -89,6 +100,8 @@ struct Project: Identifiable, Codable, Equatable, Hashable, Sendable {
         tabs = try container.decodeIfPresent([WorkTab].self, forKey: .tabs) ?? []
         selectedTabID = try container.decodeIfPresent(UUID.self, forKey: .selectedTabID)
         customName = try container.decodeIfPresent(String.self, forKey: .customName)
+        closedTabs = try container.decodeIfPresent([ClosedTab].self, forKey: .closedTabs) ?? []
+        removedWork = try container.decodeIfPresent([String].self, forKey: .removedWork) ?? []
     }
 
     var selectedTab: WorkTab? {
@@ -275,6 +288,35 @@ extension ProjectStore {
         } else if projects[p].selectedTabID == tabID {
             projects[p].selectedTabID = projects[p].tabs[max(t - 1, 0)].id
         }
+    }
+
+    /// Stores a Closed work row for a closed Claude tab, newest first; one per session (decision 59).
+    mutating func addClosedTab(_ closed: ClosedTab, to projectID: UUID) {
+        guard let index = projectIndex(projectID) else { return }
+        projects[index].closedTabs.removeAll { $0.sessionID == closed.sessionID }
+        projects[index].closedTabs.insert(closed, at: 0)
+    }
+
+    mutating func removeClosedTab(sessionID: String, from projectID: UUID) {
+        guard let index = projectIndex(projectID) else { return }
+        projects[index].closedTabs.removeAll { $0.sessionID == sessionID }
+    }
+
+    /// C5 Remove: a stored row is forgotten; a row from git is remembered as
+    /// removed, so it stays off the list. Nothing on disk changes (decision 63).
+    mutating func removeClosedWork(_ item: ClosedWorkItem, from projectID: UUID) {
+        guard let index = projectIndex(projectID) else { return }
+        if let sessionID = item.storedSessionID {
+            projects[index].closedTabs.removeAll { $0.sessionID == sessionID }
+        } else if !projects[index].removedWork.contains(item.id) {
+            projects[index].removedWork.append(item.id)
+        }
+    }
+
+    /// A worktree tab that closes lists its work again, even if its row was removed before.
+    mutating func restoreClosedWork(branch: String, in projectID: UUID) {
+        guard let index = projectIndex(projectID) else { return }
+        projects[index].removedWork.removeAll { $0 == "branch:\(branch)" }
     }
 
     /// S4: the first other tab of the project that runs in the main checkout.

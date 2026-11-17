@@ -47,6 +47,14 @@ enum Theme {
         static let header = EdgeInsets(top: 18, leading: 20, bottom: 18, trailing: 20)
         /// Around the new-work tab (concept `.newwork`).
         static let page = EdgeInsets(top: 36, leading: 36, bottom: 28, trailing: 36)
+        /// Between the lines of a Closed work row (concept `.citem` row gap).
+        static let rowLines: CGFloat = 3
+        /// Above the Closed work label, under its hairline (concept `.closed` padding).
+        static let closedList: CGFloat = 14
+        /// Inside a row's button (concept `.btn`), with the room its line height gives the text.
+        static let smallButton = EdgeInsets(top: 6, leading: 10, bottom: 6, trailing: 10)
+        /// Inside a row's warning or error (concept `.confirm`).
+        static let message = EdgeInsets(top: 8, leading: 10, bottom: 8, trailing: 10)
     }
 
     /// The keyboard focus ring (decision 48): its width, drawn outside the
@@ -65,6 +73,8 @@ enum Theme {
         static let button: CGFloat = 8
         /// The prompt field (concept `textarea.prompt`).
         static let field: CGFloat = 10
+        /// A row's warning or error (concept `.confirm`).
+        static let message: CGFloat = 7
     }
 
     enum Size {
@@ -124,6 +134,8 @@ enum Theme {
         /// Concept `--error`, red: errors (rule 5).
         static let error = Color.red
         static let errorBackground = Color.red.opacity(0.12)
+        /// Concept `--warn-soft`: behind a warning in a row.
+        static let warningBackground = Color.yellow.opacity(0.18)
         /// Claude's brand orange, on the Claude launch button's mark (concept `AGENT_COLOURS`).
         static let claude = Color(red: 0xD9 / 255, green: 0x77 / 255, blue: 0x57 / 255)
     }
@@ -190,8 +202,13 @@ enum Theme {
         static let hint = Font.callout
         /// 12 pt: pill badges (concept `.badge`; Inter at 11 px reads as SF Pro at 12 pt).
         static let badge = Font.callout
-        /// 12 pt SF Mono: the tab's folder (concept `.thead .path`).
+        /// 12 pt SF Mono: the tab's folder and a Closed work row's meta line
+        /// (concept `.thead .path`, `.citem .meta`).
         static let path = Font.callout.monospaced()
+        /// 13 pt semibold: a Closed work row's name (concept `.citem .nm`).
+        static let rowTitle = Font.body.weight(.semibold)
+        /// 12 pt: a row's buttons and messages (concept `.btn`, `.confirm`).
+        static let small = Font.callout
         /// 11 pt SF Mono: a sidebar row's folder (concept `.proj .sub`).
         static let rowDetail = Font.subheadline.monospaced()
         static let panelSymbol = Font.system(size: Size.panelSymbol)

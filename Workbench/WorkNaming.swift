@@ -21,15 +21,18 @@ enum WorkNaming {
     /// The name of new work: the prompt's slug, or `terminal-N` / `claude-N`
     /// with no prompt. A name `isTaken` gets a number: `add-steer-button-2`.
     static func name(prompt: String, agent: TabAgent, isTaken: (String) -> Bool) -> String {
-        if let slug = slug(from: prompt) {
-            if !isTaken(slug) { return slug }
-            var n = 2
-            while isTaken("\(slug)-\(n)") { n += 1 }
-            return "\(slug)-\(n)"
-        }
+        if let slug = slug(from: prompt) { return unique(slug, isTaken: isTaken) }
         var n = 1
         while isTaken("\(agent.rawValue)-\(n)") { n += 1 }
         return "\(agent.rawValue)-\(n)"
+    }
+
+    /// `name`, or `name-2`, `name-3` and on when it `isTaken`.
+    static func unique(_ name: String, isTaken: (String) -> Bool) -> String {
+        guard isTaken(name) else { return name }
+        var n = 2
+        while isTaken("\(name)-\(n)") { n += 1 }
+        return "\(name)-\(n)"
     }
 
     /// `<repo parent>/<repo>-worktrees/<name>` for the project's folder.
@@ -49,10 +52,18 @@ enum WorkNaming {
         return "'" + cleaned.replacingOccurrences(of: "'", with: "'\\''") + "'"
     }
 
-    /// The line typed into the login shell to start `command`, with the prompt
-    /// as its argument. The shell stays when the agent exits.
-    static func commandLine(command: String, prompt: String) -> String {
+    /// The line typed into the login shell to start `command`, with the
+    /// session ID Workbench chose, when it chose one, and the prompt as its
+    /// argument. The shell stays when the agent exits.
+    static func commandLine(command: String, prompt: String, sessionID: String? = nil) -> String {
         let trimmed = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? "\(command)\n" : "\(command) \(shellQuote(trimmed))\n"
+        let start = sessionID.map { "\(command) --session-id \($0)" } ?? command
+        return trimmed.isEmpty ? "\(start)\n" : "\(start) \(shellQuote(trimmed))\n"
+    }
+
+    /// The line typed into the login shell to resume a Claude session. The
+    /// ID is a UUID (`ClaudeSessions` lists no other), so it needs no quoting.
+    static func resumeLine(sessionID: String) -> String {
+        "claude --resume \(sessionID)\n"
     }
 }

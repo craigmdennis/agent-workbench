@@ -61,6 +61,26 @@ struct WindowConfigurator: NSViewRepresentable {
             #if DEBUG
             let parts = (UserDefaults.standard.string(forKey: "windowSize") ?? "")
                 .split(separator: "x").compactMap { Double($0) }
+            if let path = UserDefaults.standard.string(forKey: "renderWindow") {
+                // `-renderWindow <png>`: an offscreen render of the window once it
+                // has drawn, for when a window capture cannot run (a locked Mac).
+                // The Metal terminal does not render this way.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 6) {
+                    // The layer tree, since `cacheDisplay` leaves a scroll view's content blank.
+                    guard let layer = window.contentView?.superview?.layer else { return }
+                    let scale = window.backingScaleFactor
+                    let size = layer.bounds.size
+                    guard let context = CGContext(data: nil, width: Int(size.width * scale), height: Int(size.height * scale),
+                                                  bitsPerComponent: 8, bytesPerRow: 0,
+                                                  space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
+                    context.scaleBy(x: scale, y: scale)
+                    layer.render(in: context)
+                    guard let image = context.makeImage() else { return }
+                    try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?
+                        .write(to: URL(fileURLWithPath: path))
+                }
+            }
             guard parts.count == 2 else { return }
             // After SwiftUI restores the window's saved frame.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
@@ -104,6 +124,9 @@ struct TabContentView: View {
             }
             if let tab, showsHeader(tab) {
                 TabHeaderView(tab: tab, model: model)
+            }
+            if let tab, model.resumeOffers[tab.id] != nil, model.phase(of: tab) == .running {
+                ResumeSessionBar(tab: tab, model: model)
             }
             ZStack {
                 terminalStack
@@ -205,6 +228,30 @@ struct RestartShellBar: View {
         .padding(Theme.Spacing.m)
         .frame(maxWidth: .infinity)
         .background(Theme.Palette.panel)
+    }
+}
+
+// MARK: - C10 resume a relaunched Claude tab
+
+/// Above a relaunched Claude tab's terminal: Resume types `claude --resume`
+/// into its shell, and the bar goes (decision 60).
+struct ResumeSessionBar: View {
+    let tab: WorkTab
+    let model: AppModel
+
+    var body: some View {
+        HStack(spacing: Theme.Spacing.m) {
+            Text(L10n.resumeBarText)
+                .foregroundStyle(Theme.Palette.muted)
+            Spacer()
+            FocusableButton(L10n.resume) { model.resumeSession(tabID: tab.id) }
+                .help(L10n.resumeBarTooltip)
+                .accessibilityLabel(L10n.resumeBarAccessible(tab.name))
+        }
+        .padding(.horizontal, Theme.Spacing.header.leading)
+        .padding(.vertical, Theme.Spacing.m)
+        .background(Theme.Palette.panel)
+        .overlay(alignment: .bottom) { Hairline() }
     }
 }
 

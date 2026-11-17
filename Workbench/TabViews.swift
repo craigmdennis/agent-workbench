@@ -96,7 +96,7 @@ struct TabBarView: View {
         .alert(item: $model.closeAlert) { alert in
             Alert(
                 title: Text(L10n.closeAlertTitle),
-                message: Text(L10n.closeAlertBody),
+                message: Text(CloseAlertBody(tab: model.store.tab(alert.tabID)).text),
                 primaryButton: .default(Text(L10n.closeAlertClose)) { model.closeTab(tabID: alert.tabID) },
                 secondaryButton: .cancel(Text(L10n.cancel)))
         }
@@ -222,15 +222,6 @@ private struct TabItemView: View {
     }
 }
 
-private extension TabAgent {
-    var symbol: Theme.Symbol {
-        switch self {
-        case .terminal: .terminal
-        case .claude: .claude
-        }
-    }
-}
-
 // MARK: - New-work tab (S2 to S5, S13)
 
 struct NewWorkTabView: View {
@@ -252,24 +243,30 @@ struct NewWorkTabView: View {
     }
 
     // Concept `.newwork`: the parts stack from the top left.
+    // Closed work makes the tab taller than the window, so it scrolls.
     var body: some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.section) {
-            PromptField(text: promptBinding, focused: $promptFocused)
-                .probeFrame("prompt")
+        ScrollView {
+            VStack(alignment: .leading, spacing: Theme.Spacing.section) {
+                PromptField(text: promptBinding, focused: $promptFocused)
+                    .probeFrame("prompt")
 
-            location
+                location
 
-            // Rule 2: the agents are one group of equal weight, with no primary button.
-            HStack(spacing: Theme.Spacing.m) {
-                launchButton(.terminal)
-                launchButton(.claude)
+                // Rule 2: the agents are one group of equal weight, with no primary button.
+                HStack(spacing: Theme.Spacing.m) {
+                    launchButton(.terminal)
+                    launchButton(.claude)
+                }
+
+                status
+
+                ClosedWorkSection(project: project, newWorkTab: tab, model: model)
             }
-
-            status
+            .disabled(launching != nil)
+            .padding(Theme.Spacing.page)
+            .frame(maxWidth: .infinity, alignment: .topLeading)
         }
-        .disabled(launching != nil)
-        .padding(Theme.Spacing.page)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .scrollBounceBehavior(.basedOnSize)
         .onAppear { DispatchQueue.main.async { promptFocused = true } }
     }
 
@@ -392,78 +389,6 @@ private struct PromptField: View {
     }
 }
 
-/// A muted line that explains the control beside or above it (concept `.hint`).
-private struct Hint: View {
-    let text: String
-
-    init(_ text: String) { self.text = text }
-
-    var body: some View {
-        Text(text)
-            .font(Theme.Typography.hint)
-            .foregroundStyle(Theme.Palette.muted)
-    }
-}
-
-/// A button with a hairline outline on the panel colour, whose outline takes
-/// the accent under the pointer (rule 6, concept `.launch button`).
-private struct OutlinedButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        OutlinedBody(configuration: configuration)
-    }
-
-    private struct OutlinedBody: View {
-        let configuration: ButtonStyleConfiguration
-        @State private var hovering = false
-        @Environment(\.isEnabled) private var isEnabled
-
-        private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: Theme.Radius.button) }
-
-        var body: some View {
-            configuration.label
-                .font(Theme.Typography.emphasis)
-                .foregroundStyle(Theme.Palette.text)
-                .padding(Theme.Spacing.button)
-                .background(shape.fill(Theme.Palette.panel))
-                .background(shape.fill(Theme.Palette.text.opacity(configuration.isPressed ? Theme.Fill.pressed : 0)))
-                .overlay(shape.strokeBorder(hovering && isEnabled ? AnyShapeStyle(Theme.Palette.accent)
-                                                                  : AnyShapeStyle(Theme.Palette.line),
-                                            lineWidth: Theme.Spacing.hairline))
-                .contentShape(shape)
-                .onHover { hovering = $0 }
-        }
-    }
-}
-
-/// A warning is yellow and carries a symbol, so colour is not the only signal.
-private struct WarningLabel<Content: View>: View {
-    let accessibilityLabel: String
-    @ViewBuilder let content: Content
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.s) {
-            Image(.warning).foregroundStyle(Theme.Palette.warning)
-            content
-        }
-        .font(Theme.Typography.hint)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(accessibilityLabel)
-    }
-}
-
-private struct MainCheckoutWarning: View {
-    let otherName: String
-
-    var body: some View {
-        WarningLabel(accessibilityLabel: "\(L10n.mainInUseAccessible(otherName)). \(L10n.mainInUseBody)") {
-            VStack(alignment: .leading, spacing: Theme.Spacing.hairline) {
-                Text(L10n.mainInUseTitle(otherName)).bold()
-                Text(L10n.mainInUseBody).foregroundStyle(Theme.Palette.muted)
-            }
-        }
-    }
-}
-
 // MARK: - Tab header (S6, S7, S14)
 
 /// Concept `.thead`: the badges on one line, the folder under them.
@@ -476,7 +401,7 @@ struct TabHeaderView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.ml) {
             HStack(spacing: Theme.Spacing.ml) {
-                kindBadge
+                KindBadge(kind: KindBadge.Kind(tab.kind), branch: tab.branch)
                 if tab.kind != .mainCheckout, let branch = tab.branch {
                     Pill(symbol: .branch, text: branch, help: L10n.branchTooltip(branch),
                          accessibilityLabel: L10n.branchTooltip(branch))
@@ -494,7 +419,7 @@ struct TabHeaderView: View {
                 .help(L10n.pathTooltip)
                 .accessibilityLabel(L10n.pathAccessible(path))
             if let warning = model.fetchWarnings[tab.id] {
-                WarningLabel(accessibilityLabel: L10n.fetchWarningAccessible(warning.remote, warning.defaultBranch)) {
+                MessageLabel(accessibilityLabel: L10n.fetchWarningAccessible(warning.remote, warning.defaultBranch)) {
                     Text(L10n.fetchWarning(warning.remote, warning.defaultBranch))
                 }
             }
@@ -502,49 +427,6 @@ struct TabHeaderView: View {
         .padding(Theme.Spacing.header)
         .frame(maxWidth: .infinity, alignment: .leading)
         .overlay(alignment: .bottom) { Hairline() }
-    }
-
-    @ViewBuilder
-    private var kindBadge: some View {
-        switch tab.kind {
-        case .worktree:
-            Pill(symbol: .worktree, help: L10n.badgeWorktree, accessibilityLabel: L10n.badgeWorktree)
-        case .mainCheckout:
-            Pill(symbol: .branch, text: tab.branch ?? "", tint: Theme.Palette.mainCheckout,
-                 help: L10n.badgeMainTooltip, accessibilityLabel: L10n.badgeMainAccessible(tab.branch ?? ""))
-        default:
-            Pill(symbol: .folder, help: L10n.badgeFolder, accessibilityLabel: L10n.badgeFolder)
-        }
-    }
-}
-
-/// A badge in a capsule outline (concept `.badge`): a symbol, with text when
-/// it names something. A symbol alone sits in a circle (concept `.kicon.solo`).
-/// The tint colours the text and the outline, as the main checkout's orange does.
-private struct Pill: View {
-    let symbol: Theme.Symbol
-    var text: String?
-    var tint: Color?
-    let help: String
-    let accessibilityLabel: String
-
-    var body: some View {
-        HStack(spacing: Theme.Spacing.xs) {
-            Image(symbol)
-            if let text {
-                Text(text).lineLimit(1).truncationMode(.middle)
-            }
-        }
-        .font(Theme.Typography.badge)
-        .foregroundStyle(tint.map(AnyShapeStyle.init) ?? AnyShapeStyle(Theme.Palette.muted))
-        .padding(text == nil ? EdgeInsets() : Theme.Spacing.pill)
-        .frame(minWidth: Theme.Size.pill, minHeight: Theme.Size.pill)
-        .overlay(Capsule().strokeBorder(tint.map(AnyShapeStyle.init) ?? AnyShapeStyle(Theme.Palette.line),
-                                        lineWidth: Theme.Spacing.hairline))
-        .fixedSize(horizontal: false, vertical: true)
-        .help(help)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(accessibilityLabel)
     }
 }
 

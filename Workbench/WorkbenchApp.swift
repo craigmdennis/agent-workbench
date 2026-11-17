@@ -90,6 +90,9 @@ struct WorkbenchApp: App {
                     .disabled(!model.canRenameActiveTab)
                 Button(L10n.renameProjectMenu, action: model.renameSelectedProject)
                     .disabled(model.store.selectedProject == nil)
+                // Rule 7: the C10 bar's Resume.
+                Button(L10n.resumeSessionMenu, action: model.resumeActiveTab)
+                    .disabled(!model.canResumeActiveTab)
             }
 
             // Replaces the window's "Close" so that Command-W closes the tab, as in Ghostty.

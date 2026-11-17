@@ -43,10 +43,16 @@ enum Git {
         }
         let errBox = Box(), group = DispatchGroup()
         group.enter()
-        DispatchQueue.global().async {
+        // A thread of its own: with many git calls blocking at once (Closed
+        // work, the tests), a global-queue block could wait for a thread that
+        // never came, and `group.wait()` hung.
+        let reader = Thread {
             errBox.data = err.fileHandleForReading.readDataToEndOfFile()
             group.leave()
         }
+        // The caller waits for it, so it runs at the caller's priority.
+        reader.qualityOfService = Thread.current.qualityOfService
+        reader.start()
         DispatchQueue.global().asyncAfter(deadline: .now() + timeout) {
             if process.isRunning { process.terminate() }
         }

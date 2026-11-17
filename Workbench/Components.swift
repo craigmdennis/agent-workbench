@@ -232,3 +232,202 @@ struct MessagePanel<Actions: View>: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
+
+/// A muted, letter-spaced, upper-case label over a list (concept `.eyebrow`,
+/// `.closed h4`): the sidebar's PROJECTS and the new-work tab's CLOSED WORK.
+struct SectionLabel: View {
+    let text: String
+    var accessibilityLabel: String?
+
+    init(_ text: String, accessibilityLabel: String? = nil) {
+        self.text = text
+        self.accessibilityLabel = accessibilityLabel
+    }
+
+    var body: some View {
+        Text(text)
+            .font(Theme.Typography.sectionLabel)
+            .tracking(Theme.Typography.sectionLabelTracking)
+            .foregroundStyle(Theme.Palette.muted)
+            .accessibilityLabel(accessibilityLabel ?? text)
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// A muted line that explains the control beside or above it (concept `.hint`).
+struct Hint: View {
+    let text: String
+
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        Text(text)
+            .font(Theme.Typography.hint)
+            .foregroundStyle(Theme.Palette.muted)
+    }
+}
+
+/// A button with a hairline outline on the panel colour, whose outline takes
+/// the accent under the pointer (rule 6): the launch buttons (concept
+/// `.launch button`) and, small, a Closed work row's buttons (concept `.btn`).
+struct OutlinedButtonStyle: ButtonStyle {
+    enum Size { case regular, small }
+    var size = Size.regular
+
+    func makeBody(configuration: Configuration) -> some View {
+        OutlinedBody(configuration: configuration, size: size)
+    }
+
+    private struct OutlinedBody: View {
+        let configuration: ButtonStyleConfiguration
+        let size: Size
+        @State private var hovering = false
+        @Environment(\.isEnabled) private var isEnabled
+
+        private var shape: RoundedRectangle {
+            RoundedRectangle(cornerRadius: size == .small ? Theme.Radius.control : Theme.Radius.button)
+        }
+
+        var body: some View {
+            configuration.label
+                .font(size == .small ? Theme.Typography.small : Theme.Typography.emphasis)
+                .foregroundStyle(Theme.Palette.text)
+                .padding(size == .small ? Theme.Spacing.smallButton : Theme.Spacing.button)
+                .background(shape.fill(Theme.Palette.panel))
+                .background(shape.fill(Theme.Palette.text.opacity(configuration.isPressed ? Theme.Fill.pressed : 0)))
+                .overlay(shape.strokeBorder(hovering && isEnabled ? AnyShapeStyle(Theme.Palette.accent)
+                                                                  : AnyShapeStyle(Theme.Palette.line),
+                                            lineWidth: Theme.Spacing.hairline))
+                .contentShape(shape)
+                .onHover { hovering = $0 }
+        }
+    }
+}
+
+/// A small outlined button that is a Tab stop and runs on Space (rules 6, 7):
+/// a Closed work row's buttons.
+struct SmallButton: View {
+    let title: String
+    let help: String
+    let accessibilityLabel: String
+    let action: () -> Void
+
+    var body: some View {
+        FocusableButton(focusShape: RoundedRectangle(cornerRadius: Theme.Radius.control), action: action) {
+            Text(title)
+        }
+        .buttonStyle(OutlinedButtonStyle(size: .small))
+        .help(help)
+        .accessibilityLabel(accessibilityLabel)
+    }
+}
+
+/// Yellow for a warning, red for an error (rule 5).
+enum MessageTone { case warning, error }
+
+/// A warning or an error in place, with a symbol so that colour is not the
+/// only signal.
+struct MessageLabel<Content: View>: View {
+    var tone = MessageTone.warning
+    let accessibilityLabel: String
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.s) {
+            Image(tone == .error ? .failure : .warning)
+                .foregroundStyle(tone == .error ? Theme.Palette.error : Theme.Palette.warning)
+            content
+        }
+        .font(Theme.Typography.hint)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(accessibilityLabel)
+    }
+}
+
+/// S4: another tab already runs in the main checkout.
+struct MainCheckoutWarning: View {
+    let otherName: String
+
+    var body: some View {
+        MessageLabel(accessibilityLabel: "\(L10n.mainInUseAccessible(otherName)). \(L10n.mainInUseBody)") {
+            VStack(alignment: .leading, spacing: Theme.Spacing.hairline) {
+                Text(L10n.mainInUseTitle(otherName)).bold()
+                Text(L10n.mainInUseBody).foregroundStyle(Theme.Palette.muted)
+            }
+        }
+    }
+}
+
+/// A badge in a capsule outline (concept `.badge`): a symbol, with text when
+/// it names something. A symbol alone sits in a circle (concept `.kicon.solo`).
+/// The tint colours the text and the outline, as the main checkout's orange does.
+struct Pill: View {
+    let symbol: Theme.Symbol
+    var text: String?
+    var tint: Color?
+    let help: String
+    let accessibilityLabel: String
+
+    var body: some View {
+        HStack(spacing: Theme.Spacing.xs) {
+            Image(symbol)
+            if let text {
+                Text(text).lineLimit(1).truncationMode(.middle)
+            }
+        }
+        .font(Theme.Typography.badge)
+        .foregroundStyle(tint.map(AnyShapeStyle.init) ?? AnyShapeStyle(Theme.Palette.muted))
+        .padding(text == nil ? EdgeInsets() : Theme.Spacing.pill)
+        .frame(minWidth: Theme.Size.pill, minHeight: Theme.Size.pill)
+        .overlay(Capsule().strokeBorder(tint.map(AnyShapeStyle.init) ?? AnyShapeStyle(Theme.Palette.line),
+                                        lineWidth: Theme.Spacing.hairline))
+        .fixedSize(horizontal: false, vertical: true)
+        .help(help)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(accessibilityLabel)
+    }
+}
+
+/// Where work runs, as a badge (concept `kindBadge`): a worktree or a folder
+/// as a symbol alone, a branch with no worktree as the branch symbol, and the
+/// main checkout as its branch in orange. The tab header and Closed work rows.
+struct KindBadge: View {
+    enum Kind {
+        case worktree, branch, mainCheckout, folder
+
+        init(_ kind: FolderKind?) {
+            switch kind {
+            case .worktree: self = .worktree
+            case .mainCheckout: self = .mainCheckout
+            case .folder, nil: self = .folder
+            }
+        }
+    }
+
+    let kind: Kind
+    let branch: String?
+
+    var body: some View {
+        switch kind {
+        case .worktree:
+            Pill(symbol: .worktree, help: L10n.badgeWorktree, accessibilityLabel: L10n.badgeWorktree)
+        case .branch:
+            Pill(symbol: .branch, help: L10n.badgeBranch(branch ?? ""), accessibilityLabel: L10n.badgeBranch(branch ?? ""))
+        case .mainCheckout:
+            Pill(symbol: .branch, text: branch ?? "", tint: Theme.Palette.mainCheckout,
+                 help: L10n.badgeMainTooltip, accessibilityLabel: L10n.badgeMainAccessible(branch ?? ""))
+        case .folder:
+            Pill(symbol: .folder, help: L10n.badgeFolder, accessibilityLabel: L10n.badgeFolder)
+        }
+    }
+}
+
+extension TabAgent {
+    /// The agent's mark (rule 8).
+    var symbol: Theme.Symbol {
+        switch self {
+        case .terminal: .terminal
+        case .claude: .claude
+        }
+    }
+}

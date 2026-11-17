@@ -7,6 +7,7 @@ import Foundation
 /// from Release.
 enum Fixture: String, CaseIterable {
     case s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12, s13, s14, s15, s16, s17, s18
+    case c1, c2, c3, c4, c5, c8, c9, c10, c11
 
     static func fromLaunchArguments() -> Fixture? {
         guard let state = UserDefaults.standard.string(forKey: "state") else { return nil }
@@ -31,6 +32,7 @@ enum FixtureFactory {
 
     static func makeInitialState(for fixture: Fixture) -> AppInitialState {
         var initial = AppInitialState(store: ProjectStore(), persistsStore: false)
+        initial.sessions = sessions
         let repo = makeRepository("alpha", origin: .reachable)
 
         switch fixture {
@@ -137,14 +139,153 @@ enum FixtureFactory {
             let tab = WorkTab(name: "removed-outside-workbench", folderPath: gone, branch: "removed-outside-workbench",
                               agent: .terminal, kind: .worktree)
             initial.store = store(project(repo, tabs: [tab]))
+
+        // MARK: Closed work
+
+        case .c1:
+            initial.store = store(project(repo, tabs: [WorkTab()]))
+
+        case .c2, .c5, .c8, .c9:
+            let closed = makeClosedWork(in: repo)
+            let open = worktreeTab("open-work", agent: .terminal, repo: repo)
+            let new = WorkTab()
+            initial.store = store(project(repo, tabs: [open, new], selected: new.id, closedTabs: [closed.mainCheckout]))
+            initial.commands[open.id] = stayingCommand
+            switch fixture {
+            case .c5:
+                // After Remove on the fix-sidebar row: it stays on disk, off the list.
+                initial.store.projects[0].removedWork = ["branch:fix-sidebar"]
+            case .c8:
+                initial.closedWorkMessages["branch:add-steer-button"] = .resumeFailed(closed.steerSession)
+            case .c9:
+                let gone = worktreeTab("old-experiment", agent: .terminal, repo: repo).folderPath ?? ""
+                commit("Try a new queue", in: URL(fileURLWithPath: gone), daysAgo: 8)
+                try? FileManager.default.removeItem(atPath: gone)
+            default:
+                break
+            }
+
+        case .c3:
+            // As after Resume on the add-steer-button row: a Claude tab named after the row.
+            let closed = makeClosedWork(in: repo)
+            let resumed = WorkTab(name: "add-steer-button", folderPath: closed.steerFolder, branch: "add-steer-button",
+                                  agent: .claude, kind: .worktree, sessionID: closed.steerSession)
+            initial.store = store(project(repo, tabs: [resumed, WorkTab()], closedTabs: [closed.mainCheckout]))
+            initial.commands[resumed.id] = "/bin/sh -c 'echo \"Fixture: claude --resume \(closed.steerSession)\"; exec cat'"
+
+        case .c4:
+            // One branch row creating its worktree, one that could not.
+            _ = makeClosedWork(in: repo)
+            branch("spike/old-idea", commit: "Sketch the old idea", in: repo, daysAgo: 9)
+            let blocked = WorkNaming.worktreePath(projectFolder: repo.path, name: "spike-old-idea")
+            try? FileManager.default.createDirectory(atPath: blocked, withIntermediateDirectories: true)
+            FileManager.default.createFile(atPath: (blocked as NSString).appendingPathComponent("notes.txt"), contents: Data())
+            if case .failure(let failure) = ClosedWork.addWorktree(branch: "spike/old-idea", root: repo.path) {
+                initial.closedWorkMessages["branch:spike/old-idea"] = .worktreeFailed(failure.message)
+            }
+            initial.closedWorkMessages["branch:feature/approval-copy"] = .creatingWorktree
+            initial.store = store(project(repo, tabs: [WorkTab()]))
+
+        case .c10:
+            // As after a relaunch: each Claude tab in a new shell. The first
+            // has its session file and offers Resume; the second's is gone.
+            let closed = makeClosedWork(in: repo)
+            let one = WorkTab(name: "add-steer-button", folderPath: closed.steerFolder, branch: "add-steer-button",
+                              agent: .claude, kind: .worktree, sessionID: closed.steerSession)
+            let two = worktreeTab("session-gone", agent: .claude, repo: repo)
+            initial.store = store(project(repo, tabs: [one, withSession(two, UUID().uuidString.lowercased())]))
+
+        case .c11:
+            let id = UUID().uuidString.lowercased()
+            writeSession(id, in: repo.path, prompt: "Draft release notes for the steer and queue work", daysAgo: 0)
+            let tab = WorkTab(name: "release-notes", folderPath: repo.path, branch: "main", agent: .claude,
+                              kind: .mainCheckout, sessionID: id)
+            initial.store = store(project(repo, tabs: [tab]))
+            initial.commands[tab.id] = stayingCommand
+            initial.closeAlertTab = tab.id
         }
         return initial
     }
 
+    // MARK: - Closed work
+
+    /// The fake Claude session folder: never the user's own.
+    static let sessions = ClaudeSessions(root: root.appendingPathComponent("claude-projects", isDirectory: true))
+
+    struct ClosedWorkFixture {
+        let steerFolder: String
+        let steerSession: String
+        let mainCheckout: ClosedTab
+    }
+
+    /// C2's rows: a worktree with a Claude session, a worktree with
+    /// uncommitted files and no session, a branch with no worktree, and a stored main
+    /// checkout row.
+    private static func makeClosedWork(in repo: URL) -> ClosedWorkFixture {
+        let steer = worktreeTab("add-steer-button", agent: .claude, repo: repo).folderPath ?? ""
+        commit("Add the steer button", in: URL(fileURLWithPath: steer), daysAgo: 2)
+        let steerSession = UUID().uuidString.lowercased()
+        writeSession(steerSession, in: steer, prompt: "Add a steer button that sends text into the running turn", daysAgo: 2)
+
+        let fix = worktreeTab("fix-sidebar", agent: .terminal, repo: repo).folderPath ?? ""
+        for message in ["Pin the sidebar width", "Flatten the sidebar", "Add the Projects label"] {
+            commit(message, in: URL(fileURLWithPath: fix), daysAgo: 3)
+        }
+        for name in ["Sidebar.swift", "Theme.swift"] {
+            FileManager.default.createFile(atPath: (fix as NSString).appendingPathComponent(name), contents: Data("// draft\n".utf8))
+        }
+
+        branch("feature/approval-copy", commit: "Shorter text on the approval sheet", in: repo, daysAgo: 5)
+
+        let mainSession = UUID().uuidString.lowercased()
+        writeSession(mainSession, in: repo.path, prompt: "Draft release notes for the steer and queue work", daysAgo: 1)
+        let main = ClosedTab(name: "release-notes", folderPath: repo.path, branch: "main", kind: .mainCheckout,
+                             sessionID: mainSession)
+        return ClosedWorkFixture(steerFolder: steer, steerSession: steerSession, mainCheckout: main)
+    }
+
+    /// A fake session file, as Claude Code writes it, last run `daysAgo`.
+    private static func writeSession(_ id: String, in folder: String, prompt: String, daysAgo: Double) {
+        let real = URL(fileURLWithPath: folder).resolvingSymlinksInPath().path
+        let directory = sessions.root.appendingPathComponent(ClaudeSessions.folderName(for: real), isDirectory: true)
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let lines: [[String: Any]] = [
+            ["type": "permission-mode", "sessionId": id],
+            ["type": "user", "sessionId": id, "cwd": real, "message": ["role": "user", "content": prompt]],
+        ]
+        let text = lines.compactMap { try? JSONSerialization.data(withJSONObject: $0) }
+            .map { String(decoding: $0, as: UTF8.self) }.joined(separator: "\n") + "\n"
+        let file = directory.appendingPathComponent("\(id).jsonl")
+        try? text.write(to: file, atomically: true, encoding: .utf8)
+        try? FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -daysAgo * 86_400)],
+                                               ofItemAtPath: file.path)
+    }
+
+    private static let identity = ["-c", "user.name=Workbench", "-c", "user.email=workbench@example.invalid"]
+
+    private static func commit(_ message: String, in folder: URL, daysAgo: Double) {
+        let date = ISO8601DateFormatter().string(from: Date(timeIntervalSinceNow: -daysAgo * 86_400))
+        _ = Git.run(identity + ["commit", "--allow-empty", "-m", message, "--date", date], in: folder.path)
+    }
+
+    /// A local branch with one commit `main` lacks, and no worktree.
+    private static func branch(_ name: String, commit message: String, in repo: URL, daysAgo: Double) {
+        _ = Git.run(["switch", "-c", name], in: repo.path)
+        commit(message, in: repo, daysAgo: daysAgo)
+        _ = Git.run(["switch", "main"], in: repo.path)
+    }
+
+    private static func withSession(_ tab: WorkTab, _ id: String) -> WorkTab {
+        var tab = tab
+        tab.sessionID = id
+        return tab
+    }
+
     // MARK: - Builders
 
-    private static func project(_ folder: URL, tabs: [WorkTab] = [], selected: UUID? = nil) -> Project {
-        Project(folderPath: folder.path, tabs: tabs, selectedTabID: selected ?? tabs.first?.id)
+    private static func project(_ folder: URL, tabs: [WorkTab] = [], selected: UUID? = nil,
+                                closedTabs: [ClosedTab] = []) -> Project {
+        Project(folderPath: folder.path, tabs: tabs, selectedTabID: selected ?? tabs.first?.id, closedTabs: closedTabs)
     }
 
     private static func store(_ project: Project) -> ProjectStore {
@@ -168,7 +309,6 @@ enum FixtureFactory {
     /// A git repository with one commit on `main`, and optionally an `origin`.
     private static func makeRepository(_ name: String, origin: Origin) -> URL {
         let folder = makeFolder(name)
-        let identity = ["-c", "user.name=Workbench", "-c", "user.email=workbench@example.invalid"]
         _ = Git.run(["init", "-b", "main"], in: folder.path)
         _ = Git.run(identity + ["commit", "--allow-empty", "-m", "Initial commit"], in: folder.path)
         switch origin {

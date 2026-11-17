@@ -1,0 +1,238 @@
+import Foundation
+
+/// A Claude tab closed in the main checkout or in a folder with no git
+/// repository: Workbench stores it as a Closed work row (decision 59).
+struct ClosedTab: Codable, Equatable, Hashable, Sendable {
+    var name: String
+    var folderPath: String
+    var branch: String?
+    var kind: FolderKind
+    var sessionID: String
+}
+
+/// One Closed work row (C2).
+struct ClosedWorkItem: Identifiable, Equatable, Sendable {
+    enum Kind: Equatable, Sendable {
+        /// A worktree with no open tab.
+        case worktree
+        /// A local branch with no worktree and commits the default branch lacks.
+        case branch
+        /// C9: a branch whose worktree folder was deleted outside Workbench.
+        case missingWorktree
+        /// Stored rows (decision 59).
+        case mainCheckout, folder
+    }
+
+    let kind: Kind
+    let name: String
+    /// Where a tab opens: the worktree, or the project's folder inside it; the
+    /// main checkout; the folder. nil for a branch with no worktree.
+    var folderPath: String?
+    /// The worktree's own folder.
+    var worktreePath: String?
+    var branch: String?
+    var session: ClaudeSession?
+    var lastCommit: Date?
+    /// The stored row's session, which Remove forgets.
+    var storedSessionID: String?
+
+    /// Stable across a refresh and a relaunch: the key Remove stores (C5).
+    var id: String {
+        switch kind {
+        case .mainCheckout, .folder: "session:\(storedSessionID ?? "")"
+        case .worktree, .branch, .missingWorktree: "branch:\(branch ?? worktreePath ?? name)"
+        }
+    }
+
+    /// When the session last ran, or else the last commit.
+    var date: Date? { session?.lastRun ?? lastCommit }
+}
+
+/// What a row shows in place, under its lines (C4, C8). One at a time: the
+/// latest replaces the earlier.
+enum ClosedWorkMessage: Equatable, Sendable {
+    /// Resuming: the row's buttons wait.
+    case busy
+    /// C4: creating a worktree for a branch row.
+    case creatingWorktree
+    /// C4: git's message.
+    case worktreeFailed(String)
+    /// C8: the session ID whose file is gone.
+    case resumeFailed(String)
+
+    var isBusy: Bool { self == .busy || self == .creatingWorktree }
+}
+
+/// The C11 alert body: where the closed tab's work goes.
+enum CloseAlertBody: CaseIterable {
+    case worktreeClaude, worktreeShell, sharedClaude, mainCheckoutShell, folderShell
+
+    init(tab: WorkTab?) {
+        self.init(kind: tab?.kind, agent: tab?.agent ?? .terminal)
+    }
+
+    init(kind: FolderKind?, agent: TabAgent) {
+        switch (kind, agent) {
+        case (.worktree, .claude): self = .worktreeClaude
+        case (.worktree, _): self = .worktreeShell
+        case (_, .claude): self = .sharedClaude
+        case (.mainCheckout, _): self = .mainCheckoutShell
+        default: self = .folderShell
+        }
+    }
+
+    var text: String {
+        switch self {
+        case .worktreeClaude: L10n.closeBodyWorktreeClaude
+        case .worktreeShell: L10n.closeBodyWorktreeShell
+        case .sharedClaude: L10n.closeBodySharedClaude
+        case .mainCheckoutShell: L10n.closeBodyMainShell
+        case .folderShell: L10n.closeBodyFolderShell
+        }
+    }
+}
+
+/// Closed work from git and Claude's session files (decisions 58, 59). Every
+/// function runs git or reads the disk: call them off the main actor. Nothing
+/// here deletes work: Remove only hides a row in Workbench (decision 63).
+enum ClosedWork {
+
+    /// What the listing needs from the app.
+    struct Context: Sendable {
+        let projectFolder: String
+        /// The folders of every open tab.
+        let openFolders: [String]
+        let stored: [ClosedTab]
+        /// The IDs of rows the user removed (C5).
+        var removed: Set<String> = []
+        let sessions: ClaudeSessions
+    }
+
+    /// Every row, newest first: worktrees with no open tab, branches with no
+    /// worktree that the default branch lacks, and the stored rows. The
+    /// default branch, the main checkout and removed rows are never listed.
+    static func list(_ context: Context) -> [ClosedWorkItem] {
+        var items = context.stored.map { stored in
+            ClosedWorkItem(kind: stored.kind == .folder ? .folder : .mainCheckout, name: stored.name,
+                           folderPath: stored.folderPath, branch: stored.branch,
+                           session: context.sessions.session(id: stored.sessionID, in: stored.folderPath),
+                           storedSessionID: stored.sessionID)
+        }
+        if let root = Git.repositoryRoot(of: context.projectFolder) {
+            items += gitItems(root: root, context: context).filter { !context.removed.contains($0.id) }
+        }
+        // Newest first; rows with no date last, in listing order.
+        return items.enumerated().sorted { a, b in
+            switch (a.element.date, b.element.date) {
+            case let (x?, y?) where x != y: x > y
+            case (_?, nil): true
+            case (nil, _?): false
+            default: a.offset < b.offset
+            }
+        }.map(\.element)
+    }
+
+    private static func gitItems(root: String, context: Context) -> [ClosedWorkItem] {
+        let defaultBranch = Git.defaultBranch(in: root)
+        let inside = Git.relativePath(of: context.projectFolder, in: root)
+        let open = context.openFolders.map(resolved)
+        let commitDates = branchCommitDates(in: root)
+        let worktrees = worktreeList(in: root)
+        var items: [ClosedWorkItem] = []
+
+        // The first entry is the main checkout.
+        for worktree in worktrees.dropFirst() where worktree.branch != defaultBranch {
+            let path = resolved(worktree.path)
+            guard !open.contains(where: { $0 == path || $0.hasPrefix(path + "/") }) else { continue }
+            let name = (worktree.path as NSString).lastPathComponent
+            if worktree.isMissing {
+                // C9. A missing worktree with no branch has nothing left to open.
+                guard let branch = worktree.branch else { continue }
+                items.append(ClosedWorkItem(kind: .missingWorktree, name: name, worktreePath: worktree.path,
+                                            branch: branch, lastCommit: commitDates[branch]))
+                continue
+            }
+            let folder = inside.isEmpty ? worktree.path : (worktree.path as NSString).appendingPathComponent(inside)
+            let lastCommit = worktree.branch.flatMap { commitDates[$0] } ?? headDate(in: worktree.path)
+            items.append(ClosedWorkItem(kind: .worktree, name: name, folderPath: folder, worktreePath: worktree.path,
+                                        branch: worktree.branch, session: context.sessions.newest(in: folder),
+                                        lastCommit: lastCommit))
+        }
+
+        if let base = defaultBranch.flatMap({ baseRef($0, in: root) }) {
+            let checkedOut = Set(worktrees.compactMap(\.branch))
+            let unmerged = Git.run(["for-each-ref", "--no-merged=\(base)", "--format=%(refname:short)", "refs/heads"], in: root)
+            for branch in unmerged.output.split(separator: "\n").map(String.init)
+            where !checkedOut.contains(branch) && branch != defaultBranch {
+                items.append(ClosedWorkItem(kind: .branch, name: branch, branch: branch, lastCommit: commitDates[branch]))
+            }
+        }
+        return items
+    }
+
+    // MARK: - git
+
+    struct Worktree: Equatable, Sendable {
+        let path: String
+        let branch: String?
+        /// git reports it `prunable`: its folder is gone.
+        let isMissing: Bool
+    }
+
+    /// `git worktree list --porcelain`, the main checkout first.
+    static func worktreeList(in root: String) -> [Worktree] {
+        let output = Git.run(["worktree", "list", "--porcelain"], in: root).output
+        return output.components(separatedBy: "\n\n").compactMap { block in
+            var path: String?, branch: String?, missing = false
+            for line in block.split(separator: "\n") {
+                if line.hasPrefix("worktree ") { path = String(line.dropFirst("worktree ".count)) }
+                if line.hasPrefix("branch refs/heads/") { branch = String(line.dropFirst("branch refs/heads/".count)) }
+                if line.hasPrefix("prunable") { missing = true }
+            }
+            // git marks a missing folder prunable; check the disk too, before git notices.
+            return path.map { Worktree(path: $0, branch: branch, isMissing: missing || !FileManager.default.fileExists(atPath: $0)) }
+        }
+    }
+
+    /// The ref unmerged work is counted against: the local default branch, or
+    /// the remote's when there is no local one.
+    static func baseRef(_ defaultBranch: String, in root: String) -> String? {
+        for ref in ["refs/heads/\(defaultBranch)", "refs/remotes/\(Git.remote)/\(defaultBranch)"]
+        where Git.run(["rev-parse", "--verify", "--quiet", ref], in: root).succeeded {
+            return ref
+        }
+        return nil
+    }
+
+    private static func branchCommitDates(in root: String) -> [String: Date] {
+        let result = Git.run(["for-each-ref", "--format=%(refname:short)%09%(authordate:unix)", "refs/heads"], in: root)
+        var dates: [String: Date] = [:]
+        for line in result.output.split(separator: "\n") {
+            let parts = line.split(separator: "\t")
+            if parts.count == 2, let seconds = TimeInterval(parts[1]) {
+                dates[String(parts[0])] = Date(timeIntervalSince1970: seconds)
+            }
+        }
+        return dates
+    }
+
+    private static func headDate(in folder: String) -> Date? {
+        TimeInterval(Git.run(["log", "-1", "--format=%at"], in: folder).output).map(Date.init(timeIntervalSince1970:))
+    }
+
+    private static func resolved(_ path: String) -> String {
+        URL(fileURLWithPath: path).resolvingSymlinksInPath().path
+    }
+
+    // MARK: - Open on a branch row (C4, C9)
+
+    /// A worktree for an existing local branch, at
+    /// `<repo parent>/<repo>-worktrees/<branch>`, with no fetch. A worktree
+    /// git still lists for a deleted folder is forgotten first (C9).
+    static func addWorktree(branch: String, root: String) -> Result<String, GitFailure> {
+        _ = Git.run(["worktree", "prune"], in: root)
+        let path = WorkNaming.worktreePath(projectFolder: root, name: branch.replacingOccurrences(of: "/", with: "-"))
+        let result = Git.run(["worktree", "add", path, branch], in: root)
+        return result.succeeded ? .success(path) : .failure(GitFailure(message: result.error))
+    }
+}

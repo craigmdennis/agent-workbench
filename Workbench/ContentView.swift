@@ -87,16 +87,12 @@ struct SidebarView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             TitleRow(height: titleRowHeight)
-            Text(L10n.projectsLabel)
-                .font(Theme.Typography.sectionLabel)
-                .tracking(Theme.Typography.sectionLabelTracking)
-                .foregroundStyle(Theme.Palette.muted)
+            SectionLabel(L10n.projectsLabel)
                 .padding(Theme.Spacing.sectionLabel)
                 // The rows' focus-ring room comes out of the gap under the label.
                 .padding(.bottom, -Theme.Focus.outset)
                 .padding(.top, Theme.Spacing.sidebar.top)
                 .padding(.horizontal, Theme.Spacing.sidebar.leading)
-                .accessibilityAddTraits(.isHeader)
             // The rows draw the concept's selection themselves. In one hosting
             // view with the tabs, a stack of focusable rows keeps the window's
             // Tab order (rule 7).
