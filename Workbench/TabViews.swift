@@ -237,9 +237,9 @@ struct NewWorkTabView: View {
     }
 
     // Concept `.newwork`: the parts stack from the top left.
-    // Closed work makes the tab taller than the window, so it scrolls.
+    // The tab scrolls as one, with the elastic bounce (decision 75).
     var body: some View {
-        ScrollView {
+        PanelScrollView(alignment: .topLeading) {
             VStack(alignment: .leading, spacing: Theme.Spacing.section) {
                 PromptField(text: promptBinding, focused: $promptFocused)
                     .probeFrame("prompt")
@@ -258,9 +258,7 @@ struct NewWorkTabView: View {
             }
             .disabled(launching != nil)
             .padding(Theme.Spacing.page)
-            .frame(maxWidth: .infinity, alignment: .topLeading)
         }
-        .scrollBounceBehavior(.basedOnSize)
         .onAppear { DispatchQueue.main.async { promptFocused = true } }
     }
 

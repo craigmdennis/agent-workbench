@@ -192,12 +192,27 @@ enum L10n {
         String.localizedStringWithFormat(NSLocalizedString("badgeBranch", comment: ""), a0)
     }
 
-    static func lastRanAccessible(_ a0: String) -> String {
-        String.localizedStringWithFormat(NSLocalizedString("lastRanAccessible", comment: ""), a0)
+    // Rule 12: a relative time names its event, as one string with the date as
+    // its argument. A date in the future (clock skew) reads as now.
+
+    static func lastRan(_ date: Date) -> String {
+        String(localized: "lastRan", defaultValue: "last ran \(min(date, .now), format: .relative(presentation: .named))",
+               comment: "Closed work row with a Claude session: follows the agent's mark and name, as in “Claude last ran yesterday”. The argument is a relative time.")
     }
 
-    static func lastCommitAccessible(_ a0: String) -> String {
-        String.localizedStringWithFormat(NSLocalizedString("lastCommitAccessible", comment: ""), a0)
+    static func lastRanAccessible(_ date: Date) -> String {
+        String(localized: "lastRanAccessible", defaultValue: "Claude last ran \(min(date, .now), format: .relative(presentation: .named))",
+               comment: "Accessible name of a Closed work row's time with a Claude session. The argument is a relative time.")
+    }
+
+    static func committed(_ date: Date) -> String {
+        String(localized: "committed", defaultValue: "Committed \(min(date, .now), format: .relative(presentation: .named))",
+               comment: "Closed work row with no session: the last commit, as in “Committed 3 hours ago”. The argument is a relative time.")
+    }
+
+    static func committedAccessible(_ date: Date) -> String {
+        String(localized: "committedAccessible", defaultValue: "Last committed \(min(date, .now), format: .relative(presentation: .named))",
+               comment: "Accessible name of a Closed work row's last commit time. The argument is a relative time.")
     }
 
     static func removeAccessible(_ a0: String) -> String {

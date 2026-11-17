@@ -50,6 +50,11 @@ struct TabBarProbe: NSViewRepresentable {
                 try? (launch + (await Probe.close(how, window, model))).write(toFile: path, atomically: true, encoding: .utf8)
                 return
             }
+            // `-probeScroll YES`: the panel scroll views' elasticity, then the last row in the smallest window.
+            if UserDefaults.standard.bool(forKey: "probeScroll"), let window = view.window {
+                try? (launch + (await Probe.scroll(window))).write(toFile: path, atomically: true, encoding: .utf8)
+                return
+            }
             // `-probeRows YES`: each Closed work row's frame.
             if UserDefaults.standard.bool(forKey: "probeRows") {
                 let rows = ProbeFrames.frames.filter { $0.key.hasPrefix("row-") }.sorted { $0.value.minY < $1.value.minY }
@@ -113,6 +118,44 @@ extension AppModel {
 }
 
 @MainActor private enum Probe {
+    static func scrollViews(in view: NSView) -> [NSScrollView] {
+        (view as? NSScrollView).map { [$0] } ?? view.subviews.flatMap(scrollViews(in:))
+    }
+
+    static func describeScroll(_ window: NSWindow) -> String {
+        scrollViews(in: window.contentView ?? NSView()).map { sv in
+            let doc = sv.documentView?.frame.height ?? 0
+            return "  scroll frame=\(sv.convert(sv.bounds, to: nil)) vElastic=\(sv.verticalScrollElasticity.rawValue) hElastic=\(sv.horizontalScrollElasticity.rawValue) doc=\(doc) visible=\(sv.contentView.bounds.height) offsetY=\(sv.contentView.bounds.minY)\n"
+        }.joined()
+    }
+
+    /// Elasticity: 0 automatic, 1 none, 2 allowed.
+    static func scroll(_ window: NSWindow) async -> String {
+        let model = AppDelegate.model
+        let tab = model?.activeTab
+        var out = "== SELECTED tab=\(tab?.name ?? "-") phase=\(tab.map { "\(model!.phase(of: $0))" } ?? "-") tabs=\(model?.store.selectedProject?.tabs.count ?? 0)\n"
+        out += "== WINDOW \(window.frame.size)\n" + describeScroll(window)
+        window.setContentSize(NSSize(width: Theme.Size.windowMinWidth, height: Theme.Size.windowMinHeight))
+        try? await Task.sleep(for: .milliseconds(800))
+        out += "== SMALLEST WINDOW \(window.frame.size)\n" + describeScroll(window)
+        // The widest scroll view is the content column's.
+        guard let sv = scrollViews(in: window.contentView ?? NSView()).max(by: { $0.frame.width < $1.frame.width }),
+              let doc = sv.documentView else { return out + "no panel scroll view\n" }
+        doc.scrollToVisible(doc.isFlipped ? NSRect(x: 0, y: doc.bounds.maxY - 1, width: 1, height: 1)
+                                          : NSRect(x: 0, y: 0, width: 1, height: 1))
+        try? await Task.sleep(for: .milliseconds(500))
+        out += "== SCROLLED TO THE END\n" + describeScroll(window)
+        let clip = sv.contentView.convert(sv.contentView.bounds, to: nil)
+        let height = window.contentView?.bounds.height ?? 0
+        let visibleTop = height - clip.maxY, visibleBottom = height - clip.minY   // top-left coordinates
+        let rows = ProbeFrames.frames.filter { $0.key.hasPrefix("row-") }.sorted { $0.value.minY < $1.value.minY }
+        for (key, frame) in rows {
+            out += "  \(key) y=\(frame.minY)..\(frame.maxY) visible=\(frame.minY >= visibleTop - 0.5 && frame.maxY <= visibleBottom + 0.5)\n"
+        }
+        out += "  clip (top-left) y=\(visibleTop)..\(visibleBottom)\n"
+        return out
+    }
+
     static var started = false
 
     /// Posts a key press to the app, as the keyboard would.

@@ -213,6 +213,24 @@ struct TitleRow: View {
     }
 }
 
+/// The content column's scroll view outside a terminal: its content scrolls as
+/// one, vertically, with the system's elastic bounce even when it fits the
+/// window (decision 75). Content shorter than the window fills it and sits at
+/// `alignment`.
+struct PanelScrollView<Content: View>: View {
+    var alignment = Alignment.center
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        GeometryReader { geo in
+            ScrollView(.vertical) {
+                content.frame(maxWidth: .infinity, minHeight: geo.size.height, alignment: alignment)
+            }
+            .scrollBounceBehavior(.always, axes: .vertical)
+        }
+    }
+}
+
 /// An error in place of a panel's content: a symbol, a title, an optional
 /// message and actions. It is red and says what is wrong (rule 5).
 struct MessagePanel<Actions: View>: View {
@@ -223,6 +241,12 @@ struct MessagePanel<Actions: View>: View {
     @ViewBuilder let actions: Actions
 
     var body: some View {
+        PanelScrollView {
+            panel
+        }
+    }
+
+    private var panel: some View {
         VStack(spacing: Theme.Spacing.l) {
             Icon(symbol)
                 .font(Theme.Typography.panelSymbol)
@@ -239,7 +263,6 @@ struct MessagePanel<Actions: View>: View {
         .multilineTextAlignment(.center)
         .frame(maxWidth: Theme.Size.panelTextWidth)
         .padding()
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 

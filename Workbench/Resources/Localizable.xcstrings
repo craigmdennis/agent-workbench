@@ -266,6 +266,28 @@
         }
       }
     },
+    "committed" : {
+      "comment" : "Closed work row with no session: the last commit, as in “Committed 3 hours ago”. The argument is a relative time.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Committed %@"
+          }
+        }
+      }
+    },
+    "committedAccessible" : {
+      "comment" : "Accessible name of a Closed work row's last commit time. The argument is a relative time.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Last committed %@"
+          }
+        }
+      }
+    },
     "configErrors" : {
       "localizations" : {
         "en" : {
@@ -429,24 +451,24 @@
         }
       }
     },
-    "lastCommitAccessible" : {
-      "comment" : "The argument is a relative time, such as 2 days ago.",
+    "lastRan" : {
+      "comment" : "Closed work row with a Claude session: follows the agent's mark and name, as in “Claude last ran yesterday”. The argument is a relative time.",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Last commit %@"
+            "value" : "last ran %@"
           }
         }
       }
     },
     "lastRanAccessible" : {
-      "comment" : "The argument is a relative time, such as 2 days ago.",
+      "comment" : "Accessible name of a Closed work row's time with a Claude session. The argument is a relative time.",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Last ran %@"
+            "value" : "Claude last ran %@"
           }
         }
       }

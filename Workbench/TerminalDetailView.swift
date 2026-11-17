@@ -97,12 +97,14 @@ struct EmptyStateView: View {
     let model: AppModel
 
     var body: some View {
-        ContentUnavailableView {
-            Label { Text(L10n.noProjectsTitle) } icon: { Icon(.terminal) }
-        } description: {
-            Text(L10n.noProjectsBody)
-        } actions: {
-            FocusableButton(L10n.newProject) { model.newProject() }
+        PanelScrollView {
+            ContentUnavailableView {
+                Label { Text(L10n.noProjectsTitle) } icon: { Icon(.terminal) }
+            } description: {
+                Text(L10n.noProjectsBody)
+            } actions: {
+                FocusableButton(L10n.newProject) { model.newProject() }
+            }
         }
     }
 }

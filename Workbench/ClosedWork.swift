@@ -46,6 +46,18 @@ struct ClosedWorkItem: Identifiable, Equatable, Sendable {
 
     /// When the session last ran, or else the last commit.
     var date: Date? { session?.lastRun ?? lastCommit }
+
+    /// The meta line's time, naming its event (rule 12): Claude's last run, or
+    /// else the last commit. nil with neither.
+    var timeText: String? {
+        if let session { return L10n.lastRan(session.lastRun) }
+        return lastCommit.map(L10n.committed)
+    }
+
+    var timeAccessibilityLabel: String? {
+        if let session { return L10n.lastRanAccessible(session.lastRun) }
+        return lastCommit.map(L10n.committedAccessible)
+    }
 }
 
 /// What a row shows in place, under its lines (C4, C8). One at a time: the

@@ -211,7 +211,7 @@ private struct RowHeight: View {
 }
 
 /// Concept `.citem .meta`: the branch, the agent's mark and name, and when the
-/// session last ran, or the last commit for a row with no session.
+/// session last ran, or the last commit for a row with no session (rule 12).
 private struct RowMeta: View {
     let item: ClosedWorkItem
 
@@ -223,12 +223,11 @@ private struct RowMeta: View {
             }
             if item.session != nil {
                 Icon(TabAgent.claude.symbol)
-                Text(L10n.agentClaude)
+                // The time's accessible name says "Claude last ran …".
+                Text(L10n.agentClaude).accessibilityHidden(true)
             }
-            if let date = item.date {
-                let time = date.formatted(.relative(presentation: .named))
-                Text(date, format: .relative(presentation: .named))
-                    .accessibilityLabel(item.session != nil ? L10n.lastRanAccessible(time) : L10n.lastCommitAccessible(time))
+            if let time = item.timeText {
+                Text(time).accessibilityLabel(item.timeAccessibilityLabel ?? time)
             }
         }
         .font(Theme.Typography.path)
