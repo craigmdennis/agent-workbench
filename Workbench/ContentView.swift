@@ -190,8 +190,8 @@ struct SidebarView: View {
 /// Concept `.proj`: the name, the folder's parent in SF Mono when two
 /// projects share a name, and the red warning when the folder is missing.
 /// The selected row takes the panel colour with a hairline; the others take
-/// a fill under the pointer (rule 6). Under the pointer the row shows its
-/// rename button; while renamed, the name is a field (decision 46).
+/// a fill under the pointer (rule 6). A double-click or "Rename Project" makes
+/// the name a field (decisions 46, 83); the row has no rename button.
 struct ProjectRowView: View {
     let project: Project
     let selected: Bool
@@ -228,13 +228,6 @@ struct ProjectRowView: View {
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .probeFrame("project-\(project.id.uuidString.prefix(4))")
-                // The button stays while the name is edited, so the field keeps its width (decision 49).
-                if hovering {
-                    InlineIconButton(symbol: .rename, help: L10n.renameProjectTooltip,
-                                     label: L10n.renameProjectAccessible(project.name)) {
-                        model.beginRename(projectID: project.id)
-                    }
-                }
                 if isMissing {
                     Icon(.warning)
                         .foregroundStyle(Theme.Palette.error)

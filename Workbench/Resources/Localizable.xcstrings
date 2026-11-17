@@ -918,17 +918,6 @@
         }
       }
     },
-    "renameProjectAccessible" : {
-      "comment" : "Accessibility label of the pencil button on a project row. %@ is the project's name.",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rename project %@"
-          }
-        }
-      }
-    },
     "renameProjectMenu" : {
       "comment" : "Menu item: edits the selected project's name in the sidebar. The folder keeps its name.",
       "localizations" : {

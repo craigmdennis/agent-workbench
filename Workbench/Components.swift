@@ -153,6 +153,9 @@ struct RenameField: View {
     @State private var ended = false
     @FocusState private var focused: Bool
 
+    /// How often to ask for the focus before giving up, 50 ms apart.
+    private static let focusAttempts = 10
+
     var body: some View {
         Text(name)
             .hidden()
@@ -176,8 +179,22 @@ struct RenameField: View {
             .onAppear { draft = name }
             // Selecting another tab or project removes the field: that saves too.
             .onDisappear { end { commit(draft) } }
-            // Focus once the field is in the window.
-            .task { focused = true }
+            // Rule 13: the field takes the keyboard at once, with the name
+            // selected. A click that starts the rename can move the focus
+            // after the first request, so ask until the field has it.
+            .task {
+                #if DEBUG
+                // `-probeNoRenameFocus YES`: a field that never gets the focus, for the probe.
+                if UserDefaults.standard.bool(forKey: "probeNoRenameFocus") { return }
+                #endif
+                for _ in 0..<Self.focusAttempts where !focused {
+                    focused = true
+                    try? await Task.sleep(for: .milliseconds(50))
+                }
+            }
+            // Rule 13: any click outside the field saves and ends the rename,
+            // whether or not the field ever had the focus.
+            .background(OutsideClickWatcher { end { commit(draft) } })
     }
 
     /// Runs the first of save or cancel only.
@@ -185,6 +202,37 @@ struct RenameField: View {
         guard !ended else { return }
         ended = true
         action()
+    }
+}
+
+/// Calls `onOutsideClick` for a mouse-down in its window outside its own
+/// frame, before the click is handled. Takes no clicks itself.
+private struct OutsideClickWatcher: NSViewRepresentable {
+    let onOutsideClick: () -> Void
+
+    func makeNSView(context: Context) -> WatcherView { WatcherView() }
+    func updateNSView(_ view: WatcherView, context: Context) { view.onOutsideClick = onOutsideClick }
+
+    final class WatcherView: NSView {
+        var onOutsideClick: (() -> Void)?
+        private var monitor: Any?
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if let monitor { NSEvent.removeMonitor(monitor) }
+            monitor = nil
+            guard window != nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
+                MainActor.assumeIsolated {
+                    guard let self, let window = self.window, event.window === window,
+                          !self.convert(self.bounds, to: nil).contains(event.locationInWindow) else { return }
+                    self.onOutsideClick?()
+                }
+                return event
+            }
+        }
     }
 }
 

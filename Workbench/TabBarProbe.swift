@@ -50,6 +50,11 @@ struct TabBarProbe: NSViewRepresentable {
                 try? (launch + (await Probe.close(how, window, model))).write(toFile: path, atomically: true, encoding: .utf8)
                 return
             }
+            // `-probeRename YES` (on S8): each way to start a rename, then a click outside with no click into the field.
+            if UserDefaults.standard.bool(forKey: "probeRename"), let window = view.window {
+                try? (launch + (await Probe.rename(window))).write(toFile: path, atomically: true, encoding: .utf8)
+                return
+            }
             // `-probePrompt YES` (on S2): the prompt's keys, then the view under each point of its box and where a click puts the caret.
             if UserDefaults.standard.bool(forKey: "probePrompt"), let window = view.window {
                 try? (launch + (await Probe.prompt(window))).write(toFile: path, atomically: true, encoding: .utf8)
@@ -123,6 +128,95 @@ extension AppModel {
 }
 
 @MainActor private enum Probe {
+    static func renameState(_ window: NSWindow) -> String {
+        guard let model = AppDelegate.model else { return "-" }
+        var line = "responder=\(window.firstResponder.map { "\(type(of: $0))" } ?? "nil")"
+        if let tv = window.firstResponder as? NSTextView {
+            line += " field=\"\(tv.string)\" selection=\(tv.selectedRange())"
+        }
+        let tab = model.renamingTabID.flatMap { id in model.store.allTabs.first { $0.id == id }?.name }
+        let project = model.renamingProjectID.flatMap { id in model.store.projects.first { $0.id == id }?.name }
+        line += " renamingTab=\(tab ?? "-") renamingProject=\(project ?? "-")"
+        line += " tabs=\(model.store.selectedProject?.tabs.map(\.name) ?? []) project=\(model.store.selectedProject?.name ?? "-")"
+        return line
+    }
+
+    static func postClick(_ window: NSWindow, atTopLeft p: CGPoint, count: Int = 1) {
+        let height = window.contentView?.bounds.height ?? 0
+        for n in 1...count {
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                guard let e = NSEvent.mouseEvent(with: type, location: NSPoint(x: p.x, y: height - p.y), modifierFlags: [],
+                                                 timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                                 context: nil, eventNumber: 0, clickCount: n, pressure: 1) else { continue }
+                NSApp.postEvent(e, atStart: false)
+            }
+        }
+    }
+
+    /// A double-click handed straight to the view under the point (this instance is often not the active app).
+    static func directDoubleClick(_ window: NSWindow, atTopLeft p: CGPoint) {
+        let height = window.contentView?.bounds.height ?? 0
+        let location = NSPoint(x: p.x, y: height - p.y)
+        guard let hit = window.contentView?.superview?.hitTest(location) else { return }
+        for n in 1...2 {
+            guard let down = NSEvent.mouseEvent(with: .leftMouseDown, location: location, modifierFlags: [],
+                                                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                                context: nil, eventNumber: 0, clickCount: n, pressure: 1),
+                  let up = NSEvent.mouseEvent(with: .leftMouseUp, location: location, modifierFlags: [],
+                                              timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                              context: nil, eventNumber: 0, clickCount: n, pressure: 1) else { continue }
+            hit.mouseDown(with: down)
+            hit.mouseUp(with: up)
+        }
+    }
+
+    static func menuItem(_ title: String, in menu: NSMenu?) -> NSMenuItem? {
+        for item in menu?.items ?? [] {
+            if item.title == title { return item }
+            if let found = menuItem(title, in: item.submenu) { return found }
+        }
+        return nil
+    }
+
+    static func rename(_ window: NSWindow) async -> String {
+        guard let model = AppDelegate.model, let project = model.store.selectedProject,
+              let tab = project.tabs.first(where: { !$0.isNewWork }) else { return "no tab\n" }
+        var out = "== RENAME (keyWindow=\(NSApp.keyWindow === window))\n"
+        let height = window.contentView?.bounds.height ?? 0
+        let emptySidebar = CGPoint(x: 100, y: height - 60)
+        let tabFrame = ProbeFrames.frames["tab-\(tab.id.uuidString.prefix(4))"] ?? .zero
+        let rowFrame = ProbeFrames.frames["row-\(project.id.uuidString.prefix(4))"] ?? .zero
+        let starts: [(String, () -> Void)] = [
+            ("tab double-click", { directDoubleClick(window, atTopLeft: CGPoint(x: tabFrame.minX + 30, y: tabFrame.midY)) }),
+            ("tab menu item", {
+                if let item = menuItem(L10n.renameTabMenu, in: NSApp.mainMenu), let menu = item.menu {
+                    menu.performActionForItem(at: menu.index(of: item))
+                }
+            }),
+            ("tab pencil action", { model.beginRename(tabID: tab.id) }),
+            ("project double-click", { directDoubleClick(window, atTopLeft: CGPoint(x: rowFrame.minX + 30, y: rowFrame.midY)) }),
+            ("project menu item", {
+                if let item = menuItem(L10n.renameProjectMenu, in: NSApp.mainMenu), let menu = item.menu {
+                    menu.performActionForItem(at: menu.index(of: item))
+                }
+            }),
+        ]
+        let ends: [(String, CGPoint)] = [("empty sidebar", emptySidebar), ("the terminal", CGPoint(x: 800, y: 500))]
+        for (index, (name, start)) in starts.enumerated() {
+            let (endName, endPoint) = ends[index % ends.count]
+            start()
+            try? await Task.sleep(for: .milliseconds(600))
+            out += "  \(name): " + renameState(window) + "\n"
+            press(window, "v", keyCode: 9); press(window, "7", keyCode: 26)
+            try? await Task.sleep(for: .milliseconds(300))
+            out += "    typed 'v7': " + renameState(window) + "\n"
+            postClick(window, atTopLeft: endPoint)
+            try? await Task.sleep(for: .milliseconds(600))
+            out += "    click on \(endName): " + renameState(window) + "\n"
+        }
+        return out
+    }
+
     static func promptState(_ window: NSWindow) -> String {
         let model = AppDelegate.model
         let text = model?.activeTab.map { model!.draft(for: $0.id).prompt } ?? "-"

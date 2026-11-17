@@ -122,10 +122,6 @@ enum L10n {
         String.localizedStringWithFormat(NSLocalizedString("renameAccessible", comment: ""), a0)
     }
 
-    static func renameProjectAccessible(_ a0: String) -> String {
-        String.localizedStringWithFormat(NSLocalizedString("renameProjectAccessible", comment: ""), a0)
-    }
-
     static func closeAccessible(_ a0: String) -> String {
         String.localizedStringWithFormat(NSLocalizedString("closeAccessible", comment: ""), a0)
     }
