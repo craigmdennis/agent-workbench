@@ -8,6 +8,8 @@ struct ClosedTab: Codable, Equatable, Hashable, Sendable {
     var branch: String?
     var kind: FolderKind
     var sessionID: String
+    /// The session's last `/rename` title the tab had taken (decision 85).
+    var claudeTitle: String?
 }
 
 /// One Closed work row (C2).
@@ -125,10 +127,12 @@ enum ClosedWork {
     /// default branch, the main checkout and removed rows are never listed.
     static func list(_ context: Context) -> [ClosedWorkItem] {
         var items = context.stored.map { stored in
-            ClosedWorkItem(kind: stored.kind == .folder ? .folder : .mainCheckout, name: stored.name,
-                           folderPath: stored.folderPath, branch: stored.branch,
-                           session: context.sessions.session(id: stored.sessionID, in: stored.folderPath),
-                           storedSessionID: stored.sessionID)
+            let session = context.sessions.session(id: stored.sessionID, in: stored.folderPath)
+            // A `/rename` after the tab closed names the row (decision 85).
+            let name = ClaudeTitle.resolve(latest: session?.customTitle, seen: stored.claudeTitle, name: stored.name).name
+            return ClosedWorkItem(kind: stored.kind == .folder ? .folder : .mainCheckout, name: name,
+                                  folderPath: stored.folderPath, branch: stored.branch,
+                                  session: session, storedSessionID: stored.sessionID)
         }
         if let root = Git.repositoryRoot(of: context.projectFolder) {
             items += gitItems(root: root, context: context).filter { !context.removed.contains($0.id) }
@@ -166,8 +170,10 @@ enum ClosedWork {
             }
             let folder = inside.isEmpty ? worktree.path : (worktree.path as NSString).appendingPathComponent(inside)
             let lastCommit = worktree.branch.flatMap { commitDates[$0] } ?? headDate(in: worktree.path)
-            items.append(ClosedWorkItem(kind: .worktree, name: name, folderPath: folder, worktreePath: worktree.path,
-                                        branch: worktree.branch, session: context.sessions.newest(in: folder),
+            let session = context.sessions.newest(in: folder)
+            // The session's `/rename` title names the row (decision 85).
+            items.append(ClosedWorkItem(kind: .worktree, name: session?.customTitle ?? name, folderPath: folder,
+                                        worktreePath: worktree.path, branch: worktree.branch, session: session,
                                         lastCommit: lastCommit))
         }
 

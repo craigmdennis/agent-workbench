@@ -135,6 +135,22 @@ final class ClosedWorkTests {
         #expect(list(repo, stored: [gone]).first?.session == nil)
     }
 
+    @Test func `A session's /rename title names its row, unless a later Workbench rename stays`() throws {
+        let repo = makeRepo()
+        let titleLine = #"{"type":"custom-title","customTitle":"Release notes v2","sessionId":"s"}"#
+        let id = UUID().uuidString.lowercased()
+        try writeSession(id, in: repo, lines: [userLine("Release notes"), titleLine])
+        let unseen = ClosedTab(name: "release-notes", folderPath: repo, branch: "main", kind: .mainCheckout, sessionID: id)
+        #expect(list(repo, stored: [unseen]).first?.name == "Release notes v2")
+        let renamedLater = ClosedTab(name: "Mine", folderPath: repo, branch: "main", kind: .mainCheckout, sessionID: id,
+                                     claudeTitle: "Release notes v2")
+        #expect(list(repo, stored: [renamedLater]).first?.name == "Mine")
+
+        let path = worktree("add-steer", in: repo, commits: 1)
+        try writeSession(UUID().uuidString.lowercased(), in: path, lines: [userLine("Steer"), titleLine])
+        #expect(list(repo).first { $0.kind == .worktree }?.name == "Release notes v2")
+    }
+
     @Test func `A folder with no git repository lists its stored rows only`() throws {
         let folder = root.appendingPathComponent("notes").path
         try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)

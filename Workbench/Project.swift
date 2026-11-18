@@ -46,9 +46,11 @@ struct WorkTab: Identifiable, Codable, Equatable, Hashable, Sendable {
     var kind: FolderKind?
     /// The Claude session the tab started or resumed (`--session-id`, `--resume`).
     var sessionID: String?
+    /// The session's last `/rename` title the tab has taken (decision 85).
+    var claudeTitle: String?
 
     init(id: UUID = UUID(), name: String = "", folderPath: String? = nil, branch: String? = nil,
-         agent: TabAgent = .terminal, kind: FolderKind? = nil, sessionID: String? = nil) {
+         agent: TabAgent = .terminal, kind: FolderKind? = nil, sessionID: String? = nil, claudeTitle: String? = nil) {
         self.id = id
         self.name = name
         self.folderPath = folderPath
@@ -56,6 +58,7 @@ struct WorkTab: Identifiable, Codable, Equatable, Hashable, Sendable {
         self.agent = agent
         self.kind = kind
         self.sessionID = sessionID
+        self.claudeTitle = claudeTitle
     }
 
     var isNewWork: Bool { folderPath == nil }
@@ -277,6 +280,18 @@ extension ProjectStore {
         }
     }
 
+    /// Claude's `/rename` (decision 85): the tab takes the session's title as a
+    /// rename in Workbench would; the worktree and branch keep their names.
+    /// Returns whether the name changed.
+    @discardableResult
+    mutating func applyClaudeTitle(_ title: String, toTab tabID: UUID) -> Bool {
+        guard let tab = tab(tabID) else { return false }
+        let next = ClaudeTitle.resolve(latest: title, seen: tab.claudeTitle, name: tab.name)
+        guard next.name != tab.name || next.seen != tab.claudeTitle else { return false }
+        updateTab(tabID) { $0.name = next.name; $0.claudeTitle = next.seen }
+        return true
+    }
+
     /// Removes the tab. The tab to its left is selected, or the first one when
     /// it was the first; a project left with no tab gets a new-work tab (S11).
     mutating func closeTab(_ tabID: UUID) {
@@ -323,5 +338,19 @@ extension ProjectStore {
     func mainCheckoutTab(in projectID: UUID, excluding tabID: UUID) -> WorkTab? {
         projects.first { $0.id == projectID }?
             .tabs.first { $0.id != tabID && $0.kind == .mainCheckout }
+    }
+}
+
+/// Which name wins between Claude's `/rename` and a rename in Workbench
+/// (decision 85). A session's `custom-title` lines carry no time, and Claude
+/// writes the same line again on every resume, so a title counts as a new
+/// rename only when it differs from the last one the tab took. A new title is
+/// newer than any earlier Workbench rename and wins; a repeated one leaves a
+/// later Workbench rename in place.
+enum ClaudeTitle {
+    static func resolve(latest: String?, seen: String?, name: String) -> (name: String, seen: String?) {
+        guard let latest = latest?.trimmingCharacters(in: .whitespacesAndNewlines), !latest.isEmpty,
+              latest != seen else { return (name, seen) }
+        return (latest, latest)
     }
 }

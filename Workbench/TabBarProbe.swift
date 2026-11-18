@@ -50,6 +50,11 @@ struct TabBarProbe: NSViewRepresentable {
                 try? (launch + (await Probe.close(how, window, model))).write(toFile: path, atomically: true, encoding: .utf8)
                 return
             }
+            // `-probeClaudeTitle YES` (on C10): `/rename` lines appended to the tabs' session files.
+            if UserDefaults.standard.bool(forKey: "probeClaudeTitle") {
+                try? (launch + (await Probe.claudeTitle())).write(toFile: path, atomically: true, encoding: .utf8)
+                return
+            }
             // `-probeRename YES` (on S8): each way to start a rename, then a click outside with no click into the field.
             if UserDefaults.standard.bool(forKey: "probeRename"), let window = view.window {
                 try? (launch + (await Probe.rename(window))).write(toFile: path, atomically: true, encoding: .utf8)
@@ -128,6 +133,50 @@ extension AppModel {
 }
 
 @MainActor private enum Probe {
+    static func claudeTitle() async -> String {
+        guard let model = AppDelegate.model, let project = model.store.selectedProject else { return "no project\n" }
+        let claudeTabs = project.tabs.filter { $0.agent == .claude && $0.sessionID != nil }
+        guard claudeTabs.count >= 2 else { return "fewer than two Claude tabs\n" }
+        func names() -> String {
+            (model.store.selectedProject?.tabs ?? []).map { "\($0.name) [claudeTitle=\($0.claudeTitle ?? "-") branch=\($0.branch ?? "-")]" }
+                .joined(separator: ", ")
+        }
+        func titleLine(_ title: String, _ id: String) -> Data {
+            Data("{\"type\":\"custom-title\",\"customTitle\":\"\(title)\",\"sessionId\":\"\(id)\"}\n".utf8)
+        }
+        func append(_ data: Data, to file: URL) {
+            guard let handle = try? FileHandle(forWritingTo: file) else { return }
+            _ = try? handle.seekToEnd(); try? handle.write(contentsOf: data); try? handle.close()
+        }
+        var out = "== CLAUDE TITLE\n  start: " + names() + "\n"
+        let one = claudeTabs[0], two = claudeTabs[1]
+        let fileOne = model.sessions.file(id: one.sessionID!, in: one.folderPath!)
+        out += "  tab 1 session file exists=\(fileOne != nil)\n"
+        if let fileOne {
+            append(titleLine("Building Workbench", one.sessionID!), to: fileOne)
+            try? await Task.sleep(for: .seconds(1))
+            out += "  appended custom-title 'Building Workbench' to tab 1: " + names() + "\n"
+            model.commitRename(tabID: one.id, name: "Renamed in Workbench")
+            try? await Task.sleep(for: .milliseconds(300))
+            out += "  Workbench rename of tab 1: " + names() + "\n"
+            append(titleLine("Building Workbench", one.sessionID!), to: fileOne)   // Claude repeats it on resume
+            try? await Task.sleep(for: .seconds(1))
+            out += "  same title appended again: " + names() + "\n"
+            append(Data("{\"type\":\"ai-title\",\"aiTitle\":\"An AI guess\",\"sessionId\":\"x\"}\n".utf8), to: fileOne)
+            try? await Task.sleep(for: .seconds(1))
+            out += "  ai-title appended: " + names() + "\n"
+        }
+        let fileTwo = model.sessions.expectedFile(id: two.sessionID!, in: two.folderPath!)
+        out += "  tab 2 session file exists=\(FileManager.default.fileExists(atPath: fileTwo.path))\n"
+        try? FileManager.default.createDirectory(at: fileTwo.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? Data("{\"type\":\"user\"}\n".utf8).write(to: fileTwo)
+        try? await Task.sleep(for: .milliseconds(500))
+        append(titleLine("Late session", two.sessionID!), to: fileTwo)
+        try? await Task.sleep(for: .seconds(1))
+        out += "  tab 2's file created, then custom-title 'Late session': " + names() + "\n"
+        return out
+    }
+
     static func renameState(_ window: NSWindow) -> String {
         guard let model = AppDelegate.model else { return "-" }
         var line = "responder=\(window.firstResponder.map { "\(type(of: $0))" } ?? "nil")"

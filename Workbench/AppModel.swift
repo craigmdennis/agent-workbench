@@ -119,6 +119,8 @@ final class AppModel: GhosttyRuntimeDelegate {
     let sessions: ClaudeSessions
     @ObservationIgnored private var closedWorkGeneration: [UUID: Int] = [:]
 
+    /// Session-file watchers for `/rename`, by tab (decision 85).
+    @ObservationIgnored private var titleWatchers: [UUID: (file: URL, watcher: SessionTitleWatcher)] = [:]
     private let commands: [UUID: String]
     /// The line typed into a starting agent's shell: the launch with its prompt, or a resume.
     @ObservationIgnored private var commandLines: [UUID: String] = [:]
@@ -167,6 +169,7 @@ final class AppModel: GhosttyRuntimeDelegate {
             startSurface(for: tab)
         }
         offerResume()
+        syncTitleWatchers()
         if let id = store.selectedProjectID { refreshClosedWork(of: id) }
         applySelection()
         // Again once the terminals are in the window, so the selected one has
@@ -588,7 +591,7 @@ final class AppModel: GhosttyRuntimeDelegate {
            let folder = tab.folderPath, let kind = tab.kind, kind != .worktree,
            sessions.exists(id: sessionID, in: folder) {
             store.addClosedTab(ClosedTab(name: tab.name, folderPath: folder, branch: tab.branch, kind: kind,
-                                         sessionID: sessionID), to: project.id)
+                                         sessionID: sessionID, claudeTitle: tab.claudeTitle), to: project.id)
         }
         if let tab = store.tab(tabID), tab.kind == .worktree, let branch = tab.branch {
             store.restoreClosedWork(branch: branch, in: project.id)
@@ -757,6 +760,8 @@ final class AppModel: GhosttyRuntimeDelegate {
         store.updateTab(tabID) {
             $0.name = name; $0.folderPath = folder; $0.branch = item.branch
             $0.kind = kind; $0.agent = agent; $0.sessionID = sessionID
+            // The row's name already holds the session's `/rename` title, if any.
+            $0.claudeTitle = sessionID == nil ? nil : item.session?.customTitle
         }
         commandLines[tabID] = line
         persist()
@@ -867,8 +872,38 @@ final class AppModel: GhosttyRuntimeDelegate {
     // MARK: - Persistence
 
     func persist() {
+        syncTitleWatchers()
         guard persistsStore else { return }
         try? ProjectPersistence.saveStore(store)
+    }
+
+    // MARK: - Claude's /rename (decision 85)
+
+    /// One watcher per open Claude tab with a session, for its session file.
+    /// A tab that closes, or whose session changes, drops its watcher.
+    private func syncTitleWatchers() {
+        var wanted: [UUID: URL] = [:]
+        for tab in store.allTabs where tab.agent == .claude {
+            guard let sessionID = tab.sessionID, let folder = tab.folderPath else { continue }
+            wanted[tab.id] = sessions.file(id: sessionID, in: folder) ?? sessions.expectedFile(id: sessionID, in: folder)
+        }
+        for (id, watcher) in titleWatchers where wanted[id] != watcher.file {
+            watcher.watcher.stop()
+            titleWatchers[id] = nil
+        }
+        for (id, file) in wanted where titleWatchers[id] == nil {
+            let watcher = SessionTitleWatcher(file: file) { [weak self] title in
+                Task { @MainActor in self?.applyClaudeTitle(title, toTab: id) }
+            }
+            titleWatchers[id] = (file, watcher)
+        }
+    }
+
+    /// The tab takes the title as a Workbench rename would, stored and shown.
+    /// A Workbench rename does not write to Claude's session file.
+    func applyClaudeTitle(_ title: String, toTab tabID: UUID) {
+        guard store.applyClaudeTitle(title, toTab: tabID) else { return }
+        persist()
     }
 
     // MARK: - S12 / open configuration
