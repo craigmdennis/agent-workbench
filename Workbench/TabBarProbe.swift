@@ -50,6 +50,11 @@ struct TabBarProbe: NSViewRepresentable {
                 try? (launch + (await Probe.close(how, window, model))).write(toFile: path, atomically: true, encoding: .utf8)
                 return
             }
+            // `-probeRealClaude YES` (on S2): a real `claude` launched by Workbench, then `/rename Probe` typed into it.
+            if UserDefaults.standard.bool(forKey: "probeRealClaude") {
+                try? (launch + (await Probe.realClaude())).write(toFile: path, atomically: true, encoding: .utf8)
+                return
+            }
             // `-probeClaudeTitle YES` (on C10): `/rename` lines appended to the tabs' session files.
             if UserDefaults.standard.bool(forKey: "probeClaudeTitle") {
                 try? (launch + (await Probe.claudeTitle())).write(toFile: path, atomically: true, encoding: .utf8)
@@ -133,47 +138,77 @@ extension AppModel {
 }
 
 @MainActor private enum Probe {
-    static func claudeTitle() async -> String {
-        guard let model = AppDelegate.model, let project = model.store.selectedProject else { return "no project\n" }
-        let claudeTabs = project.tabs.filter { $0.agent == .claude && $0.sessionID != nil }
-        guard claudeTabs.count >= 2 else { return "fewer than two Claude tabs\n" }
-        func names() -> String {
-            (model.store.selectedProject?.tabs ?? []).map { "\($0.name) [claudeTitle=\($0.claudeTitle ?? "-") branch=\($0.branch ?? "-")]" }
-                .joined(separator: ", ")
+    static func realClaude() async -> String {
+        guard let model = AppDelegate.model, let tab = model.activeTab, tab.isNewWork else { return "no new-work tab\n" }
+        func state() -> String {
+            let t = model.store.tab(tab.id)
+            return "name=\(t?.name ?? "-") claudeTitle=\(t?.claudeTitle ?? "-") session=\(t?.sessionID ?? "-") phase=\(t.map { "\(model.phase(of: $0))" } ?? "-")"
         }
-        func titleLine(_ title: String, _ id: String) -> Data {
-            Data("{\"type\":\"custom-title\",\"customTitle\":\"\(title)\",\"sessionId\":\"\(id)\"}\n".utf8)
+        func type(_ text: String) {
+            guard let surface = model.surfaces[tab.id]?.ghosttySurface else { return }
+            let action = "text:" + text
+            _ = action.withCString { ghostty_surface_binding_action(surface, $0, UInt(action.utf8.count)) }
         }
-        func append(_ data: Data, to file: URL) {
-            guard let handle = try? FileHandle(forWritingTo: file) else { return }
-            _ = try? handle.seekToEnd(); try? handle.write(contentsOf: data); try? handle.close()
-        }
-        var out = "== CLAUDE TITLE\n  start: " + names() + "\n"
-        let one = claudeTabs[0], two = claudeTabs[1]
-        let fileOne = model.sessions.file(id: one.sessionID!, in: one.folderPath!)
-        out += "  tab 1 session file exists=\(fileOne != nil)\n"
-        if let fileOne {
-            append(titleLine("Building Workbench", one.sessionID!), to: fileOne)
-            try? await Task.sleep(for: .seconds(1))
-            out += "  appended custom-title 'Building Workbench' to tab 1: " + names() + "\n"
-            model.commitRename(tabID: one.id, name: "Renamed in Workbench")
-            try? await Task.sleep(for: .milliseconds(300))
-            out += "  Workbench rename of tab 1: " + names() + "\n"
-            append(titleLine("Building Workbench", one.sessionID!), to: fileOne)   // Claude repeats it on resume
-            try? await Task.sleep(for: .seconds(1))
-            out += "  same title appended again: " + names() + "\n"
-            append(Data("{\"type\":\"ai-title\",\"aiTitle\":\"An AI guess\",\"sessionId\":\"x\"}\n".utf8), to: fileOne)
-            try? await Task.sleep(for: .seconds(1))
-            out += "  ai-title appended: " + names() + "\n"
-        }
-        let fileTwo = model.sessions.expectedFile(id: two.sessionID!, in: two.folderPath!)
-        out += "  tab 2 session file exists=\(FileManager.default.fileExists(atPath: fileTwo.path))\n"
-        try? FileManager.default.createDirectory(at: fileTwo.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? Data("{\"type\":\"user\"}\n".utf8).write(to: fileTwo)
-        try? await Task.sleep(for: .milliseconds(500))
-        append(titleLine("Late session", two.sessionID!), to: fileTwo)
+        model.drafts[tab.id, default: NewWorkDraft()].createWorktree = false
+        model.drafts[tab.id, default: NewWorkDraft()].prompt = ""
+        model.launch(tabID: tab.id, agent: .claude)
+        var out = "== REAL CLAUDE\n  launched: \(state())\n"
+        for _ in 0..<40 where model.surfaces[tab.id] == nil { try? await Task.sleep(for: .milliseconds(250)) }
+        try? await Task.sleep(for: .seconds(10))
+        out += "  claude up (10 s): \(state())\n"
+        type("\\r")            // accepts the folder trust question, if Claude asks it
+        try? await Task.sleep(for: .seconds(4))
+        type("/rename Probe")
         try? await Task.sleep(for: .seconds(1))
-        out += "  tab 2's file created, then custom-title 'Late session': " + names() + "\n"
+        type("\\r")
+        try? await Task.sleep(for: .seconds(5))
+        out += "  after /rename Probe: \(state())\n"
+        if let folder = model.store.tab(tab.id)?.folderPath, let id = model.store.tab(tab.id)?.sessionID {
+            let directory = model.sessions.directory(for: folder)
+            let file = directory.appendingPathComponent("\(id).jsonl")
+            out += "  session file \(directory.lastPathComponent)/\(id.prefix(8)).jsonl exists=\(FileManager.default.fileExists(atPath: file.path))\n"
+            if let text = try? String(contentsOf: file, encoding: .utf8) {
+                out += "  custom-title lines: " + text.split(separator: "\n").filter { $0.contains("custom-title") }.joined(separator: " | ") + "\n"
+            }
+        }
+        type("/exit")
+        try? await Task.sleep(for: .seconds(1))
+        type("\\r")
+        try? await Task.sleep(for: .seconds(3))
+        out += "  after /exit: \(state())\n"
+        return out
+    }
+
+    /// A session started by hand in tab 1's folder, written in Claude's own
+    /// session folder, then a `/rename` line; the folder is removed after if
+    /// the probe created it.
+    static func claudeTitle() async -> String {
+        guard let model = AppDelegate.model, let project = model.store.selectedProject,
+              let tab = project.tabs.first(where: { $0.agent == .claude && !$0.isNewWork }), let folder = tab.folderPath
+        else { return "no Claude tab\n" }
+        func state() -> String {
+            let t = model.store.tab(tab.id)
+            return "name=\(t?.name ?? "-") claudeTitle=\(t?.claudeTitle ?? "-") session=\(t?.sessionID ?? "-") branch=\(t?.branch ?? "-")"
+        }
+        let directory = model.sessions.directory(for: folder)
+        let existed = FileManager.default.fileExists(atPath: directory.path)
+        let id = UUID().uuidString.lowercased()
+        let file = directory.appendingPathComponent("\(id).jsonl")
+        var out = "== CLAUDE TITLE\n  start: \(state())\n  session folder \(directory.lastPathComponent) existed=\(existed)\n"
+        try? await Task.sleep(for: .milliseconds(500))
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try? Data("{\"type\":\"mode\",\"mode\":\"normal\",\"sessionId\":\"\(id)\"}\n".utf8).write(to: file)
+        try? await Task.sleep(for: .seconds(1))
+        out += "  session \(id.prefix(8)) started by hand: \(state())\n"
+        if let handle = try? FileHandle(forWritingTo: file) {
+            _ = try? handle.seekToEnd()
+            try? handle.write(contentsOf: Data("{\"type\":\"custom-title\",\"customTitle\":\"Probe\",\"sessionId\":\"\(id)\"}\n".utf8))
+            try? handle.close()
+        }
+        try? await Task.sleep(for: .seconds(1))
+        out += "  custom-title 'Probe' appended: \(state())\n"
+        if existed { try? FileManager.default.removeItem(at: file) } else { try? FileManager.default.removeItem(at: directory) }
+        out += "  cleaned up: folder exists=\(FileManager.default.fileExists(atPath: directory.path)) file exists=\(FileManager.default.fileExists(atPath: file.path))\n"
         return out
     }
 

@@ -120,7 +120,9 @@ final class AppModel: GhosttyRuntimeDelegate {
     @ObservationIgnored private var closedWorkGeneration: [UUID: Int] = [:]
 
     /// Session-file watchers for `/rename`, by tab (decision 85).
-    @ObservationIgnored private var titleWatchers: [UUID: (file: URL, watcher: SessionTitleWatcher)] = [:]
+    @ObservationIgnored private var titleWatchers: [UUID: (adoptSince: Date?, watcher: SessionTitleWatcher)] = [:]
+    /// When each tab's terminal started this launch: sessions started after it are the tab's (decision 88).
+    @ObservationIgnored private var terminalStarted: [UUID: Date] = [:]
     private let commands: [UUID: String]
     /// The line typed into a starting agent's shell: the launch with its prompt, or a resume.
     @ObservationIgnored private var commandLines: [UUID: String] = [:]
@@ -261,11 +263,15 @@ final class AppModel: GhosttyRuntimeDelegate {
         }
         surfaceView.ghosttySurface = surface
         surfaces[tab.id] = surfaceView
+        terminalStarted[tab.id] = Date()
         tabPhases[tab.id] = .running
         applySelection()
+        syncTitleWatchers()
     }
 
     private func freeSurface(for tabID: UUID) {
+        terminalStarted[tabID] = nil
+        defer { syncTitleWatchers() }
         guard let surfaceView = surfaces.removeValue(forKey: tabID) else { return }
         if let surface = surfaceView.ghosttySurface {
             ghostty_surface_free(surface)
@@ -879,24 +885,49 @@ final class AppModel: GhosttyRuntimeDelegate {
 
     // MARK: - Claude's /rename (decision 85)
 
-    /// One watcher per open Claude tab with a session, for its session file.
-    /// A tab that closes, or whose session changes, drops its watcher.
+    /// One watcher per tab with a running terminal, on the folder Claude writes
+    /// the tab's sessions to (decision 88). It follows the tab's own session;
+    /// when the tab is the only open tab in its folder, it also follows a
+    /// session started there since the terminal started, as a `claude` typed by
+    /// hand, so its `/rename` names the tab. A tab that closes drops its watcher.
     private func syncTitleWatchers() {
-        var wanted: [UUID: URL] = [:]
-        for tab in store.allTabs where tab.agent == .claude {
-            guard let sessionID = tab.sessionID, let folder = tab.folderPath else { continue }
-            wanted[tab.id] = sessions.file(id: sessionID, in: folder) ?? sessions.expectedFile(id: sessionID, in: folder)
+        let running = store.allTabs.filter { surfaces[$0.id] != nil && $0.folderPath != nil }
+        let directories = Dictionary(uniqueKeysWithValues: running.map { ($0.id, sessions.directory(for: $0.folderPath!)) })
+        let tabsPerDirectory = Dictionary(grouping: directories.values, by: \.path).mapValues(\.count)
+        var wanted: [UUID: (directory: URL, adoptSince: Date?)] = [:]
+        for tab in running {
+            guard let directory = directories[tab.id] else { continue }
+            wanted[tab.id] = (directory, tabsPerDirectory[directory.path] == 1 ? terminalStarted[tab.id] : nil)
         }
-        for (id, watcher) in titleWatchers where wanted[id] != watcher.file {
-            watcher.watcher.stop()
+        for (id, entry) in titleWatchers
+        where wanted[id]?.directory != entry.watcher.directory || wanted[id]?.adoptSince != entry.adoptSince {
+            entry.watcher.stop()
             titleWatchers[id] = nil
         }
-        for (id, file) in wanted where titleWatchers[id] == nil {
-            let watcher = SessionTitleWatcher(file: file) { [weak self] title in
-                Task { @MainActor in self?.applyClaudeTitle(title, toTab: id) }
+        for tab in running {
+            guard let (directory, adoptSince) = wanted[tab.id] else { continue }
+            if let entry = titleWatchers[tab.id] {
+                entry.watcher.prefer(tab.sessionID)
+                continue
             }
-            titleWatchers[id] = (file, watcher)
+            let id = tab.id
+            let watcher = SessionTitleWatcher(directory: directory, preferredID: tab.sessionID, adoptSince: adoptSince,
+                                              onSession: { [weak self] session in
+                                                  Task { @MainActor in self?.adoptSession(session, forTab: id) }
+                                              },
+                                              onTitle: { [weak self] title in
+                                                  Task { @MainActor in self?.applyClaudeTitle(title, toTab: id) }
+                                              })
+            titleWatchers[id] = (adoptSince, watcher)
         }
+    }
+
+    /// A Claude tab follows a session started by hand in its folder, so Resume
+    /// and Closed work use it. A terminal tab only takes its `/rename`.
+    private func adoptSession(_ sessionID: String, forTab tabID: UUID) {
+        guard let tab = store.tab(tabID), tab.agent == .claude, tab.sessionID != sessionID else { return }
+        store.updateTab(tabID) { $0.sessionID = sessionID }
+        persist()
     }
 
     /// The tab takes the title as a Workbench rename would, stored and shown.

@@ -54,7 +54,8 @@ final class ClosedWorkTests {
     }
 
     private func writeSession(_ id: String, in folder: String, lines: [String], age: TimeInterval = 0) throws {
-        let directory = sessions.root.appendingPathComponent(ClaudeSessions.folderName(for: folder))
+        // As Claude writes it: under the real path (/private/var, not /var).
+        let directory = sessions.root.appendingPathComponent(ClaudeSessions.folderName(for: ClaudeSessions.realPath(folder)))
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let file = directory.appendingPathComponent("\(id).jsonl")
         try (lines.joined(separator: "\n") + "\n").write(to: file, atomically: true, encoding: .utf8)

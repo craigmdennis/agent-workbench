@@ -210,7 +210,11 @@ enum FixtureFactory {
     // MARK: - Closed work
 
     /// The fake Claude session folder: never the user's own.
-    static let sessions = ClaudeSessions(root: root.appendingPathComponent("claude-projects", isDirectory: true))
+    /// The made-up sessions the fixtures write. A real `claude` run in a
+    /// fixture tab writes to Claude's own folder, which Workbench also reads
+    /// and watches, so `/rename` works in a fixture (decision 88).
+    static let fixtureSessionsRoot = root.appendingPathComponent("claude-projects", isDirectory: true)
+    static let sessions = ClaudeSessions(root: ClaudeSessions.standard.root, extraRoots: [fixtureSessionsRoot])
 
     struct ClosedWorkFixture {
         let steerFolder: String
@@ -246,8 +250,8 @@ enum FixtureFactory {
 
     /// A fake session file, as Claude Code writes it, last run `daysAgo`.
     private static func writeSession(_ id: String, in folder: String, prompt: String, daysAgo: Double) {
-        let real = URL(fileURLWithPath: folder).resolvingSymlinksInPath().path
-        let directory = sessions.root.appendingPathComponent(ClaudeSessions.folderName(for: real), isDirectory: true)
+        let real = ClaudeSessions.realPath(folder)
+        let directory = fixtureSessionsRoot.appendingPathComponent(ClaudeSessions.folderName(for: real), isDirectory: true)
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let lines: [[String: Any]] = [
             ["type": "permission-mode", "sessionId": id],

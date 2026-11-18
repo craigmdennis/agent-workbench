@@ -13,7 +13,10 @@ struct ClaudeSession: Equatable, Sendable {
 /// `~/.claude/projects` (or `$CLAUDE_CONFIG_DIR/projects`), one `<id>.jsonl`
 /// per session. Reads the disk: call it off the main actor.
 struct ClaudeSessions: Sendable {
+    /// Where Claude writes its sessions, looked up first.
     let root: URL
+    /// More folders looked up after `root`: the fixtures' made-up sessions.
+    var extraRoots: [URL] = []
 
     static let standard: ClaudeSessions = {
         let environment = ProcessInfo.processInfo.environment
@@ -22,17 +25,56 @@ struct ClaudeSessions: Sendable {
         return ClaudeSessions(root: config.appendingPathComponent("projects", isDirectory: true))
     }()
 
-    /// The folder name Claude Code uses for a working directory: every
-    /// character that is not an ASCII letter or digit becomes `-`.
+    /// The folder name Claude Code (2.1.327) uses for a working directory,
+    /// as its own code makes it: each UTF-16 unit that is not an ASCII letter
+    /// or digit becomes `-`; a name over 200 units is cut there and ends in
+    /// `-` and a hash of the path in base 36.
     static func folderName(for path: String) -> String {
-        String(path.map { $0.isASCII && ($0.isLetter || $0.isNumber) ? $0 : "-" })
+        let units = path.utf16.map { unit -> UInt16 in
+            switch unit {
+            case 0x30...0x39, 0x41...0x5A, 0x61...0x7A: unit
+            default: 0x2D
+            }
+        }
+        let name = String(decoding: units, as: UTF16.self)
+        guard units.count > 200 else { return name }
+        var hash: Int32 = 0
+        for unit in path.utf16 { hash = (hash &<< 5) &- hash &+ Int32(unit) }
+        return String(name.prefix(200)) + "-" + String(abs(Int(hash)), radix: 36)
     }
 
-    /// The session directories for `folder`: as given, and with symlinks
-    /// resolved (`/var` is `/private/var`), since Claude records the real path.
+    /// The folder Claude writes `folder`'s sessions to: it records the real
+    /// path, with symlinks resolved (`/var` is `/private/var`).
+    func directory(for folder: String) -> URL {
+        root.appendingPathComponent(Self.folderName(for: Self.realPath(folder)), isDirectory: true)
+    }
+
+    /// The path as the kernel resolves it, as Claude records its working
+    /// directory: `realpath(3)`, which keeps `/private` (Foundation's
+    /// `resolvingSymlinksInPath` drops it). A part that does not exist yet is
+    /// kept as given after its real parent.
+    static func realPath(_ path: String) -> String {
+        var head = path
+        var tail: [String] = []
+        while !head.isEmpty {
+            if let resolved = realpath(head, nil) {
+                defer { free(resolved) }
+                return ([String(cString: resolved)] + tail.reversed()).joined(separator: "/")
+            }
+            guard head != "/" else { break }
+            tail.append((head as NSString).lastPathComponent)
+            head = (head as NSString).deletingLastPathComponent
+        }
+        return path
+    }
+
+    /// The session directories for `folder` in every root: as given, and with symlinks resolved.
     private func directories(for folder: String) -> [URL] {
-        let resolved = URL(fileURLWithPath: folder).resolvingSymlinksInPath().path
-        return Array(Set([folder, resolved])).map { root.appendingPathComponent(Self.folderName(for: $0)) }
+        let resolved = Self.realPath(folder)
+        let names = [resolved, folder].map(Self.folderName(for:))
+        var seen = Set<String>()
+        return ([root] + extraRoots).flatMap { root in names.map { root.appendingPathComponent($0, isDirectory: true) } }
+            .filter { seen.insert($0.path).inserted }
     }
 
     /// The session with `id` in `folder`, or nil when its file is gone.
@@ -54,13 +96,7 @@ struct ClaudeSessions: Sendable {
             .first { FileManager.default.fileExists(atPath: $0.path) }
     }
 
-    /// Where Claude writes the session's file for `folder` once it starts:
-    /// under the folder's real path, as Claude records it.
-    func expectedFile(id: String, in folder: String) -> URL {
-        let resolved = URL(fileURLWithPath: folder).resolvingSymlinksInPath().path
-        return root.appendingPathComponent(Self.folderName(for: resolved), isDirectory: true)
-            .appendingPathComponent("\(id).jsonl")
-    }
+
 
     /// The session that ran last in `folder`, if any.
     func newest(in folder: String) -> ClaudeSession? {

@@ -1,73 +1,132 @@
 import Foundation
 
-/// Watches one Claude session file for `/rename` (decision 85). When it
-/// starts, it reports the file's latest `custom-title`; afterwards it reads
-/// only the bytes appended since, and reports each new `custom-title` line.
-/// Until Claude writes the file, it watches the nearest folder above it that
-/// exists, and starts on the file when it appears. A file-system watch, no
-/// polling. Calls `onTitle` on its own queue.
+/// Watches a tab's Claude session folder for `/rename` (decisions 85, 88).
+///
+/// It follows one session file: the tab's own session, or, when `adoptSince`
+/// is set, the newest session started in the folder since then, such as a
+/// `claude` the user typed by hand or the new session after `/clear`. Of
+/// those, the file written last wins. When it starts following a file it
+/// reports the file's latest `custom-title`; afterwards it reads only the
+/// bytes appended since, and reports each new `custom-title` line. Until the
+/// folder exists it watches the nearest folder above it. A file-system watch,
+/// no polling. Calls `onSession` and `onTitle` on its own queue.
 final class SessionTitleWatcher: @unchecked Sendable {
-    private let file: URL
+    let directory: URL
+    private let adoptSince: Date?
+    private let onSession: @Sendable (String) -> Void
     private let onTitle: @Sendable (String) -> Void
     private let queue = DispatchQueue(label: "Workbench.SessionTitleWatcher")
     // Confined to `queue`.
-    private var source: DispatchSourceFileSystemObject?
-    private var watchingFile = false
+    private var preferredID: String?
+    private var folderSource: DispatchSourceFileSystemObject?
+    private var watchedFolder: String?
+    private var fileSource: DispatchSourceFileSystemObject?
+    private var target: String?
     private var offset: UInt64 = 0
     private var partialLine = Data()
 
-    init(file: URL, onTitle: @escaping @Sendable (String) -> Void) {
-        self.file = file
+    init(directory: URL, preferredID: String?, adoptSince: Date?,
+         onSession: @escaping @Sendable (String) -> Void = { _ in },
+         onTitle: @escaping @Sendable (String) -> Void) {
+        self.directory = directory
+        self.adoptSince = adoptSince
+        self.onSession = onSession
         self.onTitle = onTitle
-        queue.async { self.watch() }
+        queue.async {
+            self.preferredID = preferredID
+            self.rescan()
+        }
+    }
+
+    /// The tab's own session changed, as after Resume.
+    func prefer(_ id: String?) {
+        queue.async {
+            guard id != nil, id != self.preferredID else { return }
+            self.preferredID = id
+            self.rescan()
+        }
     }
 
     func stop() {
         queue.async {
-            self.source?.cancel()
-            self.source = nil
+            self.folderSource?.cancel()
+            self.fileSource?.cancel()
+            self.folderSource = nil
+            self.fileSource = nil
         }
     }
 
-    deinit { source?.cancel() }
+    deinit {
+        folderSource?.cancel()
+        fileSource?.cancel()
+    }
 
-    /// Watches the file if it exists, or else the nearest existing folder above it.
-    private func watch() {
-        source?.cancel()
-        source = nil
+    // MARK: - Watching
+
+    private func rescan() {
         let manager = FileManager.default
-        var target = file
-        while !manager.fileExists(atPath: target.path), target.path != "/" {
-            target = target.deletingLastPathComponent()
+        var folder = directory
+        while !manager.fileExists(atPath: folder.path), folder.path != "/" {
+            folder = folder.deletingLastPathComponent()
         }
-        let descriptor = open(target.path, O_EVTONLY)
-        guard descriptor >= 0 else { return }
-        watchingFile = target == file
-        if watchingFile {
-            offset = (try? manager.attributesOfItem(atPath: file.path)[.size] as? UInt64) ?? 0
-            partialLine = Data()
-            if let title = ClaudeSessions.latestCustomTitle(in: file) { onTitle(title) }
+        if watchedFolder != folder.path {
+            folderSource?.cancel()
+            folderSource = source(on: folder.path, events: [.write, .delete, .rename]) { [weak self] in self?.rescan() }
+            watchedFolder = folder.path
+            // The folder may have appeared between the check and the watch.
+            if folder != directory, manager.fileExists(atPath: directory.path) { rescan(); return }
         }
-        let source = DispatchSource.makeFileSystemObjectSource(
-            fileDescriptor: descriptor, eventMask: [.write, .extend, .delete, .rename], queue: queue)
-        source.setEventHandler { [weak self] in self?.changed() }
-        source.setCancelHandler { close(descriptor) }
-        self.source = source
-        source.resume()
-        // The file may have appeared between the check and the watch.
-        if !watchingFile, manager.fileExists(atPath: file.path) { watch() }
+        let next = folder == directory ? chooseFile() : nil
+        if next?.path != target { follow(next) }
     }
 
-    private func changed() {
-        guard let source else { return }
-        let events = source.data
-        guard watchingFile else {
-            // A folder changed: the file, or a folder on the way to it, may exist now.
-            watch()
-            return
+    /// The tab's session file, or a session started in the folder since
+    /// `adoptSince`: of those, the one written last.
+    private func chooseFile() -> URL? {
+        let manager = FileManager.default
+        var candidates: [URL] = []
+        if let id = preferredID {
+            let file = directory.appendingPathComponent("\(id).jsonl")
+            if manager.fileExists(atPath: file.path) { candidates.append(file) }
         }
-        if !events.isDisjoint(with: [.delete, .rename]) {
-            watch()
+        if let adoptSince,
+           let files = try? manager.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.creationDateKey]) {
+            candidates += files.filter { file in
+                file.pathExtension == "jsonl" && UUID(uuidString: file.deletingPathExtension().lastPathComponent) != nil
+                    && (date(file, .creationDateKey) ?? .distantPast) >= adoptSince
+            }
+        }
+        return candidates.max { (date($0, .contentModificationDateKey) ?? .distantPast) < (date($1, .contentModificationDateKey) ?? .distantPast) }
+    }
+
+    private func date(_ file: URL, _ key: URLResourceKey) -> Date? {
+        let values = try? file.resourceValues(forKeys: [key])
+        return key == .creationDateKey ? values?.creationDate : values?.contentModificationDate
+    }
+
+    private func follow(_ file: URL?) {
+        fileSource?.cancel()
+        fileSource = nil
+        target = file?.path
+        guard let file else { return }
+        offset = (try? FileManager.default.attributesOfItem(atPath: file.path)[.size] as? UInt64) ?? 0
+        partialLine = Data()
+        let id = file.deletingPathExtension().lastPathComponent
+        if id != preferredID {
+            preferredID = id
+            onSession(id)
+        }
+        if let title = ClaudeSessions.latestCustomTitle(in: file) { onTitle(title) }
+        fileSource = source(on: file.path, events: [.write, .extend, .delete, .rename]) { [weak self] in
+            self?.fileChanged()
+        }
+    }
+
+    private func fileChanged() {
+        guard let fileSource else { return }
+        if !fileSource.data.isDisjoint(with: [.delete, .rename]) {
+            follow(nil)
+            rescan()
             return
         }
         readAppended()
@@ -75,7 +134,7 @@ final class SessionTitleWatcher: @unchecked Sendable {
 
     /// Reads the bytes after `offset` and reports each whole `custom-title` line.
     private func readAppended() {
-        guard let handle = try? FileHandle(forReadingFrom: file) else { return }
+        guard let target, let handle = FileHandle(forReadingAtPath: target) else { return }
         defer { try? handle.close() }
         let size = (try? handle.seekToEnd()) ?? offset
         if size < offset {   // the file was replaced by a shorter one
@@ -92,5 +151,16 @@ final class SessionTitleWatcher: @unchecked Sendable {
             if let title = ClaudeSessions.customTitle(inLine: Data(line)) { onTitle(title) }
         }
         partialLine = buffer
+    }
+
+    private func source(on path: String, events: DispatchSource.FileSystemEvent,
+                        handler: @escaping () -> Void) -> DispatchSourceFileSystemObject? {
+        let descriptor = open(path, O_EVTONLY)
+        guard descriptor >= 0 else { return nil }
+        let source = DispatchSource.makeFileSystemObjectSource(fileDescriptor: descriptor, eventMask: events, queue: queue)
+        source.setEventHandler(handler: handler)
+        source.setCancelHandler { close(descriptor) }
+        source.resume()
+        return source
     }
 }
