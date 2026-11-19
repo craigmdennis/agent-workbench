@@ -10,6 +10,8 @@ protocol GhosttyRuntimeDelegate: AnyObject {
     func ghosttyNewTab()
     func ghosttyCloseTab()
     func ghosttyGotoTab(_ selection: TabSelection)
+    /// A terminal's view entered a window, so it can now take the keyboard.
+    func terminalDidMoveToWindow()
 }
 
 /// Hosts libghostty: initialises the library, loads the Ghostty configuration,

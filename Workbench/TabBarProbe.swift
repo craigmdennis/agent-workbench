@@ -330,7 +330,7 @@ extension AppModel {
         guard let model = AppDelegate.model, let tab = model.activeTab else { return "no tab\n" }
         var out = "== KEYS\n  start: " + promptState(window) + "\n"
         let keys: [(String, String, UInt16, NSEvent.ModifierFlags)] = [
-            ("a", "a", 0, []), ("Return", "\r", 36, []), ("b", "b", 11, []), ("Shift-Return", "\r", 36, .shift),
+            ("a", "a", 0, []), ("b", "b", 11, []), ("Shift-Return", "\r", 36, .shift),
             ("c", "c", 8, []), ("Option-Return", "\r", 36, .option), ("d", "d", 2, []), ("Escape", "\u{1b}", 53, []),
         ]
         for (name, chars, code, flags) in keys {

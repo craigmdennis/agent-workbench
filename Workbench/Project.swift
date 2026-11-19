@@ -292,6 +292,14 @@ extension ProjectStore {
         return true
     }
 
+    /// Moves the tab to `index` among its project's tabs, clamped to the ends (issue 3).
+    mutating func moveTab(_ tabID: UUID, to index: Int) {
+        guard let p = projects.firstIndex(where: { $0.tabs.contains { $0.id == tabID } }),
+              let from = projects[p].tabs.firstIndex(where: { $0.id == tabID }) else { return }
+        let tab = projects[p].tabs.remove(at: from)
+        projects[p].tabs.insert(tab, at: min(max(index, 0), projects[p].tabs.count))
+    }
+
     /// Removes the tab. The tab to its left is selected, or the first one when
     /// it was the first; a project left with no tab gets a new-work tab (S11).
     mutating func closeTab(_ tabID: UUID) {

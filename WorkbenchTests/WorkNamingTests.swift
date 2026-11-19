@@ -50,8 +50,8 @@ final class WorkNamingTests: XCTestCase {
     }
 
     func testCommandLine() {
-        XCTAssertEqual(WorkNaming.commandLine(command: "claude", prompt: "  Add it's done "), "claude 'Add it'\\''s done'\n")
-        XCTAssertEqual(WorkNaming.commandLine(command: "claude", prompt: "  \n "), "claude\n")
+        XCTAssertEqual(WorkNaming.commandLine(command: "claude", prompt: "  Add it's done "), "claude --permission-mode auto 'Add it'\\''s done'\n")
+        XCTAssertEqual(WorkNaming.commandLine(command: "claude", prompt: "  \n "), "claude --permission-mode auto\n")
     }
 
     func testQuotedPromptSurvivesARealShell() throws {

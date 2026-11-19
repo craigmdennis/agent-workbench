@@ -9,6 +9,24 @@ final class TabBarLayoutTests: XCTestCase {
         return 2 * TabBarLayout.edge + inset + CGFloat(count) * (tab + TabBarLayout.spacing) + TabBarLayout.plusWidth
     }
 
+    /// Issue 3: a dragged tab lands one place over per step, past half a step, within the ends.
+    func testDropIndexRoundsTheDragToWholeTabs() {
+        XCTAssertEqual(TabBarLayout.dropIndex(from: 1, translation: 40, step: 100, count: 4), 1)
+        XCTAssertEqual(TabBarLayout.dropIndex(from: 1, translation: 60, step: 100, count: 4), 2)
+        XCTAssertEqual(TabBarLayout.dropIndex(from: 1, translation: -60, step: 100, count: 4), 0)
+        XCTAssertEqual(TabBarLayout.dropIndex(from: 1, translation: 900, step: 100, count: 4), 3)
+        XCTAssertEqual(TabBarLayout.dropIndex(from: 1, translation: -900, step: 100, count: 4), 0)
+        XCTAssertEqual(TabBarLayout.dropIndex(from: 1, translation: 60, step: 0, count: 4), 1)
+    }
+
+    /// Issue 3: the tabs between the start and the landing place slide one step toward the gap.
+    func testPassedTabsSlideTowardTheGap() {
+        let right = (0..<4).map { TabBarLayout.slide(index: $0, from: 0, to: 2, step: 100) }
+        XCTAssertEqual(right, [0, -100, -100, 0])
+        let left = (0..<4).map { TabBarLayout.slide(index: $0, from: 3, to: 1, step: 100) }
+        XCTAssertEqual(left, [0, 100, 100, 0])
+    }
+
     func testFewTabsTakeTheMaximumWidth() {
         XCTAssertEqual(TabBarLayout.tabWidth(barWidth: 1284, leadingInset: 0, count: 3), 200)
     }

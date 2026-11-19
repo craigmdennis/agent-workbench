@@ -51,6 +51,7 @@ final class TerminalSurface: NSView, ObservableObject {
         if window != nil {
             viewDidChangeBackingProperties()
             setSize(bounds.size)
+            delegate?.terminalDidMoveToWindow()
         }
     }
 
