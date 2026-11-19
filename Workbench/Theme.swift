@@ -187,6 +187,8 @@ enum Theme {
     enum Motion {
         /// The projects sidebar sliding in and out.
         static let sidebar = Animation.easeInOut(duration: 0.25)
+        /// Tabs sliding aside while one is dragged, and the dragged tab settling (issue 3).
+        static let tabSlide = Animation.easeOut(duration: 0.15)
     }
 
     /// The concept's Inter and Space Grotesk map to SF Pro, and JetBrains Mono

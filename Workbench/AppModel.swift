@@ -331,9 +331,9 @@ final class AppModel: GhosttyRuntimeDelegate {
         persist()
     }
 
-    /// A tab dropped on another tab of its project takes that tab's place (issue 3).
-    func moveTab(_ tabID: UUID, to targetID: UUID) {
-        store.moveTab(tabID, to: targetID)
+    /// A dragged tab dropped at `index` in its project's tab bar (issue 3).
+    func moveTab(_ tabID: UUID, to index: Int) {
+        store.moveTab(tabID, to: index)
         persist()
     }
 

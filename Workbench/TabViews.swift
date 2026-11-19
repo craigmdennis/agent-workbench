@@ -33,6 +33,21 @@ enum TabBarLayout {
         return max(0, min(maxTabWidth, free / tabs))
     }
 
+    /// The index a tab dragged from `from` by `translation` lands at, when
+    /// each tab and the space after it is `step` wide (issue 3).
+    static func dropIndex(from: Int, translation: CGFloat, step: CGFloat, count: Int) -> Int {
+        guard step > 0 else { return from }
+        return min(max(from + Int((translation / step).rounded()), 0), count - 1)
+    }
+
+    /// How far the tab at `index` slides aside while another tab is dragged
+    /// from `from` to `to`: one step toward the gap the dragged tab left.
+    static func slide(index: Int, from: Int, to: Int, step: CGFloat) -> CGFloat {
+        if from < index && index <= to { return -step }
+        if to <= index && index < from { return step }
+        return 0
+    }
+
     /// The title bar row's height: the title bar's, or `minHeight` when it reports none.
     static func titleRowHeight(safeAreaTop: CGFloat) -> CGFloat {
         max(safeAreaTop, minHeight)
@@ -53,18 +68,60 @@ struct TabBarView: View {
     @Bindable var model: AppModel
     var height = TabBarLayout.minHeight
     @FocusState private var focusedTab: UUID?
+    /// The tab being dragged and how far the pointer has moved (issue 3).
+    @State private var drag: (id: UUID, translation: CGFloat)?
 
     private var activeTabID: UUID? { project.selectedTab?.id }
+
+    /// The dragged tab's start and landing indexes.
+    private func dragIndexes(step: CGFloat) -> (from: Int, to: Int)? {
+        guard let drag, let from = project.tabs.firstIndex(where: { $0.id == drag.id }) else { return nil }
+        return (from, TabBarLayout.dropIndex(from: from, translation: drag.translation, step: step, count: project.tabs.count))
+    }
+
+    /// Chrome's reorder: the dragged tab follows the pointer, the tabs it
+    /// passes slide aside, and on release it settles into the gap.
+    private func reorderGesture(_ tab: WorkTab, step: CGFloat) -> some Gesture {
+        DragGesture(minimumDistance: 4, coordinateSpace: .global)
+            .onChanged { drag = (tab.id, $0.translation.width) }
+            .onEnded { _ in
+                let to = dragIndexes(step: step)?.to
+                withAnimation(Self.motion) {
+                    drag = nil
+                    if let to { model.moveTab(tab.id, to: to) }
+                }
+            }
+    }
+
+    private func tabItem(_ tab: WorkTab, index: Int, width: CGFloat) -> some View {
+        let step = width + TabBarLayout.spacing
+        let dragged = tab.id == drag?.id
+        let slide: CGFloat = dragIndexes(step: step).map {
+            TabBarLayout.slide(index: index, from: $0.from, to: $0.to, step: step)
+        } ?? 0
+        let offset: CGFloat = dragged ? (drag?.translation ?? 0) : slide
+        return TabItemView(tab: tab, selected: tab.id == activeTabID, model: model,
+                           width: width, focusedTab: $focusedTab)
+            // The dragged tab covers the tabs it passes.
+            .background { if dragged { Rectangle().fill(Theme.Palette.content) } }
+            .offset(x: offset)
+            .animation(dragged ? nil : Self.motion, value: slide)
+            .zIndex(dragged ? 2 : 0)
+            .simultaneousGesture(reorderGesture(tab, step: step))
+            .probeFrame("tab-\(tab.id.uuidString.prefix(4))")
+    }
+
+    private static var motion: Animation? {
+        NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? nil : Theme.Motion.tabSlide
+    }
 
     var body: some View {
         GeometryReader { geo in
             let inset = TabBarLayout.leadingInset(barMinX: geo.frame(in: .global).minX)
             let width = TabBarLayout.tabWidth(barWidth: geo.size.width, leadingInset: inset, count: project.tabs.count)
             HStack(spacing: TabBarLayout.spacing) {
-                ForEach(project.tabs) { tab in
-                    TabItemView(tab: tab, selected: tab.id == activeTabID, model: model,
-                                width: width, focusedTab: $focusedTab)
-                        .probeFrame("tab-\(tab.id.uuidString.prefix(4))")
+                ForEach(Array(project.tabs.enumerated()), id: \.element.id) { index, tab in
+                    tabItem(tab, index: index, width: width)
                 }
                 IconButton(symbol: .add, width: TabBarLayout.plusWidth, height: TabBarLayout.plusHeight,
                            help: L10n.newTab, label: L10n.newTab) { model.addTab() }
@@ -126,6 +183,8 @@ private struct TabItemView: View {
     let width: CGFloat
     var focusedTab: FocusState<UUID?>.Binding
     @State private var hovering = false
+    /// The window held still while the pointer is on this tab.
+    @State private var heldWindow: NSWindow?
 
     private var displayName: String { tab.isNewWork && tab.name.isEmpty ? L10n.newTab : tab.name }
     private var isNarrow: Bool { width < TabBarLayout.narrowTabWidth }
@@ -184,20 +243,17 @@ private struct TabItemView: View {
                 .frame(height: Theme.Size.selectionLine)
         }
         .contentShape(Rectangle())
-        .onHover { hovering = $0 }
+        .onHover { inside in
+            hovering = inside
+            holdWindow(inside)
+        }
+        .onDisappear { holdWindow(false) }
         .onTapGesture {
             // A click selects the tab; the keyboard focus goes where selection puts it.
             focusedTab.wrappedValue = nil
             model.select(tabID: tab.id)
         }
         .simultaneousGesture(TapGesture(count: 2).onEnded { model.beginRename(tabID: tab.id) })
-        // Drag a tab onto another to reorder them (issue 3).
-        .draggable(tab.id.uuidString)
-        .dropDestination(for: String.self) { items, _ in
-            guard let id = items.first.flatMap(UUID.init(uuidString:)), id != tab.id else { return false }
-            model.moveTab(id, to: tab.id)
-            return true
-        }
         // Each tab is one stop in the Tab order (rule 7): Return selects it,
         // Delete closes it, asking first when S11 does.
         // The tab fills the title bar row, so its ring draws just inside the
@@ -220,6 +276,20 @@ private struct TabItemView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    /// The tabs sit in the title bar, where a drag moves the window. While the
+    /// pointer is on a tab the window does not move, so a drag reorders the
+    /// tabs (issue 3). Empty parts of the row still move it.
+    private func holdWindow(_ hold: Bool) {
+        if hold {
+            let number = NSWindow.windowNumber(at: NSEvent.mouseLocation, belowWindowWithWindowNumber: 0)
+            heldWindow = NSApp.window(withWindowNumber: number)
+            heldWindow?.isMovable = false
+        } else {
+            heldWindow?.isMovable = true
+            heldWindow = nil
+        }
     }
 }
 
