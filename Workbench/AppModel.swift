@@ -331,6 +331,12 @@ final class AppModel: GhosttyRuntimeDelegate {
         persist()
     }
 
+    /// A tab dropped on another tab of its project takes that tab's place (issue 3).
+    func moveTab(_ tabID: UUID, to targetID: UUID) {
+        store.moveTab(tabID, to: targetID)
+        persist()
+    }
+
     /// Command-1 to 9 and Command-Shift-[ and ]: selects a tab of the selected project.
     func selectTab(_ selection: TabSelection) {
         guard let tab = store.selectedProject?.tab(for: selection) else { return }
@@ -874,6 +880,10 @@ final class AppModel: GhosttyRuntimeDelegate {
     func ghosttyNewTab() { addTab() }
     func ghosttyCloseTab() { closeSelectedTab() }
     func ghosttyGotoTab(_ selection: TabSelection) { selectTab(selection) }
+
+    /// A new terminal is not in the window when `startSurface` selects it, so
+    /// it takes the keyboard here, once SwiftUI has added it (issue 4).
+    func terminalDidMoveToWindow() { applySelection() }
 
     // MARK: - Persistence
 

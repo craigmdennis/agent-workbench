@@ -191,6 +191,13 @@ private struct TabItemView: View {
             model.select(tabID: tab.id)
         }
         .simultaneousGesture(TapGesture(count: 2).onEnded { model.beginRename(tabID: tab.id) })
+        // Drag a tab onto another to reorder them (issue 3).
+        .draggable(tab.id.uuidString)
+        .dropDestination(for: String.self) { items, _ in
+            guard let id = items.first.flatMap(UUID.init(uuidString:)), id != tab.id else { return false }
+            model.moveTab(id, to: tab.id)
+            return true
+        }
         // Each tab is one stop in the Tab order (rule 7): Return selects it,
         // Delete closes it, asking first when S11 does.
         // The tab fills the title bar row, so its ring draws just inside the
@@ -224,6 +231,9 @@ struct NewWorkTabView: View {
     let model: AppModel
     @State private var promptEditing = false
 
+    /// The launch buttons in order. Return in the prompt starts the first.
+    private static let agents: [TabAgent] = [.claude, .terminal]
+
     private var isGit: Bool { model.isRepository(project) }
     private var draft: NewWorkDraft { model.draft(for: tab.id) }
     private var launching: LaunchProgress? {
@@ -241,15 +251,17 @@ struct NewWorkTabView: View {
     var body: some View {
         PanelScrollView(alignment: .topLeading) {
             VStack(alignment: .leading, spacing: Theme.Spacing.section) {
-                PromptField(text: promptBinding, isEditing: $promptEditing)
+                PromptField(text: promptBinding, isEditing: $promptEditing) {
+                    model.launch(tabID: tab.id, agent: Self.agents[0])
+                }
                     .probeFrame("prompt")
 
                 location
 
-                // Rule 2: the agents are one group of equal weight, with no primary button.
+                // Claude comes first; Return in the prompt starts it, and its
+                // button shows the Return key (issues 6 and 7).
                 HStack(spacing: Theme.Spacing.m) {
-                    launchButton(.terminal)
-                    launchButton(.claude)
+                    ForEach(Self.agents, id: \.self) { launchButton($0) }
                 }
 
                 status
@@ -298,7 +310,12 @@ struct NewWorkTabView: View {
         FocusableButton(focusShape: RoundedRectangle(cornerRadius: Theme.Radius.button)) {
             model.launch(tabID: tab.id, agent: agent)
         } label: {
-            AgentLabel(agent: agent, title: agent.displayName)
+            HStack(spacing: Theme.Spacing.iconGap) {
+                AgentLabel(agent: agent, title: agent.displayName)
+                if agent == Self.agents[0] {
+                    Icon(.returnKey, scale: .small).foregroundStyle(Theme.Palette.muted)
+                }
+            }
         }
         .buttonStyle(OutlinedButtonStyle())
         .help(tooltip(for: agent))
@@ -350,12 +367,14 @@ struct NewWorkTabView: View {
 private struct PromptField: View {
     @Binding var text: String
     @Binding var isEditing: Bool
+    let onSubmit: () -> Void
 
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: Theme.Radius.field) }
 
     var body: some View {
         PromptTextView(text: $text, isEditing: $isEditing,
-                       accessibilityLabel: L10n.promptLabel, placeholder: L10n.promptPlaceholder)
+                       accessibilityLabel: L10n.promptLabel, placeholder: L10n.promptPlaceholder,
+                       onSubmit: onSubmit)
             .overlay(alignment: .topLeading) {
                 if text.isEmpty {
                     Text(L10n.promptPlaceholder)

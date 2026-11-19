@@ -11,6 +11,19 @@ final class TabStoreTests: XCTestCase {
         return (store, project.id)
     }
 
+    // MARK: - Drag to reorder (issue 3)
+
+    func testMovingATabTakesTheTargetsPlace() {
+        var (store, _) = storeWithTabs(["a", "b", "c", "d"])
+        let ids = store.projects[0].tabs.map(\.id)
+        store.moveTab(ids[0], to: ids[2])   // right: after c
+        XCTAssertEqual(store.projects[0].tabs.map(\.name), ["b", "c", "a", "d"])
+        store.moveTab(ids[3], to: ids[1])   // left: before b
+        XCTAssertEqual(store.projects[0].tabs.map(\.name), ["d", "b", "c", "a"])
+        store.moveTab(ids[3], to: UUID())   // a target in no project changes nothing
+        XCTAssertEqual(store.projects[0].tabs.map(\.name), ["d", "b", "c", "a"])
+    }
+
     // MARK: - Tab shortcuts
 
     private func selected(_ index: Int, of count: Int) -> Project {

@@ -236,6 +236,7 @@ enum Theme {
         case branch = "arrow.trianglehead.branch"
         case warning = "exclamationmark.triangle.fill"
         case failure = "exclamationmark.octagon.fill"
+        case returnKey = "return"
     }
 }
 

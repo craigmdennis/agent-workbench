@@ -54,16 +54,21 @@ enum WorkNaming {
 
     /// The line typed into the login shell to start `command`, with the
     /// session ID Workbench chose, when it chose one, and the prompt as its
-    /// argument. The shell stays when the agent exits.
+    /// argument. The shell stays when the agent exits. The only agent with a
+    /// command is Claude, which starts in auto mode (issue 5).
     static func commandLine(command: String, prompt: String, sessionID: String? = nil) -> String {
         let trimmed = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
-        let start = sessionID.map { "\(command) --session-id \($0)" } ?? command
+        let auto = "\(command) \(autoMode)"
+        let start = sessionID.map { "\(auto) --session-id \($0)" } ?? auto
         return trimmed.isEmpty ? "\(start)\n" : "\(start) \(shellQuote(trimmed))\n"
     }
 
     /// The line typed into the login shell to resume a Claude session. The
     /// ID is a UUID (`ClaudeSessions` lists no other), so it needs no quoting.
     static func resumeLine(sessionID: String) -> String {
-        "claude --resume \(sessionID)\n"
+        "claude \(autoMode) --resume \(sessionID)\n"
     }
+
+    /// Claude's flag for auto mode, so a session never starts asking for every permission.
+    static let autoMode = "--permission-mode auto"
 }

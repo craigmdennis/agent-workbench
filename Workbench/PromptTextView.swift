@@ -12,6 +12,8 @@ struct PromptTextView: NSViewRepresentable {
     @Binding var isEditing: Bool
     let accessibilityLabel: String
     let placeholder: String
+    /// Return: starts the work (issue 7).
+    var onSubmit: () -> Void = {}
     var font = NSFont.systemFont(ofSize: Theme.Typography.promptSize)
     var inset = NSSize(width: Theme.Spacing.prompt.leading, height: Theme.Spacing.prompt.top)
     var minHeight = Theme.Size.promptMinHeight
@@ -101,11 +103,15 @@ struct PromptTextView: NSViewRepresentable {
             if parent.isEditing != editing { parent.isEditing = editing }
         }
 
-        /// Return, Shift-Return and Option-Return insert a line, as in any text
-        /// area. Tab and Shift-Tab move the focus, as the field did; Escape does
+        /// Return submits; Shift-Return and Option-Return insert a line (issue 7).
+        /// Tab and Shift-Tab move the focus, as the field did; Escape does
         /// nothing, as before (no completion list).
         func textView(_ textView: NSTextView, doCommandBy selector: Selector) -> Bool {
             switch selector {
+            // Shift-Return also arrives as `insertNewline:`; it inserts a line.
+            case #selector(NSResponder.insertNewline(_:)) where NSApp.currentEvent?.modifierFlags.contains(.shift) != true:
+                parent.onSubmit()
+                return true
             case #selector(NSResponder.insertTab(_:)):
                 textView.window?.selectNextKeyView(nil)
                 return true
