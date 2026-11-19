@@ -1,0 +1,449 @@
+import SwiftUI
+import AppKit
+
+// MARK: - Tab bar (S1, S8, S9, S10, S11)
+
+/// The tab bar's sizes, outside the view so they can be tested.
+enum TabBarLayout {
+    static let maxTabWidth: CGFloat = 200
+    /// Concept `.tabplus`.
+    static let plusWidth: CGFloat = 32
+    /// Concept `.tablist` gap.
+    static let spacing: CGFloat = 2
+    /// Concept `.tabs` padding.
+    static let edge: CGFloat = 8
+    /// The traffic lights and the sidebar toggle at the start of the title bar.
+    /// Measured on macOS 26 with the compact toolbar: the toggle ends at x = 123.
+    static let windowControlsWidth: CGFloat = 123
+    /// The bar's height when the title bar reports none.
+    static let minHeight: CGFloat = 34
+    /// Concept `.tab` padding: 12 before the name, 10 after the close button.
+    static let tabLeading: CGFloat = 12
+    static let tabTrailing: CGFloat = 10
+    /// Below this width a tab takes `Theme.Spacing.tight` padding, so the close button keeps its place.
+    static let narrowTabWidth: CGFloat = 40
+    static let plusHeight: CGFloat = 28
+
+    /// Tabs share the bar equally up to 200 pt. With many open they shrink with
+    /// no minimum, so the row never overflows and `plus` stays in the bar (decision 28).
+    static func tabWidth(barWidth: CGFloat, leadingInset: CGFloat, count: Int) -> CGFloat {
+        let tabs = CGFloat(max(count, 1))
+        // `spacing` sits after each tab, the last one before `plus`.
+        let free = barWidth - leadingInset - 2 * edge - plusWidth - spacing * tabs
+        return max(0, min(maxTabWidth, free / tabs))
+    }
+
+    /// The title bar row's height: the title bar's, or `minHeight` when it reports none.
+    static func titleRowHeight(safeAreaTop: CGFloat) -> CGFloat {
+        max(safeAreaTop, minHeight)
+    }
+
+    /// Clears the window controls while the bar's left edge is under them. It
+    /// follows the bar's position on every frame of the sidebar's slide, so the
+    /// tabs move one way only, with the sidebar (decision 29).
+    static func leadingInset(barMinX: CGFloat) -> CGFloat {
+        max(0, windowControlsWidth - barMinX)
+    }
+}
+
+/// The tab bar sits in the window's title bar row, above the content column
+/// (decision 15). `height` is the title bar's height. The bar never scrolls.
+struct TabBarView: View {
+    let project: Project
+    @Bindable var model: AppModel
+    var height = TabBarLayout.minHeight
+    @FocusState private var focusedTab: UUID?
+
+    private var activeTabID: UUID? { project.selectedTab?.id }
+
+    var body: some View {
+        GeometryReader { geo in
+            let inset = TabBarLayout.leadingInset(barMinX: geo.frame(in: .global).minX)
+            let width = TabBarLayout.tabWidth(barWidth: geo.size.width, leadingInset: inset, count: project.tabs.count)
+            HStack(spacing: TabBarLayout.spacing) {
+                ForEach(project.tabs) { tab in
+                    TabItemView(tab: tab, selected: tab.id == activeTabID, model: model,
+                                width: width, focusedTab: $focusedTab)
+                        .probeFrame("tab-\(tab.id.uuidString.prefix(4))")
+                }
+                IconButton(symbol: .add, width: TabBarLayout.plusWidth, height: TabBarLayout.plusHeight,
+                           help: L10n.newTab, label: L10n.newTab) { model.addTab() }
+                    .keyboardFocusable(RoundedRectangle(cornerRadius: Theme.Radius.control)) { model.addTab() }
+                    .onTab(model.focusTerminal)
+                    .probeFrame("plus")
+            }
+            .padding(.leading, TabBarLayout.edge + inset)
+            .padding(.trailing, TabBarLayout.edge)
+            // The selected tab's line sits on the bar's hairline (concept `.tabs`).
+            .padding(.bottom, Theme.Spacing.hairline)
+            .frame(width: geo.size.width, height: geo.size.height, alignment: .leading)
+            // Empty parts of the row still move and zoom the window.
+            .background(TitleBarDragArea())
+        }
+        .frame(height: height)
+        .overlay(alignment: .bottom) { Hairline() }
+        .onChange(of: focusedTab) { _, id in model.focusedTabID = id }
+        .onChange(of: model.tabBarFocusRequested) { _, requested in
+            guard requested else { return }
+            focusedTab = project.tabs.first?.id
+            model.tabBarFocusRequested = false
+        }
+        .background(Theme.Palette.content)
+        .probeFrame("bar")
+        #if DEBUG
+        .background(TabBarProbe())
+        #endif
+    }
+}
+
+/// Moves the window when dragged and zooms it on a double-click, as the
+/// title bar does. The tab row covers the title bar, so it supplies both.
+private struct TitleBarDragArea: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView { DragView() }
+    func updateNSView(_ view: NSView, context: Context) {}
+
+    private final class DragView: NSView {
+        override var mouseDownCanMoveWindow: Bool { false }
+
+        override func mouseDown(with event: NSEvent) {
+            guard event.clickCount == 2 else {
+                window?.performDrag(with: event)
+                return
+            }
+            switch UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick") {
+            case "Minimize": window?.performMiniaturize(nil)
+            case "None": break
+            default: window?.performZoom(nil)
+            }
+        }
+    }
+}
+
+private struct TabItemView: View {
+    let tab: WorkTab
+    let selected: Bool
+    let model: AppModel
+    let width: CGFloat
+    var focusedTab: FocusState<UUID?>.Binding
+    @State private var hovering = false
+
+    private var displayName: String { tab.isNewWork && tab.name.isEmpty ? L10n.newTab : tab.name }
+    private var isNarrow: Bool { width < TabBarLayout.narrowTabWidth }
+    private var isRenaming: Bool { model.renamingTabID == tab.id }
+    private var isLaunching: Bool {
+        if case .launching = model.phase(of: tab) { return true }
+        return false
+    }
+
+    var body: some View {
+        HStack(spacing: Theme.Spacing.m) {
+            // The field takes the name's place exactly; the buttons stay (decision 49).
+            Group {
+                if isRenaming {
+                    RenameField(name: tab.name, accessibilityLabel: L10n.renameTooltip) {
+                        model.commitRename(tabID: tab.id, name: $0)
+                    } cancel: {
+                        model.cancelRename()
+                    }
+                } else {
+                    Text(displayName)
+                        .truncationMode(.tail)
+                        .help(displayName)
+                }
+            }
+            .lineLimit(1)
+            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+            .probeFrame("title-\(tab.id.uuidString.prefix(4))")
+            if hovering && !tab.isNewWork {
+                InlineIconButton(symbol: .rename, help: L10n.renameTooltip, label: L10n.renameAccessible(displayName)) {
+                    model.beginRename(tabID: tab.id)
+                }
+            }
+            // The close button shows at all times (decision 13), except while the
+            // tab launches and where closing would change nothing (decision 35).
+            if !isLaunching && model.canClose(tabID: tab.id) {
+                InlineIconButton(symbol: .close, help: L10n.closeTooltip, label: L10n.closeAccessible(displayName)) {
+                    model.requestClose(tabID: tab.id)
+                }
+                .probeFrame("close-\(tab.name)")
+            }
+        }
+        .font(Theme.Typography.body)
+        // Concept `.tab`: muted text that takes the text colour under the
+        // pointer (rule 6) and when selected, with the accent line under the
+        // selected tab.
+        .foregroundStyle(selected || hovering ? Theme.Palette.text : Theme.Palette.muted)
+        // Many open tabs leave little room: the close button keeps its place.
+        .padding(.leading, isNarrow ? Theme.Spacing.tight : TabBarLayout.tabLeading)
+        .padding(.trailing, isNarrow ? Theme.Spacing.tight : TabBarLayout.tabTrailing)
+        .frame(width: width)
+        .frame(maxHeight: .infinity)
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(selected ? Theme.Palette.accent : .clear)
+                .frame(height: Theme.Size.selectionLine)
+        }
+        .contentShape(Rectangle())
+        .onHover { hovering = $0 }
+        .onTapGesture {
+            // A click selects the tab; the keyboard focus goes where selection puts it.
+            focusedTab.wrappedValue = nil
+            model.select(tabID: tab.id)
+        }
+        .simultaneousGesture(TapGesture(count: 2).onEnded { model.beginRename(tabID: tab.id) })
+        // Each tab is one stop in the Tab order (rule 7): Return selects it,
+        // Delete closes it, asking first when S11 does.
+        // The tab fills the title bar row, so its ring draws just inside the
+        // tab's frame, where neither the row nor a neighbour can cut it (decision 48).
+        .focusRing(RoundedRectangle(cornerRadius: Theme.Radius.control).inset(by: Theme.Focus.outset),
+                   isFocusable: !isRenaming)
+        .focused(focusedTab, equals: tab.id)
+        .zIndex(focusedTab.wrappedValue == tab.id ? 1 : 0)
+        // While the name is edited, these keys belong to the field.
+        .onKeyPress(.return) {
+            guard !isRenaming else { return .ignored }
+            model.select(tabID: tab.id)
+            return .handled
+        }
+        // The Delete key types U+007F on a Mac; SwiftUI's `.delete` is U+0008.
+        .onKeyPress(keys: [.delete, KeyEquivalent("\u{7F}"), .deleteForward]) { _ in
+            guard !isRenaming else { return .ignored }
+            model.requestClose(tabID: tab.id)
+            return .handled
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+// MARK: - New-work tab (S2 to S5, S13)
+
+struct NewWorkTabView: View {
+    let project: Project
+    let tab: WorkTab
+    let model: AppModel
+    @State private var promptEditing = false
+
+    private var isGit: Bool { model.isRepository(project) }
+    private var draft: NewWorkDraft { model.draft(for: tab.id) }
+    private var launching: LaunchProgress? {
+        if case .launching(let progress) = model.phase(of: tab) { return progress }
+        return nil
+    }
+    /// S4: unchecked, and another tab of the project runs in the main checkout.
+    private var otherMainCheckoutTab: WorkTab? {
+        guard isGit, !draft.createWorktree else { return nil }
+        return model.store.mainCheckoutTab(in: project.id, excluding: tab.id)
+    }
+
+    // Concept `.newwork`: the parts stack from the top left.
+    // The tab scrolls as one, with the elastic bounce (decision 75).
+    var body: some View {
+        PanelScrollView(alignment: .topLeading) {
+            VStack(alignment: .leading, spacing: Theme.Spacing.section) {
+                PromptField(text: promptBinding, isEditing: $promptEditing)
+                    .probeFrame("prompt")
+
+                location
+
+                // Rule 2: the agents are one group of equal weight, with no primary button.
+                HStack(spacing: Theme.Spacing.m) {
+                    launchButton(.terminal)
+                    launchButton(.claude)
+                }
+
+                status
+
+                ClosedWorkSection(project: project, newWorkTab: tab, model: model)
+            }
+            .disabled(launching != nil)
+            .padding(Theme.Spacing.page)
+        }
+        .onAppear { promptEditing = true }
+    }
+
+    private var promptBinding: Binding<String> {
+        Binding(get: { draft.prompt }, set: { model.drafts[tab.id, default: NewWorkDraft()].prompt = $0 })
+    }
+
+    private var worktreeBinding: Binding<Bool> {
+        Binding(get: { draft.createWorktree }, set: { model.drafts[tab.id, default: NewWorkDraft()].createWorktree = $0 })
+    }
+
+    // S2, S3, S4: where the work runs. Concept `.row`: the hint, or the
+    // warning in its place, sits beside the checkbox.
+    @ViewBuilder
+    private var location: some View {
+        if isGit {
+            HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.ml) {
+                Toggle(L10n.createWorktree, isOn: worktreeBinding)
+                    .toggleStyle(.checkbox)
+                    .keyboardFocusable(RoundedRectangle(cornerRadius: Theme.Radius.control)) {
+                        worktreeBinding.wrappedValue.toggle()
+                    }
+                    .fixedSize()
+                    .probeFrame("checkbox")
+                if let other = otherMainCheckoutTab {
+                    MainCheckoutWarning(otherName: other.name)
+                } else {
+                    Hint(draft.createWorktree ? L10n.hintWorktree : L10n.hintMainCheckout)
+                }
+            }
+        } else {
+            Hint(L10n.noGitLine)
+        }
+    }
+
+    private func launchButton(_ agent: TabAgent) -> some View {
+        FocusableButton(focusShape: RoundedRectangle(cornerRadius: Theme.Radius.button)) {
+            model.launch(tabID: tab.id, agent: agent)
+        } label: {
+            AgentLabel(agent: agent, title: agent.displayName)
+        }
+        .buttonStyle(OutlinedButtonStyle())
+        .help(tooltip(for: agent))
+        .accessibilityLabel(agent == .terminal ? L10n.startTerminalLabel : L10n.startClaudeLabel)
+    }
+
+    private func tooltip(for agent: TabAgent) -> String {
+        switch (agent, isGit ? (draft.createWorktree ? 0 : 1) : 2) {
+        case (.terminal, 0): L10n.tipTerminalWorktree
+        case (.claude, 0): L10n.tipClaudeWorktree
+        case (.terminal, 1): L10n.tipTerminalMain
+        case (.claude, 1): L10n.tipClaudeMain
+        case (.terminal, _): L10n.tipTerminalFolder
+        case (.claude, _): L10n.tipClaudeFolder
+        }
+    }
+
+    // S5 progress, S13 error.
+    @ViewBuilder
+    private var status: some View {
+        if let launching {
+            HStack(spacing: Theme.Spacing.m) {
+                ProgressView().controlSize(.small)
+                switch launching {
+                case .worktree(let remote):
+                    Text(L10n.progressWorktree(remote))
+                        .accessibilityLabel(L10n.progressWorktreeAccessible)
+                case .starting(let agent):
+                    Text(L10n.progressStarting(agent))
+                }
+            }
+            .font(Theme.Typography.hint)
+            .foregroundStyle(Theme.Palette.muted)
+        } else if let error = model.launchErrors[tab.id] {
+            VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+                Text(error.isEmpty ? L10n.worktreeErrorEmpty : L10n.worktreeError(error))
+                    .foregroundStyle(Theme.Palette.error)
+                    .textSelection(.enabled)
+                Hint(L10n.worktreeErrorBody)
+            }
+        }
+    }
+}
+
+/// Concept `textarea.prompt`: a box in the panel colour with a hairline
+/// border, several lines tall, the placeholder at its top left, and an accent
+/// border while it is edited. The whole box inside the border is the text view
+/// (rule 11, decision 80).
+private struct PromptField: View {
+    @Binding var text: String
+    @Binding var isEditing: Bool
+
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: Theme.Radius.field) }
+
+    var body: some View {
+        PromptTextView(text: $text, isEditing: $isEditing,
+                       accessibilityLabel: L10n.promptLabel, placeholder: L10n.promptPlaceholder)
+            .overlay(alignment: .topLeading) {
+                if text.isEmpty {
+                    Text(L10n.promptPlaceholder)
+                        .font(Theme.Typography.prompt)
+                        .foregroundStyle(Theme.Palette.muted)
+                        .padding(Theme.Spacing.prompt)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .background(shape.fill(Theme.Palette.panel))
+            .clipShape(shape)
+            // The accent border shows the focus; there is no focus ring.
+            .overlay(shape.strokeBorder(isEditing ? AnyShapeStyle(Theme.Palette.accent)
+                                                  : AnyShapeStyle(Theme.Palette.line),
+                                        lineWidth: Theme.Spacing.hairline))
+            .keepsEditingOnClick()
+    }
+}
+
+// MARK: - Tab header (S6, S7, S14)
+
+/// Concept `.thead`: the badges on one line, the folder under them.
+struct TabHeaderView: View {
+    let tab: WorkTab
+    let model: AppModel
+
+    private var path: String { tab.folderPath ?? "" }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.ml) {
+            HStack(spacing: Theme.Spacing.ml) {
+                KindBadge(kind: KindBadge.Kind(tab.kind), branch: tab.branch)
+                if tab.kind != .mainCheckout, let branch = tab.branch {
+                    Pill(symbol: .branch, text: branch, help: L10n.branchTooltip(branch),
+                         accessibilityLabel: L10n.branchTooltip(branch))
+                }
+                if tab.agent == .claude {
+                    Pill(symbol: .claude, text: L10n.agentClaude, help: L10n.agentTooltip(L10n.agentClaude),
+                         accessibilityLabel: L10n.agentTooltip(L10n.agentClaude))
+                }
+            }
+            Text((path as NSString).abbreviatingWithTildeInPath)
+                .font(Theme.Typography.path)
+                .foregroundStyle(Theme.Palette.muted)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .help(L10n.pathTooltip)
+                .accessibilityLabel(L10n.pathAccessible(path))
+            if let warning = model.fetchWarnings[tab.id] {
+                MessageLabel(accessibilityLabel: L10n.fetchWarningAccessible(warning.remote, warning.defaultBranch)) {
+                    Text(L10n.fetchWarning(warning.remote, warning.defaultBranch))
+                }
+            }
+        }
+        .padding(Theme.Spacing.header)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(alignment: .bottom) { Hairline() }
+    }
+}
+
+// MARK: - S15 command not found
+
+struct CommandNotFoundView: View {
+    let tab: WorkTab
+    let command: String
+    let model: AppModel
+
+    var body: some View {
+        MessagePanel(title: L10n.commandNotFound(command), message: L10n.commandNotFoundBody) {
+            FocusableButton(L10n.tryAgain) { model.retryAgent(tabID: tab.id) }
+                .accessibilityLabel(L10n.tryAgainAccessible(command))
+        }
+    }
+}
+
+// MARK: - S17 tab folder missing
+
+struct MissingTabFolderView: View {
+    let tab: WorkTab
+    let model: AppModel
+
+    var body: some View {
+        MessagePanel(title: L10n.missingTitle(folder: tab.folderName, parent: tab.folderParentPath),
+                     message: L10n.missingTabBody) {
+            FocusableButton(L10n.closeTabButton) { model.closeTab(tabID: tab.id) }
+                .accessibilityLabel(L10n.closeAccessible(tab.name))
+        }
+    }
+}

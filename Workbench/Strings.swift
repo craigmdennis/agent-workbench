@@ -6,6 +6,7 @@ enum L10n {
     static let noProjectsTitle = String(localized: "noProjectsTitle")
     static let noProjectsBody = String(localized: "noProjectsBody")
     static let newProject = String(localized: "newProject")
+    static let projectsLabel = String(localized: "projectsLabel")
     static let pickerMessage = String(localized: "pickerMessage")
     static let pickerAdd = String(localized: "pickerAdd")
     static let duplicateBody = String(localized: "duplicateBody")
@@ -17,6 +18,49 @@ enum L10n {
     static let removeProject = String(localized: "removeProject")
     static let openConfiguration = String(localized: "openConfiguration")
     static let tryAgain = String(localized: "tryAgain")
+    static let newTab = String(localized: "newTab")
+    static let promptPlaceholder = String(localized: "promptPlaceholder")
+    static let promptLabel = String(localized: "promptLabel")
+    static let createWorktree = String(localized: "createWorktree")
+    static let hintWorktree = String(localized: "hintWorktree")
+    static let hintMainCheckout = String(localized: "hintMainCheckout")
+    static let agentTerminal = String(localized: "agentTerminal")
+    static let agentClaude = String(localized: "agentClaude")
+    static let startTerminalLabel = String(localized: "startTerminalLabel")
+    static let startClaudeLabel = String(localized: "startClaudeLabel")
+    static let tipTerminalWorktree = String(localized: "tipTerminalWorktree")
+    static let tipClaudeWorktree = String(localized: "tipClaudeWorktree")
+    static let tipTerminalMain = String(localized: "tipTerminalMain")
+    static let tipClaudeMain = String(localized: "tipClaudeMain")
+    static let tipTerminalFolder = String(localized: "tipTerminalFolder")
+    static let tipClaudeFolder = String(localized: "tipClaudeFolder")
+    static let noGitLine = String(localized: "noGitLine")
+    static let mainInUseBody = String(localized: "mainInUseBody")
+    static let progressWorktreeAccessible = String(localized: "progressWorktreeAccessible")
+    static let badgeWorktree = String(localized: "badgeWorktree")
+    static let badgeFolder = String(localized: "badgeFolder")
+    static let badgeMainTooltip = String(localized: "badgeMainTooltip")
+    static let pathTooltip = String(localized: "pathTooltip")
+    static let renameTooltip = String(localized: "renameTooltip")
+    static let closeTooltip = String(localized: "closeTooltip")
+    static let closeAlertTitle = String(localized: "closeAlertTitle")
+    static let closeAlertClose = String(localized: "closeAlertClose")
+    static let worktreeErrorEmpty = String(localized: "worktreeErrorEmpty")
+    static let worktreeErrorBody = String(localized: "worktreeErrorBody")
+    static let commandNotFoundBody = String(localized: "commandNotFoundBody")
+    static let missingTabBody = String(localized: "missingTabBody")
+    static let quitAlertTitle = String(localized: "quitAlertTitle")
+    static let quitAlertBody = String(localized: "quitAlertBody")
+    static let quitAlertQuit = String(localized: "quitAlertQuit")
+    static let closeTabButton = String(localized: "closeTabButton")
+    static let showSidebar = String(localized: "showSidebar")
+    static let hideSidebar = String(localized: "hideSidebar")
+    static let showSidebars = String(localized: "showSidebars")
+    static let hideSidebars = String(localized: "hideSidebars")
+    static let focusProjects = String(localized: "focusProjects")
+    static let renameTabMenu = String(localized: "renameTabMenu")
+    static let renameProjectMenu = String(localized: "renameProjectMenu")
+    static let renameProjectTooltip = String(localized: "renameProjectTooltip")
 
     static func duplicateTitle(folder: String, other: String) -> String {
         String.localizedStringWithFormat(NSLocalizedString("duplicateTitle", comment: ""), folder, other)
@@ -40,5 +84,158 @@ enum L10n {
 
     static func failedToStartNoError(folder: String) -> String {
         String.localizedStringWithFormat(NSLocalizedString("failedToStartNoError", comment: ""), folder)
+    }
+
+    static func mainInUseTitle(_ a0: String) -> String {
+        String.localizedStringWithFormat(NSLocalizedString("mainInUseTitle", comment: ""), a0)
+    }
+
+    static func mainInUseAccessible(_ a0: String) -> String {
+        String.localizedStringWithFormat(NSLocalizedString("mainInUseAccessible", comment: ""), a0)
+    }
+
+    static func progressWorktree(_ a0: String) -> String {
+        String.localizedStringWithFormat(NSLocalizedString("progressWorktree", comment: ""), a0)
+    }
+
+    static func progressStarting(_ a0: String) -> String {
+        String.localizedStringWithFormat(NSLocalizedString("progressStarting", comment: ""), a0)
+    }
+
+    static func badgeMainAccessible(_ a0: String) -> String {
+        String.localizedStringWithFormat(NSLocalizedString("badgeMainAccessible", comment: ""), a0)
+    }
+
+    static func branchTooltip(_ a0: String) -> String {
+        String.localizedStringWithFormat(NSLocalizedString("branchTooltip", comment: ""), a0)
+    }
+
+    static func agentTooltip(_ a0: String) -> String {
+        String.localizedStringWithFormat(NSLocalizedString("agentTooltip", comment: ""), a0)
+    }
+
+    static func pathAccessible(_ a0: String) -> String {
+        String.localizedStringWithFormat(NSLocalizedString("pathAccessible", comment: ""), a0)
+    }
+
+    static func renameAccessible(_ a0: String) -> String {
+        String.localizedStringWithFormat(NSLocalizedString("renameAccessible", comment: ""), a0)
+    }
+
+    static func closeAccessible(_ a0: String) -> String {
+        String.localizedStringWithFormat(NSLocalizedString("closeAccessible", comment: ""), a0)
+    }
+
+    static func worktreeError(_ a0: String) -> String {
+        String.localizedStringWithFormat(NSLocalizedString("worktreeError", comment: ""), a0)
+    }
+
+    static func fetchWarning(_ a0: String, _ a1: String) -> String {
+        String.localizedStringWithFormat(NSLocalizedString("fetchWarning", comment: ""), a0, a1)
+    }
+
+    static func fetchWarningAccessible(_ a0: String, _ a1: String) -> String {
+        String.localizedStringWithFormat(NSLocalizedString("fetchWarningAccessible", comment: ""), a0, a1)
+    }
+
+    static func commandNotFound(_ a0: String) -> String {
+        String.localizedStringWithFormat(NSLocalizedString("commandNotFound", comment: ""), a0)
+    }
+
+    static func tryAgainAccessible(_ a0: String) -> String {
+        String.localizedStringWithFormat(NSLocalizedString("tryAgainAccessible", comment: ""), a0)
+    }
+
+    // MARK: - Closed work (C1 to C5, C8 to C11)
+
+    static let closedWorkLabel = String(localized: "closedWorkLabel")
+    static let closedWorkLabelAccessible = String(localized: "closedWorkLabelAccessible")
+    static let closedWorkEmpty = String(localized: "closedWorkEmpty")
+    static let resume = String(localized: "resume")
+    static let resumeTooltip = String(localized: "resumeTooltip")
+    static let open = String(localized: "open")
+    static let openTooltipWorktree = String(localized: "openTooltipWorktree")
+    static let openTooltipBranch = String(localized: "openTooltipBranch")
+    static let openTooltipMain = String(localized: "openTooltipMain")
+    static let openTooltipFolder = String(localized: "openTooltipFolder")
+    static let remove = String(localized: "remove")
+    static let removeTooltip = String(localized: "removeTooltip")
+    static let removeTooltipBranch = String(localized: "removeTooltipBranch")
+    static let removeTooltipFolder = String(localized: "removeTooltipFolder")
+    static let resumeErrorBody = String(localized: "resumeErrorBody")
+    static let missingWorktreeTitle = String(localized: "missingWorktreeTitle")
+    static let openInNewWorktree = String(localized: "openInNewWorktree")
+    static let creatingWorktreeAccessible = String(localized: "creatingWorktreeAccessible")
+    static let worktreeOpenErrorBody = String(localized: "worktreeOpenErrorBody")
+    static let resumeBarText = String(localized: "resumeBarText")
+    static let resumeBarTooltip = String(localized: "resumeBarTooltip")
+    static let resumeSessionMenu = String(localized: "resumeSessionMenu")
+    static let closeBodyWorktreeClaude = String(localized: "closeBodyWorktreeClaude")
+    static let closeBodyWorktreeShell = String(localized: "closeBodyWorktreeShell")
+    static let closeBodySharedClaude = String(localized: "closeBodySharedClaude")
+    static let closeBodyMainShell = String(localized: "closeBodyMainShell")
+    static let closeBodyFolderShell = String(localized: "closeBodyFolderShell")
+
+    static func resumeAccessible(_ a0: String) -> String {
+        String.localizedStringWithFormat(NSLocalizedString("resumeAccessible", comment: ""), a0)
+    }
+
+    static func openAccessible(_ a0: String) -> String {
+        String.localizedStringWithFormat(NSLocalizedString("openAccessible", comment: ""), a0)
+    }
+
+    static func badgeBranch(_ a0: String) -> String {
+        String.localizedStringWithFormat(NSLocalizedString("badgeBranch", comment: ""), a0)
+    }
+
+    // Rule 12: a relative time names its event, as one string with the date as
+    // its argument. A date in the future (clock skew) reads as now.
+
+    static func lastRan(_ date: Date) -> String {
+        String(localized: "lastRan", defaultValue: "last ran \(min(date, .now), format: .relative(presentation: .named))",
+               comment: "Closed work row with a Claude session: follows the agent's mark and name, as in “Claude last ran yesterday”. The argument is a relative time.")
+    }
+
+    static func lastRanAccessible(_ date: Date) -> String {
+        String(localized: "lastRanAccessible", defaultValue: "Claude last ran \(min(date, .now), format: .relative(presentation: .named))",
+               comment: "Accessible name of a Closed work row's time with a Claude session. The argument is a relative time.")
+    }
+
+    static func committed(_ date: Date) -> String {
+        String(localized: "committed", defaultValue: "Committed \(min(date, .now), format: .relative(presentation: .named))",
+               comment: "Closed work row with no session: the last commit, as in “Committed 3 hours ago”. The argument is a relative time.")
+    }
+
+    static func committedAccessible(_ date: Date) -> String {
+        String(localized: "committedAccessible", defaultValue: "Last committed \(min(date, .now), format: .relative(presentation: .named))",
+               comment: "Accessible name of a Closed work row's last commit time. The argument is a relative time.")
+    }
+
+    static func removeAccessible(_ a0: String) -> String {
+        String.localizedStringWithFormat(NSLocalizedString("removeAccessible", comment: ""), a0)
+    }
+
+    static func warningAccessible(_ a0: String) -> String {
+        String.localizedStringWithFormat(NSLocalizedString("warningAccessible", comment: ""), a0)
+    }
+
+    static func resumeError(_ a0: String) -> String {
+        String.localizedStringWithFormat(NSLocalizedString("resumeError", comment: ""), a0)
+    }
+
+    static func missingWorktreeBody(_ a0: String) -> String {
+        String.localizedStringWithFormat(NSLocalizedString("missingWorktreeBody", comment: ""), a0)
+    }
+
+    static func openInNewWorktreeAccessible(_ a0: String) -> String {
+        String.localizedStringWithFormat(NSLocalizedString("openInNewWorktreeAccessible", comment: ""), a0)
+    }
+
+    static func creatingWorktree(_ a0: String) -> String {
+        String.localizedStringWithFormat(NSLocalizedString("creatingWorktree", comment: ""), a0)
+    }
+
+    static func resumeBarAccessible(_ a0: String) -> String {
+        String.localizedStringWithFormat(NSLocalizedString("resumeBarAccessible", comment: ""), a0)
     }
 }

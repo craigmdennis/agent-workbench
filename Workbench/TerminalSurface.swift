@@ -13,7 +13,7 @@ final class TerminalSurface: NSView, ObservableObject {
     /// actor.
     nonisolated(unsafe) var ghosttySurface: ghostty_surface_t?
 
-    let projectID: UUID
+    let tabID: UUID
     weak var delegate: GhosttyRuntimeDelegate?
 
     @Published private(set) var cellSize: CGSize = .zero
@@ -23,9 +23,12 @@ final class TerminalSurface: NSView, ObservableObject {
     private var focused = false
 
     override var acceptsFirstResponder: Bool { true }
+    /// Only the shown terminal is in the window's Tab order.
+    private var shown = false
+    override var canBecomeKeyView: Bool { shown }
 
-    init(projectID: UUID, delegate: GhosttyRuntimeDelegate?) {
-        self.projectID = projectID
+    init(tabID: UUID, delegate: GhosttyRuntimeDelegate?) {
+        self.tabID = tabID
         self.delegate = delegate
         super.init(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
         updateTrackingAreas()
@@ -73,6 +76,7 @@ final class TerminalSurface: NSView, ObservableObject {
     /// Sets the surface's visibility. libghostty's `ghostty_surface_set_occlusion`
     /// takes a *visible* flag: `true` renders, `false` pauses the hidden surface.
     func setVisible(_ visible: Bool) {
+        shown = visible
         guard let surface = ghosttySurface else { return }
         ghostty_surface_set_occlusion(surface, visible)
     }
@@ -425,4 +429,52 @@ struct SurfaceRepresentable: NSViewRepresentable {
     }
 
     func updateNSView(_ view: TerminalSurface, context: Context) {}
+}
+
+// MARK: - Edit menu (rule 11)
+
+/// The Edit menu items the terminal answers, each sent to Ghostty as its
+/// binding action, as Ghostty's own `SurfaceView` does. Copy needs a selection.
+enum TerminalEdit: CaseIterable {
+    case copy, paste, pasteAsPlainText, selectAll
+
+    init?(_ selector: Selector?) {
+        switch selector {
+        case #selector(NSText.copy(_:)): self = .copy
+        case #selector(NSText.paste(_:)): self = .paste
+        case #selector(NSTextView.pasteAsPlainText(_:)): self = .pasteAsPlainText
+        case #selector(NSText.selectAll(_:)): self = .selectAll
+        default: return nil
+        }
+    }
+
+    var ghosttyAction: String {
+        switch self {
+        case .copy: "copy_to_clipboard"
+        case .paste, .pasteAsPlainText: "paste_from_clipboard"
+        case .selectAll: "select_all"
+        }
+    }
+
+    func isEnabled(hasSelection: Bool) -> Bool {
+        self == .copy ? hasSelection : true
+    }
+}
+
+extension TerminalSurface: NSMenuItemValidation {
+    @IBAction func copy(_ sender: Any?) { perform(.copy) }
+    @IBAction func paste(_ sender: Any?) { perform(.paste) }
+    @IBAction func pasteAsPlainText(_ sender: Any?) { perform(.pasteAsPlainText) }
+    @IBAction override func selectAll(_ sender: Any?) { perform(.selectAll) }
+
+    private func perform(_ edit: TerminalEdit) {
+        guard let surface = ghosttySurface else { return }
+        let action = edit.ghosttyAction
+        _ = ghostty_surface_binding_action(surface, action, UInt(action.utf8.count))
+    }
+
+    func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        guard let edit = TerminalEdit(item.action) else { return true }
+        return edit.isEnabled(hasSelection: ghosttySurface.map { ghostty_surface_has_selection($0) } ?? false)
+    }
 }

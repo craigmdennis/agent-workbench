@@ -4,13 +4,17 @@ import GhosttyKit
 
 @MainActor
 protocol GhosttyRuntimeDelegate: AnyObject {
-    /// The shell of the given project's terminal ended (S9).
-    func ghosttyChildExited(projectID: UUID)
+    /// The shell of the given tab's terminal ended (S12).
+    func ghosttyChildExited(tabID: UUID)
+    /// Ghostty's tab actions, which the host maps to its own tabs.
+    func ghosttyNewTab()
+    func ghosttyCloseTab()
+    func ghosttyGotoTab(_ selection: TabSelection)
 }
 
 /// Hosts libghostty: initialises the library, loads the Ghostty configuration,
 /// and creates one `ghostty_app_t` for the process plus one `ghostty_surface_t`
-/// per project. Modeled on the Ghostty macOS app's `Ghostty.App` and
+/// per tab. Modeled on the Ghostty macOS app's `Ghostty.App` and
 /// `Ghostty.Config` (MIT, at pinned commit cf5519b22f91).
 @MainActor
 final class GhosttyRuntime {
@@ -18,14 +22,23 @@ final class GhosttyRuntime {
     nonisolated(unsafe) private(set) var config: ghostty_config_t?
     /// Each message `ghostty_config_get_diagnostic` returns, unchanged (S12).
     private(set) var diagnostics: [String] = []
-    /// The terminal's background colour from the Ghostty configuration.
+    /// The terminal's background and text colours from the Ghostty configuration.
     private(set) var background: NSColor?
+    private(set) var foreground: NSColor?
     private(set) var readiness: Readiness = .loading
 
     weak var delegate: GhosttyRuntimeDelegate?
 
     enum Readiness: String {
         case loading, ready, error
+    }
+
+    /// A colour option of the configuration, or nil when it cannot be read.
+    private static func color(_ cfg: ghostty_config_t, _ key: String) -> NSColor? {
+        var color = ghostty_config_color_s()
+        guard ghostty_config_get(cfg, &color, key, UInt(key.utf8.count)) else { return nil }
+        return NSColor(srgbRed: CGFloat(color.r) / 255, green: CGFloat(color.g) / 255,
+                       blue: CGFloat(color.b) / 255, alpha: 1)
     }
 
     init() {
@@ -52,11 +65,8 @@ final class GhosttyRuntime {
         self.diagnostics = (0..<ghostty_config_diagnostics_count(cfg)).map { index in
             String(cString: ghostty_config_get_diagnostic(cfg, index).message)
         }
-        var color = ghostty_config_color_s()
-        if ghostty_config_get(cfg, &color, "background", 10) {
-            background = NSColor(srgbRed: CGFloat(color.r) / 255, green: CGFloat(color.g) / 255,
-                                 blue: CGFloat(color.b) / 255, alpha: 1)
-        }
+        background = Self.color(cfg, "background")
+        foreground = Self.color(cfg, "foreground")
 
         var runtime = ghostty_runtime_config_s(
             userdata: Unmanaged.passUnretained(self).toOpaque(),
@@ -90,8 +100,9 @@ final class GhosttyRuntime {
 
     /// Creates a surface for `view`, starting the login shell in
     /// `workingDirectory`. `command`, when non-nil, runs in place of the login
-    /// shell (used by Debug fixtures only).
-    func newSurface(view: TerminalSurface, workingDirectory: String?, command: String?) -> ghostty_surface_t? {
+    /// shell (used by Debug fixtures only). `initialInput`, when non-nil, is typed
+    /// into the shell after it starts, so the shell stays when a program ends.
+    func newSurface(view: TerminalSurface, workingDirectory: String?, command: String?, initialInput: String? = nil) -> ghostty_surface_t? {
         guard let app else { return nil }
         var cfg = ghostty_surface_config_new()
         cfg.userdata = Unmanaged.passUnretained(view).toOpaque()
@@ -107,10 +118,13 @@ final class GhosttyRuntime {
         // returns, then free them.
         let cwd = workingDirectory.flatMap { $0.withCString { strdup($0) } }
         let cmd = command.flatMap { $0.withCString { strdup($0) } }
+        let input = initialInput.flatMap { $0.withCString { strdup($0) } }
         defer {
             if let cwd { free(cwd) }
             if let cmd { free(cmd) }
+            if let input { free(input) }
         }
+        cfg.initial_input = input.map { UnsafePointer($0) }
         cfg.working_directory = cwd.map { UnsafePointer($0) }
         cfg.command = cmd.map { UnsafePointer($0) }
         return ghostty_surface_new(app, &cfg)
@@ -137,8 +151,29 @@ final class GhosttyRuntime {
             Task { @MainActor in
                 guard let userdata = ghostty_surface_userdata(surfacePtr) else { return }
                 let view = Unmanaged<TerminalSurface>.fromOpaque(userdata).takeUnretainedValue()
-                view.delegate?.ghosttyChildExited(projectID: view.projectID)
+                view.delegate?.ghosttyChildExited(tabID: view.tabID)
             }
+            return true
+
+        case GHOSTTY_ACTION_NEW_TAB:
+            Task { @MainActor in delegateOf(app)?.ghosttyNewTab() }
+            return true
+
+        case GHOSTTY_ACTION_CLOSE_TAB:
+            // Only "this tab"; Workbench has no "other tabs" or "tabs to the right" commands.
+            guard action.action.close_tab_mode == GHOSTTY_ACTION_CLOSE_TAB_MODE_THIS else { return false }
+            Task { @MainActor in delegateOf(app)?.ghosttyCloseTab() }
+            return true
+
+        case GHOSTTY_ACTION_GOTO_TAB:
+            let selection: TabSelection
+            switch action.action.goto_tab {
+            case GHOSTTY_GOTO_TAB_PREVIOUS: selection = .previous
+            case GHOSTTY_GOTO_TAB_NEXT: selection = .next
+            case GHOSTTY_GOTO_TAB_LAST: selection = .last
+            default: selection = .number(Int(action.action.goto_tab.rawValue))
+            }
+            Task { @MainActor in delegateOf(app)?.ghosttyGotoTab(selection) }
             return true
 
         case GHOSTTY_ACTION_RING_BELL:
@@ -150,6 +185,13 @@ final class GhosttyRuntime {
         default:
             return false
         }
+    }
+
+    /// The runtime's delegate, from the app's userdata. Main actor only.
+    @MainActor
+    private static func delegateOf(_ app: ghostty_app_t) -> GhosttyRuntimeDelegate? {
+        guard let userdata = ghostty_app_userdata(app) else { return nil }
+        return Unmanaged<GhosttyRuntime>.fromOpaque(userdata).takeUnretainedValue().delegate
     }
 
     private static func surfaceView(from userdata: UnsafeMutableRawPointer?) -> TerminalSurface? {

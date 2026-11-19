@@ -1,15 +1,9 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "Copy" : {
-
-    },
-    "Paste" : {
-
-    },
-    "Select All" : {
-
-    },
+    "Copy" : {},
+    "Paste" : {},
+    "Select All" : {},
     "addAnyway" : {
       "localizations" : {
         "en" : {
@@ -20,12 +14,276 @@
         }
       }
     },
+    "agentClaude" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Claude"
+          }
+        }
+      }
+    },
+    "agentTerminal" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Terminal"
+          }
+        }
+      }
+    },
+    "agentTooltip" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agent: %@"
+          }
+        }
+      }
+    },
+    "badgeBranch" : {
+      "comment" : "The kind badge of a branch row. The argument is the branch.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Branch %@, no worktree"
+          }
+        }
+      }
+    },
+    "badgeFolder" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Folder, no git repository"
+          }
+        }
+      }
+    },
+    "badgeMainAccessible" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Main checkout, branch %@"
+          }
+        }
+      }
+    },
+    "badgeMainTooltip" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Main checkout, shared with other tabs in this repository"
+          }
+        }
+      }
+    },
+    "badgeWorktree" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Worktree"
+          }
+        }
+      }
+    },
+    "branchTooltip" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Branch %@"
+          }
+        }
+      }
+    },
     "cancel" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cancel"
+          }
+        }
+      }
+    },
+    "closeAccessible" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close tab %@"
+          }
+        }
+      }
+    },
+    "closeAlertClose" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close"
+          }
+        }
+      }
+    },
+    "closeAlertTitle" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close Tab?"
+          }
+        }
+      }
+    },
+    "closeBodyFolderShell" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The terminal session in this tab will end. Its folder stays on disk."
+          }
+        }
+      }
+    },
+    "closeBodyMainShell" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The terminal session in this tab will end. Its folder and branch stay on disk."
+          }
+        }
+      }
+    },
+    "closeBodySharedClaude" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The terminal session in this tab will end. Its Claude session stays listed under Closed work. The folder stays on disk."
+          }
+        }
+      }
+    },
+    "closeBodyWorktreeClaude" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The terminal session in this tab will end. Its folder, branch and Claude session stay listed under Closed work."
+          }
+        }
+      }
+    },
+    "closeBodyWorktreeShell" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The terminal session in this tab will end. Its folder and branch stay listed under Closed work."
+          }
+        }
+      }
+    },
+    "closeTabButton" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close Tab"
+          }
+        }
+      }
+    },
+    "closeTooltip" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close tab"
+          }
+        }
+      }
+    },
+    "closedWorkEmpty" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No closed work in this project."
+          }
+        }
+      }
+    },
+    "closedWorkLabel" : {
+      "comment" : "The label above the Closed work rows in the new-work tab. Upper case in the string, as PROJECTS.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CLOSED WORK"
+          }
+        }
+      }
+    },
+    "closedWorkLabelAccessible" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed work"
+          }
+        }
+      }
+    },
+    "commandNotFound" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: command not found"
+          }
+        }
+      }
+    },
+    "commandNotFoundBody" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The shell did not find it on your PATH. Install it or add it to your PATH, then try again."
+          }
+        }
+      }
+    },
+    "committed" : {
+      "comment" : "Closed work row with no session: the last commit, as in “Committed 3 hours ago”. The argument is a relative time.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Committed %@"
+          }
+        }
+      }
+    },
+    "committedAccessible" : {
+      "comment" : "Accessible name of a Closed work row's last commit time. The argument is a relative time.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Last committed %@"
           }
         }
       }
@@ -48,6 +306,37 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "createWorktree" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Create a new worktree"
+          }
+        }
+      }
+    },
+    "creatingWorktree" : {
+      "comment" : "The argument is the branch.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Creating a worktree for %@…"
+          }
+        }
+      }
+    },
+    "creatingWorktreeAccessible" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Creating the worktree"
           }
         }
       }
@@ -92,6 +381,98 @@
         }
       }
     },
+    "fetchWarning" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not reach %@. This worktree starts from your local %@, which may be behind. Pull or rebase later."
+          }
+        }
+      }
+    },
+    "fetchWarningAccessible" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Warning: Could not reach %@. This worktree starts from your local %@, which may be behind. Pull or rebase later."
+          }
+        }
+      }
+    },
+    "focusProjects" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move Focus to Projects"
+          }
+        }
+      }
+    },
+    "hideSidebar" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide Sidebar"
+          }
+        }
+      }
+    },
+    "hideSidebars" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide Sidebars"
+          }
+        }
+      }
+    },
+    "hintMainCheckout" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Runs in the main checkout, shared with other tabs there."
+          }
+        }
+      }
+    },
+    "hintWorktree" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Named from the first words of the prompt."
+          }
+        }
+      }
+    },
+    "lastRan" : {
+      "comment" : "Closed work row with a Claude session: follows the agent's mark and name, as in “Claude last ran yesterday”. The argument is a relative time.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "last ran %@"
+          }
+        }
+      }
+    },
+    "lastRanAccessible" : {
+      "comment" : "Accessible name of a Closed work row's time with a Claude session. The argument is a relative time.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Claude last ran %@"
+          }
+        }
+      }
+    },
     "locateFolder" : {
       "localizations" : {
         "en" : {
@@ -102,12 +483,52 @@
         }
       }
     },
+    "mainInUseAccessible" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Warning: %@ already runs in the main checkout"
+          }
+        }
+      }
+    },
+    "mainInUseBody" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Both tabs will change the same files."
+          }
+        }
+      }
+    },
+    "mainInUseTitle" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ already runs in the main checkout"
+          }
+        }
+      }
+    },
     "missingBody" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Locate the folder to start a terminal in it again, or remove the project."
+          }
+        }
+      }
+    },
+    "missingTabBody" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A terminal cannot start in this tab. Close the tab to remove it."
           }
         }
       }
@@ -132,12 +553,53 @@
         }
       }
     },
+    "missingWorktreeBody" : {
+      "comment" : "The argument is the branch.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The branch %@ is still here. Open it in a new worktree, or remove it from Closed work."
+          }
+        }
+      }
+    },
+    "missingWorktreeTitle" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This worktree was removed outside Workbench"
+          }
+        }
+      }
+    },
     "newProject" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "New Project"
+          }
+        }
+      }
+    },
+    "newTab" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New tab"
+          }
+        }
+      }
+    },
+    "noGitLine" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This folder is no git repository, so work runs in the folder itself."
           }
         }
       }
@@ -162,12 +624,114 @@
         }
       }
     },
+    "open" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open"
+          }
+        }
+      }
+    },
+    "openAccessible" : {
+      "comment" : "The argument is the row's name.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open a terminal in %@"
+          }
+        }
+      }
+    },
     "openConfiguration" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Open Configuration"
+          }
+        }
+      }
+    },
+    "openInNewWorktree" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open in New Worktree"
+          }
+        }
+      }
+    },
+    "openInNewWorktreeAccessible" : {
+      "comment" : "The argument is the branch.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open %@ in a new worktree"
+          }
+        }
+      }
+    },
+    "openTooltipBranch" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Create a worktree for this branch and open a terminal in it."
+          }
+        }
+      }
+    },
+    "openTooltipFolder" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open a terminal in this folder."
+          }
+        }
+      }
+    },
+    "openTooltipMain" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open a terminal in the main checkout."
+          }
+        }
+      }
+    },
+    "openTooltipWorktree" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open a terminal in this worktree."
+          }
+        }
+      }
+    },
+    "pathAccessible" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Folder: %@"
+          }
+        }
+      }
+    },
+    "pathTooltip" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The full path"
           }
         }
       }
@@ -192,12 +756,207 @@
         }
       }
     },
+    "progressStarting" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Starting %@…"
+          }
+        }
+      }
+    },
+    "progressWorktree" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fetching %@ and creating the worktree…"
+          }
+        }
+      }
+    },
+    "progressWorktreeAccessible" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Creating the worktree"
+          }
+        }
+      }
+    },
+    "projectsLabel" : {
+      "comment" : "The sidebar's label above the project rows. Upper case in the string, as the design shows it.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PROJECTS"
+          }
+        }
+      }
+    },
+    "promptLabel" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prompt"
+          }
+        }
+      }
+    },
+    "promptPlaceholder" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What do you want to work on?"
+          }
+        }
+      }
+    },
+    "quitAlertBody" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All terminal sessions in every project will end. Folders and branches stay on disk. Claude tabs offer Resume when Workbench reopens."
+          }
+        }
+      }
+    },
+    "quitAlertQuit" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quit"
+          }
+        }
+      }
+    },
+    "quitAlertTitle" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quit Workbench?"
+          }
+        }
+      }
+    },
+    "remove" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove"
+          }
+        }
+      }
+    },
+    "removeAccessible" : {
+      "comment" : "The argument is the row's name.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove %@ from Closed work"
+          }
+        }
+      }
+    },
     "removeProject" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Remove Project"
+          }
+        }
+      }
+    },
+    "removeTooltip" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove from Closed work. The folder and branch stay on disk."
+          }
+        }
+      }
+    },
+    "removeTooltipBranch" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove from Closed work. The branch stays."
+          }
+        }
+      }
+    },
+    "removeTooltipFolder" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove from Closed work. The folder stays on disk."
+          }
+        }
+      }
+    },
+    "renameAccessible" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rename tab %@"
+          }
+        }
+      }
+    },
+    "renameProjectMenu" : {
+      "comment" : "Menu item: edits the selected project's name in the sidebar. The folder keeps its name.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rename Project"
+          }
+        }
+      }
+    },
+    "renameProjectTooltip" : {
+      "comment" : "Tooltip of the pencil button on a project row.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rename project"
+          }
+        }
+      }
+    },
+    "renameTabMenu" : {
+      "comment" : "Menu item: edits the selected tab's name in place.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rename Tab"
+          }
+        }
+      }
+    },
+    "renameTooltip" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rename tab"
           }
         }
       }
@@ -212,12 +971,267 @@
         }
       }
     },
+    "resume" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Resume"
+          }
+        }
+      }
+    },
+    "resumeAccessible" : {
+      "comment" : "A Closed work row's Resume button. The argument is the row's name.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Resume %@"
+          }
+        }
+      }
+    },
+    "resumeBarAccessible" : {
+      "comment" : "The argument is the tab's name.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Resume the Claude session in %@"
+          }
+        }
+      }
+    },
+    "resumeBarText" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This tab ran Claude before Workbench quit."
+          }
+        }
+      }
+    },
+    "resumeBarTooltip" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Resume the last Claude session in this terminal."
+          }
+        }
+      }
+    },
+    "resumeError" : {
+      "comment" : "The argument is the Claude session ID.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not resume session %@"
+          }
+        }
+      }
+    },
+    "resumeErrorBody" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The session file is gone. Open a terminal in this folder instead."
+          }
+        }
+      }
+    },
+    "resumeSessionMenu" : {
+      "comment" : "Menu item for the Resume button above a relaunched Claude tab's terminal.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Resume Claude Session"
+          }
+        }
+      }
+    },
+    "resumeTooltip" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Resume the last Claude session in a new tab."
+          }
+        }
+      }
+    },
+    "showSidebar" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Sidebar"
+          }
+        }
+      }
+    },
+    "showSidebars" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Sidebars"
+          }
+        }
+      }
+    },
+    "startClaudeLabel" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start Claude"
+          }
+        }
+      }
+    },
+    "startTerminalLabel" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start a terminal"
+          }
+        }
+      }
+    },
+    "tipClaudeFolder" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start Claude with this prompt in this folder."
+          }
+        }
+      }
+    },
+    "tipClaudeMain" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start Claude with this prompt in the main checkout."
+          }
+        }
+      }
+    },
+    "tipClaudeWorktree" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start Claude with this prompt in a new worktree."
+          }
+        }
+      }
+    },
+    "tipTerminalFolder" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start a terminal in this folder."
+          }
+        }
+      }
+    },
+    "tipTerminalMain" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start a terminal in the main checkout."
+          }
+        }
+      }
+    },
+    "tipTerminalWorktree" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start a terminal in a new worktree."
+          }
+        }
+      }
+    },
     "tryAgain" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Try Again"
+          }
+        }
+      }
+    },
+    "tryAgainAccessible" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Try running %@ again"
+          }
+        }
+      }
+    },
+    "warningAccessible" : {
+      "comment" : "The argument is the warning's title.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Warning: %@"
+          }
+        }
+      }
+    },
+    "worktreeError" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not create the worktree: %@"
+          }
+        }
+      }
+    },
+    "worktreeErrorBody" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your prompt is kept. Start again when the problem is fixed."
+          }
+        }
+      }
+    },
+    "worktreeErrorEmpty" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not create the worktree: git returned no error."
+          }
+        }
+      }
+    },
+    "worktreeOpenErrorBody" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The row stays in Closed work. Fix the problem, then try Open again."
           }
         }
       }
