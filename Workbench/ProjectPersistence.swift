@@ -4,7 +4,12 @@ import Foundation
 enum ProjectPersistence {
     static var directory: URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
+        #if DEBUG
+        // Workbench Beta, the Debug build, keeps its projects apart from the app in /Applications.
+        return base.appendingPathComponent("Workbench Beta", isDirectory: true)
+        #else
         return base.appendingPathComponent("Workbench", isDirectory: true)
+        #endif
     }
 
     static var projectsURL: URL {
