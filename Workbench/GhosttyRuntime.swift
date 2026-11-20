@@ -214,21 +214,16 @@ final class GhosttyRuntime {
         }
         let pasteboard = NSPasteboard.general
 
-        let requested = (0..<mimesLen).compactMap { i -> String? in
-            String(cString: mimes[i])
-        }
-
+        // Each requested MIME type the pasteboard serves, once, as Ghostty's app does.
         var contents: [(mime: String, data: Data)] = []
-        if requested.contains(where: { $0.hasPrefix("text/plain") }) {
-            if let string = pasteboard.string(forType: .string) {
-                contents.append(("text/plain", Data(string.utf8)))
-            }
+        for i in 0..<mimesLen {
+            let mime = String(cString: mimes[i])
+            guard !contents.contains(where: { $0.mime == mime }),
+                  let data = pasteboard.terminalData(forMime: mime) else { continue }
+            contents.append((mime, data))
         }
 
-        var available: [String] = []
-        if list {
-            available = pasteboard.types?.map { $0.rawValue } ?? []
-        }
+        let available = list ? pasteboard.terminalMimes() : []
 
         if contents.isEmpty && !list {
             return GHOSTTY_CLIPBOARD_READ_UNAVAILABLE

@@ -470,6 +470,12 @@ extension TerminalSurface: NSMenuItemValidation {
 
     private func perform(_ edit: TerminalEdit) {
         guard let surface = ghosttySurface else { return }
+        // An image with no text pastes as the path of a PNG holding it.
+        if edit != .copy, edit != .selectAll, let png = NSPasteboard.general.imageOnlyPNG,
+           let path = TerminalPasteboard.imageFilePath(png: png) {
+            ghostty_surface_text(surface, path, UInt(path.utf8.count))
+            return
+        }
         let action = edit.ghosttyAction
         _ = ghostty_surface_binding_action(surface, action, UInt(action.utf8.count))
     }
