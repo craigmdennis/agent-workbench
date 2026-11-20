@@ -57,10 +57,31 @@ struct AppInitialState {
     var persistsStore = true                           // fixtures never overwrite the user's store
     var sessions = ClaudeSessions.standard             // fixtures: a temporary session folder
     var closedWorkMessages: [String: ClosedWorkMessage] = [:]   // C4, C6 to C8 fixtures
+    var agentStatus: [UUID: AgentStatus] = [:]          // A1 to A6, N1 to N4 fixtures
+    var hookSocketPath = HookServer.defaultPath         // E1 fixture: a path the socket cannot take
+    var codexHooksURL = CodexHooks.defaultURL           // fixtures: a temporary file, never the user's
+    var asksNotificationPermission = true               // fixtures other than N4 never ask
+    var stillArcs = false                               // A5 fixture: Reduce Motion's still arc
+    var scheduledSignals: [ScheduledSignal] = []        // N1 to N4 fixtures
+    var scheduledNotifications: [AgentNotification] = []   // N3 fixture: a tab gone after a relaunch
 
     static func fromPersistence() -> AppInitialState {
-        AppInitialState(store: ProjectPersistence.loadStore())
+        var initial = AppInitialState(store: ProjectPersistence.loadStore())
+        // A unit test run hosts the app: it never writes the user's Codex hooks file or asks for permission.
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
+            initial.codexHooksURL = FileManager.default.temporaryDirectory.appendingPathComponent("WorkbenchTestCodex/hooks.json")
+            initial.asksNotificationPermission = false
+        }
+        return initial
     }
+}
+
+/// A fixture's agent signal, applied a few seconds after launch so the
+/// design lead can switch to another app first (N1 to N4).
+struct ScheduledSignal {
+    static let delay: Duration = .seconds(5)
+    let tabID: UUID
+    let signal: AgentSignal
 }
 
 struct DuplicateAlert: Equatable, Identifiable {
@@ -119,6 +140,30 @@ final class AppModel: GhosttyRuntimeDelegate {
     let sessions: ClaudeSessions
     @ObservationIgnored private var closedWorkGeneration: [UUID: Int] = [:]
 
+    // MARK: Agent status (A1 to A6, N1 to N4, E1)
+
+    /// Each tab's agent and what it does; a tab with none shows no status (A4).
+    private(set) var agentStatus: [UUID: AgentStatus]
+    /// E1: why the hook socket could not start this launch.
+    private(set) var hooksOffError: HookServerError?
+    /// A5 fixture: arcs stay still as with Reduce Motion.
+    let stillArcs: Bool
+    @ObservationIgnored private var hookServer: HookServer?
+    @ObservationIgnored private var notifier: AgentNotifier?
+    /// One process-exit watch per tab with an agent: its exit is A4.
+    @ObservationIgnored private var agentExitWatches: [UUID: any DispatchSourceProcess] = [:]
+    /// Each terminal's last progress report, so only a start or a clear counts.
+    @ObservationIgnored private var progressShows: [UUID: Bool] = [:]
+    private let hookSocketPath: String
+    private let codexHooksURL: URL
+    private let asksNotificationPermission: Bool
+    private let scheduledSignals: [ScheduledSignal]
+    private let scheduledNotifications: [AgentNotification]
+    #if DEBUG
+    /// The agent-status probe's log of hook messages and terminal signals.
+    @ObservationIgnored var signalLog: ((String) -> Void)?
+    #endif
+
     /// Session-file watchers for `/rename`, by tab (decision 85).
     @ObservationIgnored private var titleWatchers: [UUID: (adoptSince: Date?, watcher: SessionTitleWatcher)] = [:]
     /// When each tab's terminal started this launch: sessions started after it are the tab's (decision 88).
@@ -152,12 +197,22 @@ final class AppModel: GhosttyRuntimeDelegate {
         self.persistsStore = initial.persistsStore
         self.sessions = initial.sessions
         self.closedWorkMessages = initial.closedWorkMessages
+        self.agentStatus = initial.agentStatus
+        self.hookSocketPath = initial.hookSocketPath
+        self.codexHooksURL = initial.codexHooksURL
+        self.asksNotificationPermission = initial.asksNotificationPermission
+        self.stillArcs = initial.stillArcs
+        self.scheduledSignals = initial.scheduledSignals
+        self.scheduledNotifications = initial.scheduledNotifications
         let runtime = GhosttyRuntime()
         self.runtime = runtime
         self.chrome = ChromePalette.from(background: runtime.background, foreground: runtime.foreground)
         self.configErrors = initial.configErrors.isEmpty ? runtime.diagnostics : initial.configErrors
         runtime.delegate = self
         AppDelegate.model = self
+        // The centre's delegate from the start, so banners and clicks reach Workbench.
+        notifier = AgentNotifier(isInFocus: { [weak self] in self?.isInFocus(tabID: $0) ?? false },
+                                 open: { [weak self] in self?.reveal(tabID: $0) })
     }
 
     /// Starts every tab's terminal. Called once the window is up, so the
@@ -169,6 +224,7 @@ final class AppModel: GhosttyRuntimeDelegate {
         didStart = true
 
         store.ensureTabs()
+        startAgentHooks()
         store.projects.forEach { refreshRepository(of: $0) }
         for tab in store.allTabs where !tab.isNewWork && presetPhases[tab.id] == nil {
             startSurface(for: tab)
@@ -259,7 +315,8 @@ final class AppModel: GhosttyRuntimeDelegate {
             view: surfaceView,
             workingDirectory: folder,
             command: commands[tab.id],
-            initialInput: initialInput)
+            initialInput: initialInput,
+            environment: AgentHooks.environment(tabID: tab.id, socketPath: hookSocketPath, folder: AgentHooks.defaultFolder))
         guard let surface else {
             tabPhases[tab.id] = .failedToStart("")
             return
@@ -274,6 +331,8 @@ final class AppModel: GhosttyRuntimeDelegate {
 
     private func freeSurface(for tabID: UUID) {
         terminalStarted[tabID] = nil
+        endAgent(inTab: tabID)
+        progressShows[tabID] = nil
         defer { syncTitleWatchers() }
         guard let surfaceView = surfaces.removeValue(forKey: tabID) else { return }
         if let surface = surfaceView.ghosttySurface {
@@ -318,6 +377,7 @@ final class AppModel: GhosttyRuntimeDelegate {
     func select(tabID: UUID) {
         guard let project = store.project(containingTab: tabID) else { return }
         store.selectTab(tabID, in: project.id)
+        notifier?.removeDelivered(forTab: tabID)
         renamingTabID = nil
         refreshRepositoryIfNewWork()
         applySelection()
@@ -911,6 +971,157 @@ final class AppModel: GhosttyRuntimeDelegate {
     /// A new terminal is not in the window when `startSurface` selects it, so
     /// it takes the keyboard here, once SwiftUI has added it (issue 4).
     func terminalDidMoveToWindow() { applySelection() }
+
+    /// A terminal's bell, desktop notification or progress report. An agent
+    /// with hooks reports its own turns, so only its progress report counts:
+    /// Escape and a denied permission send no `Stop` (feasibility 2). A tab
+    /// with no known agent counts the signal when its foreground process is one.
+    func ghosttyTerminalSignal(tabID: UUID, _ signal: TerminalSignal) {
+        #if DEBUG
+        signalLog?("terminal \(signal)")
+        #endif
+        let agentSignal: AgentSignal
+        switch signal {
+        case .bell, .notification:
+            agentSignal = .turnEnded(lastMessage: nil)
+        case .progress(let active):
+            guard progressShows[tabID] != active else { return }
+            progressShows[tabID] = active
+            agentSignal = active ? .progressStarted : .progressCleared
+        }
+        if let status = agentStatus[tabID] {
+            if status.hasHooks, case .turnEnded = agentSignal { return }
+            apply(agentSignal, toTab: tabID)
+            return
+        }
+        guard store.tab(tabID) != nil, let found = ForegroundProcess.agent(inTab: tabID) else { return }
+        beginAgent(AgentStatus(agent: found.agent, pid: found.pid, hasHooks: false), inTab: tabID)
+        apply(agentSignal, toTab: tabID)
+    }
+
+    // MARK: - Agent status (A1 to A6, N1 to N4, E1)
+
+    /// Writes the hooks, adds Codex's entries, and opens the socket (E1 when it cannot).
+    private func startAgentHooks() {
+        do {
+            try AgentHooks.install(in: AgentHooks.defaultFolder)
+        } catch {
+            hooksOffError = HookServerError(detail: error.localizedDescription)
+        }
+        let codexHooksURL = codexHooksURL
+        Task.detached(priority: .utility) { CodexHooks.install(at: codexHooksURL) }
+        switch HookServer.start(path: hookSocketPath, onMessage: { [weak self] in self?.receiveHook($0) }) {
+        case .success(let server): hookServer = server
+        case .failure(let error): hooksOffError = hooksOffError ?? error
+        }
+        // Coming back to Workbench shows the selected tab: its notifications go.
+        NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil,
+                                               queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, let tab = self.activeTab else { return }
+                self.notifier?.removeDelivered(forTab: tab.id)
+            }
+        }
+        // Fixtures' agents: Workbench's own process stands in for each.
+        for (tabID, status) in agentStatus { beginAgent(status, inTab: tabID) }
+        startFixtureSignals()
+    }
+
+    /// Quit: the socket's file and folder go.
+    func stopAgentHooks() {
+        hookServer?.stop()
+        hookServer = nil
+    }
+
+    /// One hook message. The tab's agent is the first process in its
+    /// terminal's foreground group that sends one; another process's hooks,
+    /// such as a `claude -p` the agent runs, are ignored while it lives.
+    private func receiveHook(_ message: HookMessage) {
+        #if DEBUG
+        signalLog?("hook \(message.agent) pid \(message.pid) foreground=\(ForegroundProcess.isForeground(message.pid)) "
+                   + String(decoding: message.json.prefix(300), as: UTF8.self).replacingOccurrences(of: "\n", with: " "))
+        #endif
+        guard store.tab(message.tabID) != nil, let signal = message.signal else { return }
+        if let current = agentStatus[message.tabID], current.pid == message.pid {
+            agentStatus[message.tabID]?.hasHooks = true
+        } else {
+            if let current = agentStatus[message.tabID], kill(current.pid, 0) == 0 { return }
+            guard ForegroundProcess.isForeground(message.pid) else { return }
+            beginAgent(AgentStatus(agent: message.agent, pid: message.pid, hasHooks: true), inTab: message.tabID)
+        }
+        apply(signal, toTab: message.tabID)
+    }
+
+    /// An agent starts in a tab: its exit is watched, and macOS asks for
+    /// notification permission the first time (N4).
+    private func beginAgent(_ status: AgentStatus, inTab tabID: UUID) {
+        agentStatus[tabID] = status
+        if asksNotificationPermission { notifier?.requestPermission() }
+        agentExitWatches[tabID]?.cancel()
+        let pid = status.pid
+        let watch = DispatchSource.makeProcessSource(identifier: pid, eventMask: .exit, queue: .main)
+        watch.setEventHandler { [weak self] in
+            MainActor.assumeIsolated { self?.agentExited(pid, inTab: tabID) }
+        }
+        agentExitWatches[tabID] = watch
+        watch.resume()
+        // Gone before the watch started.
+        if kill(pid, 0) != 0 && errno == ESRCH { agentExited(pid, inTab: tabID) }
+    }
+
+    private func agentExited(_ pid: pid_t, inTab tabID: UUID) {
+        guard agentStatus[tabID]?.pid == pid else { return }
+        endAgent(inTab: tabID)
+    }
+
+    /// The tab shows no status (A4).
+    private func endAgent(inTab tabID: UUID) {
+        agentStatus[tabID] = nil
+        agentExitWatches.removeValue(forKey: tabID)?.cancel()
+    }
+
+    /// Applies a signal to the tab's agent, and posts the notification the
+    /// transition asks for when the rule allows it.
+    func apply(_ signal: AgentSignal, toTab tabID: UUID) {
+        guard let status = agentStatus[tabID] else { return }
+        let (next, notice) = AgentStatusMachine.apply(signal, to: status)
+        if next == nil {
+            endAgent(inTab: tabID)
+        } else {
+            agentStatus[tabID] = next
+        }
+        guard let notice, let tab = store.tab(tabID), let project = store.project(containingTab: tabID),
+              AgentNotificationRule.shouldPost(notice, appIsActive: NSApp.isActive, tabInFocus: isInFocus(tabID: tabID))
+        else { return }
+        notifier?.post(AgentNotification(notice, tabID: tabID, tabName: tab.name, projectName: project.name, agent: status.agent))
+    }
+
+    /// Whether the user looks at the tab now: Workbench is active, a window
+    /// of it is in front, and the tab is the one it shows.
+    func isInFocus(tabID: UUID) -> Bool {
+        NSApp.isActive && NSApp.keyWindow != nil && activeTab?.id == tabID
+    }
+
+    /// N3: a clicked notification brings Workbench forward with the tab
+    /// selected in its window. A tab that is gone only brings Workbench forward.
+    func reveal(tabID: UUID?) {
+        NSApp.activate()
+        NSApp.windows.first { $0.isVisible && $0.canBecomeMain }?.makeKeyAndOrderFront(nil)
+        guard let tabID, let project = store.project(containingTab: tabID) else { return }
+        if store.selectedProjectID != project.id { select(projectID: project.id) }
+        select(tabID: tabID)
+    }
+
+    /// N1 to N4 fixtures: each scheduled signal a few seconds after launch.
+    private func startFixtureSignals() {
+        guard !scheduledSignals.isEmpty || !scheduledNotifications.isEmpty else { return }
+        Task { [weak self] in
+            try? await Task.sleep(for: ScheduledSignal.delay)
+            guard let self else { return }
+            for scheduled in self.scheduledSignals { self.apply(scheduled.signal, toTab: scheduled.tabID) }
+            self.scheduledNotifications.forEach { self.notifier?.post($0) }
+        }
+    }
 
     // MARK: - Persistence
 

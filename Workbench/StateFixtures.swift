@@ -8,6 +8,7 @@ import Foundation
 enum Fixture: String, CaseIterable {
     case s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12, s13, s14, s15, s16, s17, s18
     case c1, c2, c3, c4, c5, c8, c9, c10, c11
+    case a1, a2, a3, a4, a5, a6, n1, n2, n3, n4, e1
 
     static func fromLaunchArguments() -> Fixture? {
         guard let state = UserDefaults.standard.string(forKey: "state") else { return nil }
@@ -33,6 +34,9 @@ enum FixtureFactory {
     static func makeInitialState(for fixture: Fixture) -> AppInitialState {
         var initial = AppInitialState(store: ProjectStore(), persistsStore: false)
         initial.sessions = sessions
+        // Never the user's Codex hooks file, and no permission prompt but N4's.
+        initial.codexHooksURL = codexHooksURL
+        initial.asksNotificationPermission = fixture == .n4
         let repo = makeRepository("alpha", origin: .reachable)
 
         switch fixture {
@@ -203,8 +207,90 @@ enum FixtureFactory {
             initial.store = store(project(repo, tabs: [tab]))
             initial.commands[tab.id] = stayingCommand
             initial.closeAlertTab = tab.id
+
+        // MARK: Agent status
+
+        case .a1, .a2, .a3, .a5:
+            let activity: AgentActivity = switch fixture {
+            case .a2: .yourTurn
+            case .a3: .needsYou
+            default: .working
+            }
+            let tab = agentTab("add-steer-button", .claude, activity, repo: repo, into: &initial)
+            initial.store = store(project(repo, tabs: [tab]))
+            initial.stillArcs = fixture == .a5
+
+        case .a4:
+            // A plain terminal: no agent, no status. A `claude` or `codex` typed here shows its status.
+            let tab = worktreeTab("add-steer-button", agent: .terminal, repo: repo)
+            initial.store = store(project(repo, tabs: [tab]))
+
+        case .a6:
+            // Two arcs out of step, a ring, the selected tab's blue dot over the accent line, and a terminal.
+            let one = agentTab("add-steer-button", .claude, .working, since: 0.2, repo: repo, into: &initial)
+            let two = agentTab("fix-sidebar", .codex, .working, since: 0.55, repo: repo, into: &initial)
+            let three = agentTab("release-notes", .claude, .yourTurn, repo: repo, into: &initial)
+            let four = agentTab("approval-copy", .claude, .needsYou, repo: repo, into: &initial)
+            let five = worktreeTab("terminal", agent: .terminal, repo: repo)
+            initial.store = store(project(repo, tabs: [one, two, three, four, five], selected: four.id))
+
+        case .n1:
+            // Switch to another app: in 5 seconds the turn ends and N1 arrives.
+            let tab = agentTab("add-steer-button", .claude, .working, repo: repo, into: &initial)
+            initial.store = store(project(repo, tabs: [tab]))
+            initial.scheduledSignals = [ScheduledSignal(tabID: tab.id, signal: .turnEnded(
+                lastMessage: "Added the steer button and its tests.\n\n**All 14 tests pass**, and `swift build` has no warnings."))]
+
+        case .n2:
+            // The working tab is not the selected one: N2 arrives in 5 seconds, also while Workbench is in front.
+            let working = agentTab("add-steer-button", .claude, .working, repo: repo, into: &initial)
+            let other = agentTab("fix-sidebar", .claude, .yourTurn, repo: repo, into: &initial)
+            initial.store = store(project(repo, tabs: [working, other], selected: other.id))
+            initial.scheduledSignals = [ScheduledSignal(tabID: working.id, signal: .needsPermission(tool: "Bash", requester: nil))]
+
+        case .n3:
+            // Two notifications in 5 seconds: one opens its tab, one names a tab gone since a relaunch.
+            let asking = agentTab("release-notes", .claude, .working, repo: repo, into: &initial)
+            let other = agentTab("fix-sidebar", .claude, .yourTurn, repo: repo, into: &initial)
+            initial.store = store(project(repo, tabs: [asking, other], selected: other.id))
+            initial.scheduledSignals = [ScheduledSignal(tabID: asking.id, signal: .needsAnswer(
+                message: "Which branch should the release notes cover?", requester: nil))]
+            initial.scheduledNotifications = [AgentNotification(.turnEnded(lastMessage: nil), tabID: UUID(),
+                tabName: "old-experiment", projectName: "alpha", agent: .claude)]
+
+        case .n4:
+            // An agent starts in a tab: macOS asks for permission, if it has not asked Workbench Beta before.
+            let tab = agentTab("add-steer-button", .claude, .working, repo: repo, into: &initial)
+            initial.store = store(project(repo, tabs: [tab]))
+
+        case .e1:
+            // A socket path longer than macOS allows, so the socket cannot start.
+            initial.hookSocketPath = root.appendingPathComponent(String(repeating: "socket-", count: 16) + "hooks.sock").path
+            let tab = worktreeTab("add-steer-button", agent: .terminal, repo: repo)
+            initial.store = store(project(repo, tabs: [tab]))
         }
         return initial
+    }
+
+    // MARK: - Agent status
+
+    /// The temporary file fixtures add Codex's entries to, in place of `~/.codex/hooks.json`.
+    static let codexHooksURL: URL = {
+        let folder = root.appendingPathComponent("codex-home", isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return folder.appendingPathComponent("hooks.json")
+    }()
+
+    /// A worktree tab whose agent's status is set without a real agent:
+    /// Workbench's own process stands in for the agent, so the status stays.
+    /// `since` is how many seconds ago the agent became busy.
+    private static func agentTab(_ name: String, _ agent: AgentIdentity, _ activity: AgentActivity, since: TimeInterval = 0,
+                                 repo: URL, into initial: inout AppInitialState) -> WorkTab {
+        let tab = worktreeTab(name, agent: agent == .claude ? .claude : .terminal, repo: repo)
+        initial.commands[tab.id] = stayingCommand
+        initial.agentStatus[tab.id] = AgentStatus(agent: agent, pid: getpid(), hasHooks: true, activity: activity,
+                                                  since: Date(timeIntervalSinceNow: -since))
+        return tab
     }
 
     // MARK: - Closed work

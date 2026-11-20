@@ -238,4 +238,32 @@ enum L10n {
     static func resumeBarAccessible(_ a0: String) -> String {
         String.localizedStringWithFormat(NSLocalizedString("resumeBarAccessible", comment: ""), a0)
     }
+
+    // MARK: - Agent status (A1 to A3, N1, N2, E1)
+
+    static let agentCodex = String(localized: "agentCodex")
+    static let statusWorkingTip = String(localized: "statusWorkingTip")
+    static let statusYourTurnTip = String(localized: "statusYourTurnTip")
+    static let statusNeedsYouTip = String(localized: "statusNeedsYouTip")
+    static let hooksOffTitleNoDetail = String(localized: "hooksOffTitleNoDetail")
+    static let hooksOffBody = String(localized: "hooksOffBody")
+
+    static func statusWorkingLabel(_ agent: String) -> String { format("statusWorkingLabel", agent) }
+    static func statusYourTurnLabel(_ agent: String) -> String { format("statusYourTurnLabel", agent) }
+    static func statusNeedsYouLabel(_ agent: String) -> String { format("statusNeedsYouLabel", agent) }
+    static func notifyTurnEndedTitle(_ tab: String) -> String { format("notifyTurnEndedTitle", tab) }
+    static func notifyTurnEndedSubtitle(_ project: String) -> String { format("notifyTurnEndedSubtitle", project) }
+    static func notifyTurnEndedBodyWithMessage(_ message: String) -> String { format("notifyTurnEndedBodyWithMessage", message) }
+    static func notifyTurnEndedBody(_ agent: String) -> String { format("notifyTurnEndedBody", agent) }
+    static func notifyNeedsYouTitle(_ tab: String) -> String { format("notifyNeedsYouTitle", tab) }
+    static func notifyNeedsYouSubtitle(_ project: String) -> String { format("notifyNeedsYouSubtitle", project) }
+    static func notifyNeedsYouBodyWithMessage(_ message: String) -> String { format("notifyNeedsYouBodyWithMessage", message) }
+    static func notifyNeedsYouBodyTool(_ agent: String, _ tool: String) -> String { format("notifyNeedsYouBodyTool", agent, tool) }
+    static func notifyNeedsYouBody(_ agent: String) -> String { format("notifyNeedsYouBody", agent) }
+    static func hooksOffTitle(_ error: String) -> String { format("hooksOffTitle", error) }
+    static func errorAccessible(_ title: String) -> String { format("errorAccessible", title) }
+
+    private static func format(_ key: String, _ arguments: CVarArg...) -> String {
+        String(format: NSLocalizedString(key, comment: ""), locale: .current, arguments: arguments)
+    }
 }

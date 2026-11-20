@@ -28,3 +28,36 @@ One to three sentences. Raw observations only — a later writing pass turns the
 ```
 
 Draft writeups and images go in `.field-notes/`. This folder is gitignored — nothing in it is committed to the repo.
+
+## Versions
+
+Workbench follows semantic versioning, `MAJOR.MINOR.PATCH`.
+
+- `MARKETING_VERSION` in both configurations of the `Workbench` target (Debug and Release) holds the version. The two values are always the same. The test target keeps its own value.
+- `CFBundleVersion` is the build number. A build phase sets it to the build's date and time on every build. Do not edit it.
+- Before 1.0.0, a release that adds a feature or changes behaviour increases `MINOR` and sets `PATCH` to 0. A release that only fixes defects increases `PATCH`. A breaking change also increases `MINOR`.
+- The version moves to 1.0.0 only on an explicit request.
+- After 1.0.0, a breaking change increases `MAJOR`, a feature increases `MINOR`, and a fix increases `PATCH`.
+
+## Releases
+
+Make a release only on request.
+
+1. On the branch of the pull request to be released, change `MARKETING_VERSION` in both configurations. Commit it as the last commit of the branch, with the message `Version X.Y.Z`.
+2. Push the branch, open the pull request, and merge it with a merge commit.
+3. Tag the head commit of the pull request, which is the `Version X.Y.Z` commit, with an annotated tag: `git tag -a vX.Y.Z <commit> -m "Workbench X.Y.Z"`. Push the tag with `git push origin vX.Y.Z`.
+4. Build the Release configuration from that commit, in a clean derived data folder:
+
+   ```sh
+   xcodebuild -project Workbench.xcodeproj -scheme Workbench -configuration Release -derivedDataPath .build-release build
+   ```
+
+5. Check that the built app reports the version: `/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" .build-release/Build/Products/Release/Workbench.app/Contents/Info.plist`.
+6. Compress the app with `ditto -c -k --keepParent .build-release/Build/Products/Release/Workbench.app Workbench-X.Y.Z.zip`. `ditto` keeps the bundle's symbolic links and extended attributes, which `zip` loses.
+7. Create the release from the existing tag and upload the archive: `gh release create vX.Y.Z Workbench-X.Y.Z.zip --verify-tag --title "Workbench X.Y.Z" --notes-file <notes>`.
+
+Release notes list the changes since the previous release as a bulleted list, link each pull request, and end with the install note below. A version before 1.0.0 is marked with `--prerelease`.
+
+The app is signed ad hoc and is not notarized. The install note states that macOS blocks the first launch, and that the first launch needs Control-click, then Open, on `Workbench.app`.
+
+A tag is never moved, deleted or reused. A defect in a release is fixed in a new `PATCH` release.

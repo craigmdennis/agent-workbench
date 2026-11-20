@@ -31,6 +31,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return .terminateLater
     }
 
+    /// The hook socket's file and folder go with the app.
+    func applicationWillTerminate(_ notification: Notification) {
+        Self.model?.stopAgentHooks()
+    }
+
     func applicationWillFinishLaunching(_ notification: Notification) {
         #if DEBUG
         // Force light or dark appearance from a `-appearance` launch argument,
