@@ -9,11 +9,14 @@ import Foundation
 /// reports the file's latest `custom-title`; afterwards it reads only the
 /// bytes appended since, and reports each new `custom-title` line. Until the
 /// folder exists it watches the nearest folder above it. A file-system watch,
-/// no polling. Calls `onSession` and `onTitle` on its own queue.
+/// no polling. It also reports the user's prompts: the first few in the file
+/// it starts following, then each new one. Calls `onSession`, `onPrompt` and
+/// `onTitle` on its own queue.
 final class SessionTitleWatcher: @unchecked Sendable {
     let directory: URL
     private let adoptSince: Date?
     private let onSession: @Sendable (String) -> Void
+    private let onPrompt: @Sendable (String) -> Void
     private let onTitle: @Sendable (String) -> Void
     private let queue = DispatchQueue(label: "Workbench.SessionTitleWatcher")
     // Confined to `queue`.
@@ -27,10 +30,12 @@ final class SessionTitleWatcher: @unchecked Sendable {
 
     init(directory: URL, preferredID: String?, adoptSince: Date?,
          onSession: @escaping @Sendable (String) -> Void = { _ in },
+         onPrompt: @escaping @Sendable (String) -> Void = { _ in },
          onTitle: @escaping @Sendable (String) -> Void) {
         self.directory = directory
         self.adoptSince = adoptSince
         self.onSession = onSession
+        self.onPrompt = onPrompt
         self.onTitle = onTitle
         queue.async {
             self.preferredID = preferredID
@@ -60,6 +65,9 @@ final class SessionTitleWatcher: @unchecked Sendable {
         folderSource?.cancel()
         fileSource?.cancel()
     }
+
+    /// How many prompts at the start of a file `follow` reports: enough to name a tab (issue 11).
+    static let reportedPrompts = 3
 
     // MARK: - Watching
 
@@ -117,6 +125,8 @@ final class SessionTitleWatcher: @unchecked Sendable {
             onSession(id)
         }
         if let title = ClaudeSessions.latestCustomTitle(in: file) { onTitle(title) }
+        // Claude creates the file with the first prompt already in it.
+        ClaudeSessions.prompts(in: file, count: Self.reportedPrompts).forEach(onPrompt)
         fileSource = source(on: file.path, events: [.write, .extend, .delete, .rename]) { [weak self] in
             self?.fileChanged()
         }
@@ -149,6 +159,7 @@ final class SessionTitleWatcher: @unchecked Sendable {
             let line = buffer[buffer.startIndex..<newline]
             buffer.removeSubrange(buffer.startIndex...newline)
             if let title = ClaudeSessions.customTitle(inLine: Data(line)) { onTitle(title) }
+            if let prompt = ClaudeSessions.prompt(inLine: Data(line)) { onPrompt(prompt) }
         }
         partialLine = buffer
     }

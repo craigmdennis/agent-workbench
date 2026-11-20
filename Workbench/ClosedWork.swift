@@ -37,6 +37,9 @@ struct ClosedWorkItem: Identifiable, Equatable, Sendable {
     var lastCommit: Date?
     /// The stored row's session, which Remove forgets.
     var storedSessionID: String?
+    /// Where the stored row's tab ran. A worktree's session that a new
+    /// session replaced is stored too (issue 15), and opens as a worktree tab.
+    var storedKind: FolderKind?
 
     /// Stable across a refresh and a relaunch: the key Remove stores (C5).
     var id: String {
@@ -107,8 +110,9 @@ enum CloseAlertBody: CaseIterable {
 }
 
 /// Closed work from git and Claude's session files (decisions 58, 59). Every
-/// function runs git or reads the disk: call them off the main actor. Nothing
-/// here deletes work: Remove only hides a row in Workbench (decision 63).
+/// function runs git or reads the disk: call them off the main actor. Remove
+/// only hides a row in Workbench (decision 63); `removeIfMerged` moves merged
+/// work with no changes to the Trash (issue 10).
 enum ClosedWork {
 
     /// What the listing needs from the app.
@@ -132,7 +136,7 @@ enum ClosedWork {
             let name = ClaudeTitle.resolve(latest: session?.customTitle, seen: stored.claudeTitle, name: stored.name).name
             return ClosedWorkItem(kind: stored.kind == .folder ? .folder : .mainCheckout, name: name,
                                   folderPath: stored.folderPath, branch: stored.branch,
-                                  session: session, storedSessionID: stored.sessionID)
+                                  session: session, storedSessionID: stored.sessionID, storedKind: stored.kind)
         }
         if let root = Git.repositoryRoot(of: context.projectFolder) {
             items += gitItems(root: root, context: context).filter { !context.removed.contains($0.id) }
@@ -240,6 +244,32 @@ enum ClosedWork {
 
     private static func resolved(_ path: String) -> String {
         URL(fileURLWithPath: path).resolvingSymlinksInPath().path
+    }
+
+    // MARK: - Removing finished work (issue 10)
+
+    /// After its tab closes, moves a worktree to the Trash and deletes its
+    /// branch when nothing would be lost: the worktree is on `branch`, has no
+    /// changed or untracked file, and the branch is merged into the default
+    /// branch, local or on the remote. Ignored files, such as local settings
+    /// or notes, stay in the Trash. Returns whether it removed the worktree.
+    @discardableResult
+    static func removeIfMerged(folder: String, branch: String, root: String,
+                               trash: (URL) -> Bool = { (try? FileManager.default.trashItem(at: $0, resultingItemURL: nil)) != nil }) -> Bool {
+        guard let worktree = Git.repositoryRoot(of: folder), resolved(worktree) != resolved(root),
+              Git.currentBranch(in: worktree) == branch,
+              let base = Git.defaultBranch(in: root), base != branch else { return false }
+        let status = Git.run(["status", "--porcelain"], in: worktree)
+        guard status.succeeded, status.output.isEmpty else { return false }
+        let merged = ["refs/remotes/\(Git.remote)/\(base)", "refs/heads/\(base)"].contains {
+            Git.run(["merge-base", "--is-ancestor", "refs/heads/\(branch)", $0], in: root).succeeded
+        }
+        guard merged, trash(URL(fileURLWithPath: worktree)) else { return false }
+        _ = Git.run(["worktree", "prune"], in: root)
+        // -D: the merge check above found its commits on the default branch,
+        // which `git branch -d` misses when only the remote's copy has them.
+        _ = Git.run(["branch", "-D", branch], in: root)
+        return true
     }
 
     // MARK: - Open on a branch row (C4, C9)

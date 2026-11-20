@@ -27,6 +27,13 @@ enum WorkNaming {
         return "\(agent.rawValue)-\(n)"
     }
 
+    /// The tab title for a worktree name: its words with no dashes, the first
+    /// capitalised, so `image-paste-fix-2` is `Image paste fix 2` (issue 11).
+    static func title(for name: String) -> String {
+        let words = name.replacingOccurrences(of: "-", with: " ")
+        return words.prefix(1).uppercased() + words.dropFirst()
+    }
+
     /// `name`, or `name-2`, `name-3` and on when it `isTaken`.
     static func unique(_ name: String, isTaken: (String) -> Bool) -> String {
         guard isTaken(name) else { return name }

@@ -25,7 +25,7 @@ final class ClosedWorkTests {
 
     @discardableResult
     private func git(_ arguments: [String], in folder: String) -> GitResult {
-        let identity = ["-c", "user.name=Test", "-c", "user.email=test@example.invalid"]
+        let identity = ["-c", "user.name=Test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false"]
         let result = Git.run(identity + arguments, in: folder)
         #expect(result.succeeded, "git \(arguments): \(result.error)")
         return result
@@ -51,6 +51,37 @@ final class ClosedWorkTests {
         git(["switch", "-c", name], in: repo)
         for n in 0..<commits { git(["commit", "--allow-empty", "-m", "\(name) \(n)"], in: repo) }
         git(["switch", "main"], in: repo)
+    }
+
+    // MARK: - Issue 10
+
+    /// Removing for the test deletes the folder; the app moves it to the Trash.
+    private func remove(_ path: String, branch: String, repo: String) -> Bool {
+        ClosedWork.removeIfMerged(folder: path, branch: branch, root: repo) {
+            (try? FileManager.default.removeItem(at: $0)) != nil
+        }
+    }
+
+    @Test func mergedCleanWorktreeIsRemoved() {
+        let repo = makeRepo()
+        let path = worktree("done", in: repo, commits: 1)
+        git(["merge", "--ff-only", "done"], in: repo)
+        #expect(remove(path, branch: "done", repo: repo))
+        #expect(!FileManager.default.fileExists(atPath: path))
+        #expect(!Git.branchExists("done", in: repo))
+        #expect(ClosedWork.worktreeList(in: repo).count == 1)
+    }
+
+    @Test func unmergedOrChangedWorktreeStays() throws {
+        let repo = makeRepo()
+        let unmerged = worktree("unmerged", in: repo, commits: 1)
+        #expect(!remove(unmerged, branch: "unmerged", repo: repo))
+        #expect(FileManager.default.fileExists(atPath: unmerged))
+
+        let changed = worktree("changed", in: repo)
+        try "draft".write(toFile: (changed as NSString).appendingPathComponent("notes.txt"), atomically: true, encoding: .utf8)
+        #expect(!remove(changed, branch: "changed", repo: repo))
+        #expect(Git.branchExists("changed", in: repo))
     }
 
     private func writeSession(_ id: String, in folder: String, lines: [String], age: TimeInterval = 0) throws {

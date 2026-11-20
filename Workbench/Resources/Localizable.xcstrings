@@ -180,7 +180,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The terminal session in this tab will end. Its folder, branch and Claude session stay listed under Closed work."
+            "value" : "The terminal session in this tab will end. Its folder, branch and Claude session stay listed under Closed work. If the branch is merged and the folder has no changes, Workbench moves the folder to the Trash and deletes the branch."
           }
         }
       }
@@ -190,7 +190,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The terminal session in this tab will end. Its folder and branch stay listed under Closed work."
+            "value" : "The terminal session in this tab will end. Its folder and branch stay listed under Closed work. If the branch is merged and the folder has no changes, Workbench moves the folder to the Trash and deletes the branch."
           }
         }
       }

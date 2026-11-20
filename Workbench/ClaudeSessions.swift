@@ -121,8 +121,14 @@ struct ClaudeSessions: Sendable {
     /// is text and not a command, a hook or a meta message.
     // ponytail: reads at most 4 MB; a session whose first prompt comes later shows no prompt.
     static func firstPrompt(in file: URL, limit: Int = 4 << 20) -> String? {
-        guard let handle = try? FileHandle(forReadingFrom: file) else { return nil }
+        prompts(in: file, count: 1, limit: limit).first
+    }
+
+    /// The first `count` prompts the user typed, as `firstPrompt` finds them.
+    static func prompts(in file: URL, count: Int, limit: Int = 4 << 20) -> [String] {
+        guard let handle = try? FileHandle(forReadingFrom: file) else { return [] }
         defer { try? handle.close() }
+        var found: [String] = []
         var buffer = Data()
         var read = 0
         while read < limit, let chunk = try? handle.read(upToCount: 64 << 10), !chunk.isEmpty {
@@ -131,10 +137,12 @@ struct ClaudeSessions: Sendable {
             while let newline = buffer.firstIndex(of: 0x0A) {
                 let line = buffer[buffer.startIndex..<newline]
                 buffer.removeSubrange(buffer.startIndex...newline)
-                if let prompt = prompt(inLine: line) { return prompt }
+                if let prompt = prompt(inLine: line) { found.append(prompt) }
+                if found.count == count { return found }
             }
         }
-        return prompt(inLine: buffer)
+        if let prompt = prompt(inLine: buffer) { found.append(prompt) }
+        return found
     }
 
     /// The session's latest `custom-title` (`/rename`), read from the end of
@@ -176,7 +184,7 @@ struct ClaudeSessions: Sendable {
         return title
     }
 
-    private static func prompt(inLine line: Data) -> String? {
+    static func prompt(inLine line: Data) -> String? {
         guard line.count > 2,
               let object = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
               object["type"] as? String == "user",
