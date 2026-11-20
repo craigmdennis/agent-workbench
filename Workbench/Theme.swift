@@ -103,12 +103,18 @@ enum Theme {
         static let windowMinHeight: CGFloat = 320
         /// Between the terminal and the sidebar and the window edges.
         static let terminalMargin: CGFloat = 8
+        /// The box every tab status indicator fills (spec "Tab status").
+        static let statusBox: CGFloat = 10
+        /// The one line width of the working arc and the your-turn ring (concept `.dot --ring`).
+        static let statusLine: CGFloat = 2
     }
 
     /// Opacities of the primary colour behind a clickable item (rule 6, concept `--hover`).
     enum Fill {
         static let hover = 0.07
         static let pressed = 0.14
+        /// The faint ring the working arc turns on (concept `.dot.active`, 25 % of the green).
+        static let statusTrack = 0.25
     }
 
     /// Each colour has one meaning (concept "Colours and motion"). The
@@ -140,6 +146,11 @@ enum Theme {
         static let errorBackground = Color.red.opacity(0.12)
         /// Concept `--warn-soft`: behind a warning in a row.
         static let warningBackground = Color.yellow.opacity(0.18)
+        /// Green: an agent session, the working arc and the your-turn ring (A1, A2).
+        static let agentColor = NSColor.systemGreen
+        static let agent = Color(nsColor: agentColor)
+        /// The system blue, never the user's accent: an agent that needs you (A3, rule 14).
+        static let needsYou = Color(nsColor: .systemBlue)
         /// Claude's brand orange, on the Claude launch button's mark (concept `AGENT_COLOURS`).
         static let claude = Color(red: 0xD9 / 255, green: 0x77 / 255, blue: 0x57 / 255)
     }
@@ -189,6 +200,8 @@ enum Theme {
         static let sidebar = Animation.easeInOut(duration: 0.25)
         /// Tabs sliding aside while one is dragged, and the dragged tab settling (issue 3).
         static let tabSlide = Animation.easeOut(duration: 0.15)
+        /// One full turn of the working arc, at a constant speed (spec "Colours and motion").
+        static let workingTurn: TimeInterval = 0.8
     }
 
     /// The concept's Inter and Space Grotesk map to SF Pro, and JetBrains Mono

@@ -204,6 +204,10 @@ private struct TabItemView: View {
 
     var body: some View {
         HStack(spacing: Theme.Spacing.m) {
+            // The agent's status leads the name (spec "Tab status").
+            if let status = model.agentStatus[tab.id], let activity = status.activity {
+                StatusIndicator(activity: activity, agent: status.agent, since: status.since, forcesStill: model.stillArcs)
+            }
             // The field takes the name's place exactly; the buttons stay (decision 49).
             Group {
                 if isRenaming {

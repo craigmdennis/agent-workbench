@@ -124,6 +124,9 @@ struct TabContentView: View {
             if !model.configErrors.isEmpty {
                 ConfigErrorBanner(model: model)
             }
+            if let error = model.hooksOffError {
+                HooksOffBanner(error: error)
+            }
             if let tab, showsHeader(tab) {
                 TabHeaderView(tab: tab, model: model)
             }
@@ -196,19 +199,51 @@ struct ConfigErrorBanner: View {
     let model: AppModel
 
     var body: some View {
+        ErrorBanner(title: L10n.configErrors(model.configErrors.count), lines: model.configErrors) {
+            FocusableButton(L10n.openConfiguration) { model.openConfiguration() }
+        }
+    }
+}
+
+// MARK: - E1 agent hooks are off
+
+/// Once per launch, when the hook socket could not start: what failed, what
+/// it affects and what to do (spec "Warnings and errors"). Text only.
+struct HooksOffBanner: View {
+    let error: HookServerError
+
+    private var title: String { error.detail.map(L10n.hooksOffTitle) ?? L10n.hooksOffTitleNoDetail }
+
+    var body: some View {
+        ErrorBanner(title: title, accessibilityTitle: L10n.errorAccessible(title), lines: [L10n.hooksOffBody]) {
+            EmptyView()
+        }
+    }
+}
+
+/// A red banner above the tab's content (rule 5): a title, the lines that
+/// explain it, and any actions at the end.
+private struct ErrorBanner<Actions: View>: View {
+    let title: String
+    var accessibilityTitle: String?
+    let lines: [String]
+    @ViewBuilder let actions: Actions
+
+    var body: some View {
         HStack(alignment: .top, spacing: Theme.Spacing.m) {
             Icon(.warning).foregroundStyle(Theme.Palette.error)
             VStack(alignment: .leading, spacing: Theme.Spacing.xxs) {
-                Text(L10n.configErrors(model.configErrors.count))
-                ForEach(Array(model.configErrors.enumerated()), id: \.offset) { _, message in
-                    Text(message)
+                Text(title)
+                    .accessibilityLabel(accessibilityTitle ?? title)
+                ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                    Text(line)
                         .font(.callout)
                         .textSelection(.enabled)
                 }
             }
             .foregroundStyle(Theme.Palette.error)
             Spacer()
-            FocusableButton(L10n.openConfiguration) { model.openConfiguration() }
+            actions
         }
         .padding(.horizontal, Theme.Spacing.ml)
         .padding(.vertical, Theme.Spacing.s)

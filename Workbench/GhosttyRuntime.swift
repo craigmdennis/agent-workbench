@@ -12,6 +12,19 @@ protocol GhosttyRuntimeDelegate: AnyObject {
     func ghosttyGotoTab(_ selection: TabSelection)
     /// A terminal's view entered a window, so it can now take the keyboard.
     func terminalDidMoveToWindow()
+    /// The bell, a desktop notification or a progress report from a tab's terminal.
+    func ghosttyTerminalSignal(tabID: UUID, _ signal: TerminalSignal)
+}
+
+/// What a terminal reports that can stand for an agent's status, when the
+/// agent has no hooks (spec "Tab status"). New output is not among them:
+/// libghostty does not report it.
+enum TerminalSignal: Equatable, Sendable {
+    case bell
+    /// OSC 9 or 777. libghostty sends at most one a second across the app.
+    case notification
+    /// OSC 9;4: `true` while a progress report shows, `false` once it clears.
+    case progress(active: Bool)
 }
 
 /// Hosts libghostty: initialises the library, loads the Ghostty configuration,
@@ -104,7 +117,9 @@ final class GhosttyRuntime {
     /// `workingDirectory`. `command`, when non-nil, runs in place of the login
     /// shell (used by Debug fixtures only). `initialInput`, when non-nil, is typed
     /// into the shell after it starts, so the shell stays when a program ends.
-    func newSurface(view: TerminalSurface, workingDirectory: String?, command: String?, initialInput: String? = nil) -> ghostty_surface_t? {
+    /// `environment` adds variables to the shell's environment.
+    func newSurface(view: TerminalSurface, workingDirectory: String?, command: String?, initialInput: String? = nil,
+                    environment: [(key: String, value: String)] = []) -> ghostty_surface_t? {
         guard let app else { return nil }
         var cfg = ghostty_surface_config_new()
         cfg.userdata = Unmanaged.passUnretained(view).toOpaque()
@@ -126,10 +141,20 @@ final class GhosttyRuntime {
             if let cmd { free(cmd) }
             if let input { free(input) }
         }
+        let variables = environment.compactMap { variable -> (key: UnsafeMutablePointer<CChar>, value: UnsafeMutablePointer<CChar>)? in
+            guard let key = strdup(variable.key), let value = strdup(variable.value) else { return nil }
+            return (key, value)
+        }
+        defer { variables.forEach { free($0.key); free($0.value) } }
         cfg.initial_input = input.map { UnsafePointer($0) }
         cfg.working_directory = cwd.map { UnsafePointer($0) }
         cfg.command = cmd.map { UnsafePointer($0) }
-        return ghostty_surface_new(app, &cfg)
+        var cVariables = variables.map { ghostty_env_var_s(key: $0.key, value: $0.value) }
+        return cVariables.withUnsafeMutableBufferPointer { buffer in
+            cfg.env_vars = buffer.baseAddress
+            cfg.env_var_count = buffer.count
+            return ghostty_surface_new(app, &cfg)
+        }
     }
 
     func appTick() {
@@ -179,7 +204,14 @@ final class GhosttyRuntime {
             return true
 
         case GHOSTTY_ACTION_RING_BELL:
-            return false
+            return forward(.bell, from: target)
+
+        case GHOSTTY_ACTION_DESKTOP_NOTIFICATION:
+            // Workbench posts its own notifications; the agent's only says its turn ended.
+            return forward(.notification, from: target)
+
+        case GHOSTTY_ACTION_PROGRESS_REPORT:
+            return forward(.progress(active: action.action.progress_report.state != GHOSTTY_PROGRESS_STATE_REMOVE), from: target)
 
         case GHOSTTY_ACTION_SET_TITLE:
             return false
@@ -187,6 +219,16 @@ final class GhosttyRuntime {
         default:
             return false
         }
+    }
+
+    /// Hands a terminal's signal to the delegate, on the main actor.
+    private static func forward(_ signal: TerminalSignal, from target: ghostty_target_s) -> Bool {
+        guard target.tag == GHOSTTY_TARGET_SURFACE, let surface = target.target.surface else { return false }
+        Task { @MainActor in
+            guard let view = surfaceView(from: ghostty_surface_userdata(surface)) else { return }
+            view.delegate?.ghosttyTerminalSignal(tabID: view.tabID, signal)
+        }
+        return true
     }
 
     /// The runtime's delegate, from the app's userdata. Main actor only.

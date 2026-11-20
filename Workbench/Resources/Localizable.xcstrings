@@ -24,6 +24,17 @@
         }
       }
     },
+    "agentCodex" : {
+      "comment" : "The Codex agent’s name, in the tab status labels and notifications.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Codex"
+          }
+        }
+      }
+    },
     "agentTerminal" : {
       "localizations" : {
         "en" : {
@@ -361,6 +372,17 @@
         }
       }
     },
+    "errorAccessible" : {
+      "comment" : "Accessible name of an error. The argument is the error’s title.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Error: %@"
+          }
+        }
+      }
+    },
     "failedToStart" : {
       "localizations" : {
         "en" : {
@@ -447,6 +469,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Named from the first words of the prompt."
+          }
+        }
+      }
+    },
+    "hooksOffBody" : {
+      "comment" : "Under the agent hooks error.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tabs cannot show Needs you, and Claude and Codex cannot show Working. Your turn still shows. Quit and reopen Workbench to turn hooks on."
+          }
+        }
+      }
+    },
+    "hooksOffTitle" : {
+      "comment" : "Error once per launch when the hook socket cannot start. The argument is the system’s error text.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agent hooks are off: %@"
+          }
+        }
+      }
+    },
+    "hooksOffTitleNoDetail" : {
+      "comment" : "Error once per launch when the hook socket cannot start, with no error text.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agent hooks are off: the socket could not start"
           }
         }
       }
@@ -620,6 +675,105 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No projects"
+          }
+        }
+      }
+    },
+    "notifyNeedsYouBody" : {
+      "comment" : "Notification body when an agent needs the user, with no message and no tool. The argument is the agent.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ stopped for a question, a decision or an approval"
+          }
+        }
+      }
+    },
+    "notifyNeedsYouBodyTool" : {
+      "comment" : "Notification body for a permission request with no message. The arguments are the agent and the tool, such as Bash.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ needs your permission to use %2$@"
+          }
+        }
+      }
+    },
+    "notifyNeedsYouBodyWithMessage" : {
+      "comment" : "Notification body when an agent needs the user: the agent’s message, as it wrote it.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@"
+          }
+        }
+      }
+    },
+    "notifyNeedsYouSubtitle" : {
+      "comment" : "Notification subtitle when an agent needs the user: the project’s name.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@"
+          }
+        }
+      }
+    },
+    "notifyNeedsYouTitle" : {
+      "comment" : "Notification title when an agent needs the user. The argument is the tab’s name.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: needs you"
+          }
+        }
+      }
+    },
+    "notifyTurnEndedBody" : {
+      "comment" : "Notification body when an agent’s turn ends with no last message. The argument is the agent.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ finished and waits for your prompt"
+          }
+        }
+      }
+    },
+    "notifyTurnEndedBodyWithMessage" : {
+      "comment" : "Notification body when an agent’s turn ends: the agent’s last message, as it wrote it.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@"
+          }
+        }
+      }
+    },
+    "notifyTurnEndedSubtitle" : {
+      "comment" : "Notification subtitle when an agent’s turn ends: the project’s name.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@"
+          }
+        }
+      }
+    },
+    "notifyTurnEndedTitle" : {
+      "comment" : "Notification title when an agent’s turn ends. The argument is the tab’s name.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: your turn"
           }
         }
       }
@@ -1101,6 +1255,72 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Start a terminal"
+          }
+        }
+      }
+    },
+    "statusNeedsYouLabel" : {
+      "comment" : "VoiceOver label of the needs-you dot. The argument is the agent.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ needs you"
+          }
+        }
+      }
+    },
+    "statusNeedsYouTip" : {
+      "comment" : "Tooltip of the solid blue dot before a tab’s name (A3).",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Needs you"
+          }
+        }
+      }
+    },
+    "statusWorkingLabel" : {
+      "comment" : "VoiceOver label of the working arc. The argument is the agent, such as Claude.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is working"
+          }
+        }
+      }
+    },
+    "statusWorkingTip" : {
+      "comment" : "Tooltip of the turning green arc before a tab’s name (A1).",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Working"
+          }
+        }
+      }
+    },
+    "statusYourTurnLabel" : {
+      "comment" : "VoiceOver label of the your-turn ring. The argument is the agent.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ finished and waits for your prompt"
+          }
+        }
+      }
+    },
+    "statusYourTurnTip" : {
+      "comment" : "Tooltip of the solid green ring before a tab’s name (A2).",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your turn"
           }
         }
       }

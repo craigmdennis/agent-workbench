@@ -50,6 +50,11 @@ struct TabBarProbe: NSViewRepresentable {
                 try? (launch + (await Probe.close(how, window, model))).write(toFile: path, atomically: true, encoding: .utf8)
                 return
             }
+            // `-probeAgentScript <file>` (on A4): types each step into the selected tab and logs its status.
+            if let script = UserDefaults.standard.string(forKey: "probeAgentScript") {
+                try? (launch + (await Probe.agentScript(script))).write(toFile: path, atomically: true, encoding: .utf8)
+                return
+            }
             // `-probeRealClaude YES` (on S2): a real `claude` launched by Workbench, then `/rename Probe` typed into it.
             if UserDefaults.standard.bool(forKey: "probeRealClaude") {
                 try? (launch + (await Probe.realClaude())).write(toFile: path, atomically: true, encoding: .utf8)
@@ -138,6 +143,79 @@ extension AppModel {
 }
 
 @MainActor private enum Probe {
+    /// Runs a script against the selected tab, one step a line: `type <text>`
+    /// (Ghostty `text:` syntax, `\\r` for Return, `\\x1b` for Escape),
+    /// `sleep <seconds>`, `until <working|yourTurn|needsYou|none> <seconds>`.
+    /// Logs every hook message, terminal signal and status change, with times.
+    static func agentScript(_ file: String) async -> String {
+        guard let model = AppDelegate.model, let tab = model.activeTab,
+              let lines = try? String(contentsOfFile: file, encoding: .utf8) else { return "no tab or script\n" }
+        let start = Date.now
+        var out = "== AGENT SCRIPT \(file)\nhooksOff=\(model.hooksOffError.map { $0.detail ?? "no detail" } ?? "-")\n"
+        for each in model.store.allTabs {
+            let status = model.agentStatus[each.id]
+            out += "tab \(each.name): \(status.map { "\($0.agent.displayName) \($0.activity.map { "\($0)" } ?? "started")" } ?? "none")\n"
+        }
+        func stamp() -> String { String(format: "%7.2f", Date.now.timeIntervalSince(start)) }
+        func status() -> String {
+            guard let status = model.agentStatus[tab.id] else { return "none" }
+            return status.activity.map { "\($0)" } ?? "started(\(status.agent.displayName) pid \(status.pid))"
+        }
+        model.signalLog = { out += "\(stamp()) signal \($0)\n" }
+        var last = status()
+        out += "\(stamp()) status \(last)\n"
+        let watcher = Task { @MainActor in
+            while !Task.isCancelled {
+                let now = status()
+                if now != last { out += "\(stamp()) status \(now)\n"; last = now }
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+        }
+        for line in lines.split(separator: "\n") {
+            let parts = line.split(separator: " ", maxSplits: 1).map(String.init)
+            guard let verb = parts.first else { continue }
+            let argument = parts.count > 1 ? parts[1] : ""
+            out += "\(stamp()) step \(line)\n"
+            switch verb {
+            case "type":
+                guard let surface = model.surfaces[tab.id]?.ghosttySurface else { out += "  no surface\n"; continue }
+                let action = "text:" + argument
+                _ = action.withCString { ghostty_surface_binding_action(surface, $0, UInt(action.utf8.count)) }
+            case "keys":
+                // As typed: through libghostty's text input, `\\r` and `\\x1b` unescaped here.
+                guard let surface = model.surfaces[tab.id]?.ghosttySurface else { continue }
+                let text = argument.replacingOccurrences(of: "\\r", with: "\r").replacingOccurrences(of: "\\x1b", with: "\u{1b}")
+                text.withCString { ghostty_surface_text(surface, $0, UInt(text.utf8.count)) }
+            case "screen":
+                guard let surface = model.surfaces[tab.id]?.ghosttySurface else { continue }
+                let selection = ghostty_selection_s(
+                    top_left: ghostty_point_s(tag: GHOSTTY_POINT_VIEWPORT, coord: GHOSTTY_POINT_COORD_TOP_LEFT, x: 0, y: 0),
+                    bottom_right: ghostty_point_s(tag: GHOSTTY_POINT_VIEWPORT, coord: GHOSTTY_POINT_COORD_BOTTOM_RIGHT, x: 0, y: 0),
+                    rectangle: false)
+                var text = ghostty_text_s()
+                if ghostty_surface_read_text(surface, selection, &text), let pointer = text.text {
+                    let screen = String(decoding: UnsafeRawBufferPointer(start: pointer, count: Int(text.text_len)), as: UTF8.self)
+                    out += screen.split(separator: "\n").filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+                        .suffix(30).map { "  | \($0)\n" }.joined()
+                    ghostty_surface_free_text(surface, &text)
+                }
+            case "sleep":
+                try? await Task.sleep(for: .seconds(Double(argument) ?? 1))
+            case "until":
+                let words = argument.split(separator: " ").map(String.init)
+                let deadline = Date.now.addingTimeInterval(Double(words.last ?? "") ?? 10)
+                while status() != words.first, Date.now < deadline { try? await Task.sleep(for: .milliseconds(100)) }
+                out += "  \(status() == words.first ? "reached" : "TIMED OUT at") \(status())\n"
+            default:
+                out += "  unknown step\n"
+            }
+        }
+        try? await Task.sleep(for: .milliseconds(300))
+        watcher.cancel()
+        model.signalLog = nil
+        return out
+    }
+
     static func realClaude() async -> String {
         guard let model = AppDelegate.model, let tab = model.activeTab, tab.isNewWork else { return "no new-work tab\n" }
         func state() -> String {
