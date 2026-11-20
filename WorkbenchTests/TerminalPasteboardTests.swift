@@ -52,4 +52,28 @@ final class TerminalPasteboardTests: XCTestCase {
         XCTAssertTrue(path.hasSuffix(".png"))
         XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: path)).prefix(4), Data([0x89, 0x50, 0x4E, 0x47]))
     }
+
+    /// A file dropped from Finder types its path; an image dragged from a
+    /// browser, with its address as text, types the path of a PNG (issue: image drop).
+    func testDropTypesFilePathsThenImagesThenText() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("DropTest-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        pasteboard.clearContents()
+        pasteboard.writeObjects([URL(fileURLWithPath: "/tmp/a b.png") as NSURL])
+        XCTAssertEqual(pasteboard.terminalDropText(folder: folder), "/tmp/a\\ b.png")
+
+        let image = NSImage(size: NSSize(width: 4, height: 4))
+        image.lockFocus(); NSColor.red.setFill(); NSRect(x: 0, y: 0, width: 4, height: 4).fill(); image.unlockFocus()
+        pasteboard.clearContents()
+        pasteboard.writeObjects([image])
+        pasteboard.addTypes([.string], owner: nil)
+        pasteboard.setString("https://example.com/a.png", forType: .string)
+        let path = try XCTUnwrap(pasteboard.terminalDropText(folder: folder))
+        XCTAssertTrue(path.hasPrefix(folder.path) && path.hasSuffix(".png"), path)
+
+        pasteboard.clearContents()
+        pasteboard.setString("hello", forType: .string)
+        XCTAssertEqual(pasteboard.terminalDropText(folder: folder), "hello")
+    }
 }

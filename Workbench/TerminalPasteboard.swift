@@ -66,11 +66,24 @@ extension NSPasteboard {
     /// An image with no text or file beside it, such as a screenshot copied
     /// to the clipboard, as PNG data.
     var imageOnlyPNG: Data? {
-        guard terminalString() == nil,
-              let image = NSImage(pasteboard: self),
+        terminalString() == nil ? imagePNG : nil
+    }
+
+    /// The pasteboard's image as PNG data.
+    private var imagePNG: Data? {
+        guard let image = NSImage(pasteboard: self),
               let tiff = image.tiffRepresentation,
               let bitmap = NSBitmapImageRep(data: tiff) else { return nil }
         return bitmap.representation(using: .png, properties: [:])
+    }
+
+    /// What a drop on the terminal types: the escaped paths of dropped files;
+    /// else a dropped image, such as one dragged from a browser, as the path
+    /// of a PNG holding it; else the text. Claude attaches an image path.
+    func terminalDropText(folder: URL = FileManager.default.temporaryDirectory) -> String? {
+        if types?.contains(.fileURL) == true { return terminalString() }
+        if let png = imagePNG { return TerminalPasteboard.imageFilePath(png: png, in: folder) }
+        return terminalString()
     }
 }
 
