@@ -1,3 +1,5 @@
 .field-notes/
 .DS_Store
 .build-xcode/
+.build-release/
+Workbench-*.zip
