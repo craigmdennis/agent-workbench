@@ -123,6 +123,9 @@ final class AppModel: GhosttyRuntimeDelegate {
     @ObservationIgnored private var titleWatchers: [UUID: (adoptSince: Date?, watcher: SessionTitleWatcher)] = [:]
     /// When each tab's terminal started this launch: sessions started after it are the tab's (decision 88).
     @ObservationIgnored private var terminalStarted: [UUID: Date] = [:]
+    /// Tabs started with no prompt, which Claude names from the session's
+    /// first prompts: the name given at launch and the prompts so far.
+    @ObservationIgnored private var unnamedTabs: [UUID: (name: String, prompts: [String])] = [:]
     private let commands: [UUID: String]
     /// The line typed into a starting agent's shell: the launch with its prompt, or a resume.
     @ObservationIgnored private var commandLines: [UUID: String] = [:]
@@ -410,22 +413,28 @@ final class AppModel: GhosttyRuntimeDelegate {
         // The worktree is of the whole repository; the tab starts in the project's folder inside it.
         let repositoryRoot = repositoryRoots[project.id].flatMap { $0.isEmpty ? nil : $0 } ?? projectFolder
         let used = Set(project.tabs.filter { $0.id != tabID }.map(\.name))
-        let name = WorkNaming.name(prompt: prompt, agent: agent) { candidate in
-            used.contains(candidate) || (useWorktree
-                && (Git.branchExists(candidate, in: projectFolder)
-                    || FileManager.default.fileExists(atPath: WorkNaming.worktreePath(projectFolder: repositoryRoot, name: candidate))))
-        }
 
         launchErrors[tabID] = nil
         // Claude starts with a session ID Workbench chooses, so Resume knows it.
         let sessionID = agent == .claude ? UUID().uuidString.lowercased() : nil
         commandLines[tabID] = agent.command.map { WorkNaming.commandLine(command: $0, prompt: prompt, sessionID: sessionID) }
-        store.updateTab(tabID) { $0.name = name; $0.agent = agent; $0.sessionID = sessionID }
+        store.updateTab(tabID) { $0.agent = agent; $0.sessionID = sessionID }
         tabPhases[tabID] = .launching(useWorktree
             ? .worktree(remote: Git.remote)
             : .starting(agent: agent.displayName))
 
         Task { [weak self] in
+            // Claude names the work from the prompt's intent; without a name
+            // from Claude, the prompt's first words name it (issue 11).
+            let intent = prompt.isEmpty ? nil : await Task.detached { IntentName.ask(prompt) }.value
+            guard let self else { return }
+            let name = WorkNaming.name(prompt: intent ?? prompt, agent: agent) { candidate in
+                used.contains(WorkNaming.title(for: candidate)) || (useWorktree
+                    && (Git.branchExists(candidate, in: projectFolder)
+                        || FileManager.default.fileExists(atPath: WorkNaming.worktreePath(projectFolder: repositoryRoot, name: candidate))))
+            }
+            self.store.updateTab(tabID) { $0.name = WorkNaming.title(for: name) }
+            if prompt.isEmpty { self.unnamedTabs[tabID] = (WorkNaming.title(for: name), []) }
             let prepared = await Task.detached { () -> PreparedFolder in
                 if useWorktree {
                     switch Git.createWorktree(name: name, projectFolder: repositoryRoot) {
@@ -442,7 +451,7 @@ final class AppModel: GhosttyRuntimeDelegate {
                 }
                 return .ready(path: projectFolder, branch: nil, kind: .folder, warning: nil)
             }.value
-            self?.finishLaunch(tabID: tabID, prepared)
+            self.finishLaunch(tabID: tabID, prepared)
         }
     }
 
@@ -596,7 +605,8 @@ final class AppModel: GhosttyRuntimeDelegate {
     var canCloseActiveTab: Bool { activeTab.map { canClose(tabID: $0.id) } ?? false }
 
     /// Ends the terminal and removes the tab. The worktree and branch stay on
-    /// disk; a Claude tab in the main checkout or a folder leaves a Closed work row (C11).
+    /// disk, unless the branch is merged and the worktree has no changes
+    /// (issue 10); a Claude tab in the main checkout or a folder leaves a Closed work row (C11).
     func closeTab(tabID: UUID) {
         guard canClose(tabID: tabID), let project = store.project(containingTab: tabID) else { return }
         if let tab = store.tab(tabID), tab.agent == .claude, let sessionID = tab.sessionID,
@@ -605,8 +615,15 @@ final class AppModel: GhosttyRuntimeDelegate {
             store.addClosedTab(ClosedTab(name: tab.name, folderPath: folder, branch: tab.branch, kind: kind,
                                          sessionID: sessionID, claudeTitle: tab.claudeTitle), to: project.id)
         }
+        var finished: (folder: String, branch: String, root: String)?
         if let tab = store.tab(tabID), tab.kind == .worktree, let branch = tab.branch {
             store.restoreClosedWork(branch: branch, in: project.id)
+            // A Closed work row for a session in the folder keeps the folder (issue 15).
+            if let folder = tab.folderPath, let root = repositoryRoots[project.id], !root.isEmpty,
+               !store.allTabs.contains(where: { $0.id != tabID && $0.branch == branch }),
+               !project.closedTabs.contains(where: { $0.folderPath == folder }) {
+                finished = (folder, branch, root)
+            }
         }
         closeAlert = nil
         if renamingTabID == tabID { renamingTabID = nil }
@@ -617,10 +634,20 @@ final class AppModel: GhosttyRuntimeDelegate {
         fetchWarnings.removeValue(forKey: tabID)
         commandLines.removeValue(forKey: tabID)
         resumeOffers.removeValue(forKey: tabID)
+        unnamedTabs.removeValue(forKey: tabID)
         store.closeTab(tabID)
         refreshClosedWork(of: project.id)
         applySelection()
         persist()
+        // Issue 10: a merged worktree with no changes goes to the Trash.
+        if let finished {
+            Task { [weak self] in
+                let removed = await Task.detached {
+                    ClosedWork.removeIfMerged(folder: finished.folder, branch: finished.branch, root: finished.root)
+                }.value
+                if removed { self?.refreshClosedWork(of: project.id) }
+            }
+        }
     }
 
     // MARK: - S2 / adding a project
@@ -763,7 +790,7 @@ final class AppModel: GhosttyRuntimeDelegate {
         let used = Set(project.tabs.filter { $0.id != tabID }.map(\.name))
         let name = WorkNaming.unique(item.name, isTaken: used.contains)
         let kind: FolderKind = switch item.kind {
-        case .mainCheckout: .mainCheckout
+        case .mainCheckout: item.storedKind ?? .mainCheckout
         case .folder: .folder
         case .worktree, .branch, .missingWorktree: .worktree
         }
@@ -925,6 +952,9 @@ final class AppModel: GhosttyRuntimeDelegate {
                                               onSession: { [weak self] session in
                                                   Task { @MainActor in self?.adoptSession(session, forTab: id) }
                                               },
+                                              onPrompt: { [weak self] prompt in
+                                                  Task { @MainActor in self?.nameFromPrompt(prompt, tab: id) }
+                                              },
                                               onTitle: { [weak self] title in
                                                   Task { @MainActor in self?.applyClaudeTitle(title, toTab: id) }
                                               })
@@ -936,8 +966,43 @@ final class AppModel: GhosttyRuntimeDelegate {
     /// and Closed work use it. A terminal tab only takes its `/rename`.
     private func adoptSession(_ sessionID: String, forTab tabID: UUID) {
         guard let tab = store.tab(tabID), tab.agent == .claude, tab.sessionID != sessionID else { return }
+        // Issue 15: a new session instead of Resume ends the offer, and the
+        // offered session is listed under Closed work.
+        if let offered = resumeOffers[tabID], offered != sessionID {
+            resumeOffers[tabID] = nil
+            if let project = store.project(containingTab: tabID), let folder = tab.folderPath, let kind = tab.kind {
+                store.addClosedTab(ClosedTab(name: tab.name, folderPath: folder, branch: tab.branch, kind: kind,
+                                             sessionID: offered, claudeTitle: tab.claudeTitle), to: project.id)
+                refreshClosedWork(of: project.id)
+            }
+        }
         store.updateTab(tabID) { $0.sessionID = sessionID }
         persist()
+    }
+
+    /// A tab started with no prompt takes a name from its session's first
+    /// prompts: once they hold a few words, or after the third. The name
+    /// stays when the user or Claude renamed the tab first.
+    private func nameFromPrompt(_ prompt: String, tab tabID: UUID) {
+        guard var entry = unnamedTabs[tabID] else { return }
+        entry.prompts.append(prompt)
+        let text = entry.prompts.joined(separator: "\n\n")
+        guard text.split(whereSeparator: \.isWhitespace).count >= 6 || entry.prompts.count >= SessionTitleWatcher.reportedPrompts else {
+            unnamedTabs[tabID] = entry
+            return
+        }
+        unnamedTabs[tabID] = nil
+        Task { [weak self] in
+            guard let intent = await Task.detached(operation: { IntentName.ask(text) }).value,
+                  let self, let tab = self.store.tab(tabID), tab.name == entry.name, tab.claudeTitle == nil,
+                  let project = self.store.project(containingTab: tabID) else { return }
+            let used = Set(project.tabs.filter { $0.id != tabID }.map(\.name))
+            // A taken name gets a number after a space, never a dash: `Fix tab drag 2`.
+            var name = intent, n = 2
+            while used.contains(name) { name = "\(intent) \(n)"; n += 1 }
+            self.store.updateTab(tabID) { $0.name = name }
+            self.persist()
+        }
     }
 
     /// The tab takes the title as a Workbench rename would, stored and shown.

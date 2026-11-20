@@ -65,4 +65,19 @@ final class WorkNamingTests: XCTestCase {
         process.waitUntilExit()
         XCTAssertEqual(String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self), prompt)
     }
+
+    /// Issue 11: the tab title has no dashes; the worktree name keeps them.
+    func testTitleHasNoDashes() {
+        XCTAssertEqual(WorkNaming.title(for: "image-paste-fix-2"), "Image paste fix 2")
+        XCTAssertEqual(WorkNaming.title(for: "claude-1"), "Claude 1")
+    }
+
+    /// Claude's reply becomes up to three words, whatever punctuation it adds.
+    func testIntentNameTakesTheReplysWords() {
+        XCTAssertEqual(IntentName.words(from: "Image-paste-fix\n"), "Image paste fix")
+        XCTAssertEqual(IntentName.words(from: "noise from a profile\n\"fix tab drag order now\""), "Fix tab drag")
+        XCTAssertNil(IntentName.words(from: "  \n--\n"))
+        XCTAssertEqual(WorkNaming.slug(from: "Image paste fix"), "image-paste-fix")
+    }
 }
+

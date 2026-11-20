@@ -17,7 +17,7 @@ final class GitWorktreesTests: XCTestCase {
     }
 
     private func git(_ args: [String], in folder: URL) {
-        let identity = ["-c", "user.name=Test", "-c", "user.email=test@example.invalid"]
+        let identity = ["-c", "user.name=Test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false"]
         let result = Git.run(identity + args, in: folder.path)
         XCTAssertTrue(result.succeeded, "git \(args) failed: \(result.error)")
     }

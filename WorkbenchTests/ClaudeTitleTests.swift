@@ -122,6 +122,21 @@ final class ClaudeTitleTests {
         #expect(store.tab(tab.id)?.name == "Building Workbench")
     }
 
+    /// A tab started with no prompt is named from these (issue 11): the
+    /// prompts already in the file, then each appended one; never a command.
+    @Test func `The watcher reports the user's prompts`() async throws {
+        let prompt: (String) -> String = { self.line(["type": "user", "message": ["role": "user", "content": $0]]) }
+        let file = try write(prompt("Hi") + prompt("<command-name>/clear</command-name>"), to: "\(sessionA).jsonl")
+        let prompts = Titles()
+        let watcher = SessionTitleWatcher(directory: root, preferredID: sessionA, adoptSince: nil,
+                                          onPrompt: { prompts.add($0) }, onTitle: { _ in })
+        defer { watcher.stop() }
+        await wait(for: prompts, count: 1)
+        try append(prompt("Fix the tab drag order"), to: file)
+        await wait(for: prompts, count: 2)
+        #expect(prompts.all == ["Hi", "Fix the tab drag order"])
+    }
+
     @Test func `A session folder that appears later is watched`() async throws {
         let directory = root.appendingPathComponent("not-yet", isDirectory: true)
         let file = directory.appendingPathComponent("\(sessionA).jsonl")

@@ -32,6 +32,7 @@ final class TerminalSurface: NSView, ObservableObject {
         self.delegate = delegate
         super.init(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
         updateTrackingAreas()
+        registerForDraggedTypes(Self.dropTypes)
     }
 
     @available(*, unavailable)
@@ -459,6 +460,26 @@ enum TerminalEdit: CaseIterable {
 
     func isEnabled(hasSelection: Bool) -> Bool {
         self == .copy ? hasSelection : true
+    }
+}
+
+// MARK: - Drop
+
+/// A file, image or text dropped on the terminal is typed as a paste, as
+/// Ghostty's own `SurfaceView` does; an image goes as a PNG path.
+extension TerminalSurface {
+    static let dropTypes: [NSPasteboard.PasteboardType] = [.fileURL, .URL, .string, .png, .tiff]
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        let types = Set(sender.draggingPasteboard.types ?? [])
+        return types.isDisjoint(with: Self.dropTypes) ? [] : .copy
+    }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        guard let surface = ghosttySurface, let text = sender.draggingPasteboard.terminalDropText() else { return false }
+        ghostty_surface_text(surface, text, UInt(text.utf8.count))
+        window?.makeFirstResponder(self)
+        return true
     }
 }
 

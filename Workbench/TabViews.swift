@@ -100,14 +100,18 @@ struct TabBarView: View {
             TabBarLayout.slide(index: index, from: $0.from, to: $0.to, step: step)
         } ?? 0
         let offset: CGFloat = dragged ? (drag?.translation ?? 0) : slide
+        let canDrag = project.tabs.count > 1
         return TabItemView(tab: tab, selected: tab.id == activeTabID, model: model,
-                           width: width, focusedTab: $focusedTab)
+                           width: width, canDrag: canDrag, isDragging: drag != nil, focusedTab: $focusedTab)
             // The dragged tab covers the tabs it passes.
             .background { if dragged { Rectangle().fill(Theme.Palette.content) } }
             .offset(x: offset)
             .animation(dragged ? nil : Self.motion, value: slide)
-            .zIndex(dragged ? 2 : 0)
-            .simultaneousGesture(reorderGesture(tab, step: step))
+            // The only z-index on a tab: a second one inside `TabItemView` set
+            // the order instead, so a tab dragged right went under the tabs after it.
+            .zIndex(dragged ? 2 : focusedTab == tab.id ? 1 : 0)
+            // A lone tab has nowhere to go: a drag on it moves the window (issue 12).
+            .simultaneousGesture(reorderGesture(tab, step: step), including: canDrag ? .all : .subviews)
             .probeFrame("tab-\(tab.id.uuidString.prefix(4))")
     }
 
@@ -181,6 +185,10 @@ private struct TabItemView: View {
     let selected: Bool
     let model: AppModel
     let width: CGFloat
+    /// More than one tab is open, so a drag on this tab reorders the tabs.
+    let canDrag: Bool
+    /// A tab is being dragged: no tab shows its rename button (issue 12).
+    let isDragging: Bool
     var focusedTab: FocusState<UUID?>.Binding
     @State private var hovering = false
     /// The window held still while the pointer is on this tab.
@@ -213,7 +221,7 @@ private struct TabItemView: View {
             .lineLimit(1)
             .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
             .probeFrame("title-\(tab.id.uuidString.prefix(4))")
-            if hovering && !tab.isNewWork {
+            if hovering && !isDragging && !tab.isNewWork {
                 InlineIconButton(symbol: .rename, help: L10n.renameTooltip, label: L10n.renameAccessible(displayName)) {
                     model.beginRename(tabID: tab.id)
                 }
@@ -245,8 +253,9 @@ private struct TabItemView: View {
         .contentShape(Rectangle())
         .onHover { inside in
             hovering = inside
-            holdWindow(inside)
+            holdWindow(inside && canDrag)
         }
+        .onChange(of: canDrag) { _, can in holdWindow(hovering && can) }
         .onDisappear { holdWindow(false) }
         .onTapGesture {
             // A click selects the tab; the keyboard focus goes where selection puts it.
@@ -261,7 +270,6 @@ private struct TabItemView: View {
         .focusRing(RoundedRectangle(cornerRadius: Theme.Radius.control).inset(by: Theme.Focus.outset),
                    isFocusable: !isRenaming)
         .focused(focusedTab, equals: tab.id)
-        .zIndex(focusedTab.wrappedValue == tab.id ? 1 : 0)
         // While the name is edited, these keys belong to the field.
         .onKeyPress(.return) {
             guard !isRenaming else { return .ignored }
