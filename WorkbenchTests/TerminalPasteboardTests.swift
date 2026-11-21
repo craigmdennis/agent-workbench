@@ -75,5 +75,15 @@ final class TerminalPasteboardTests: XCTestCase {
         pasteboard.clearContents()
         pasteboard.setString("hello", forType: .string)
         XCTAssertEqual(pasteboard.terminalDropText(folder: folder), "hello")
+
+        // A newline or another control character could run a command in a shell.
+        for text in ["ls\nrm -rf ~", "ls\r", "a\u{1B}[201~b"] {
+            pasteboard.clearContents()
+            pasteboard.setString(text, forType: .string)
+            XCTAssertNil(pasteboard.terminalDropText(folder: folder), text)
+        }
+        pasteboard.clearContents()
+        pasteboard.writeObjects([URL(fileURLWithPath: "/tmp/a\nb.png") as NSURL])
+        XCTAssertNil(pasteboard.terminalDropText(folder: folder))
     }
 }
