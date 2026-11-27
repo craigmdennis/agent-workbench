@@ -42,12 +42,22 @@ enum WorkNaming {
         return "\(name)-\(n)"
     }
 
-    /// `<repo parent>/<repo>-worktrees/<name>` for the project's folder.
-    static func worktreePath(projectFolder: String, name: String) -> String {
-        let folder = projectFolder.hasSuffix("/") && projectFolder.count > 1 ? String(projectFolder.dropLast()) : projectFolder
+    /// The folder in the repository's root that holds its worktrees. The
+    /// repository's `info/exclude` ignores it (`Git.excludeWorktreeFolder`).
+    static let worktreeFolder = ".worktree"
+
+    /// `<repository root>/.worktree/<name>`.
+    static func worktreePath(repositoryRoot: String, name: String) -> String {
+        ((repositoryRoot as NSString).appendingPathComponent(worktreeFolder) as NSString).appendingPathComponent(name)
+    }
+
+    /// `<repo parent>/<repo>-worktrees`: where Workbench 0.1 put worktrees,
+    /// which `WorktreeMigration` empties.
+    static func legacyWorktreeFolder(repositoryRoot: String) -> String {
+        let folder = repositoryRoot.hasSuffix("/") && repositoryRoot.count > 1 ? String(repositoryRoot.dropLast()) : repositoryRoot
         let parent = (folder as NSString).deletingLastPathComponent
         let repo = (folder as NSString).lastPathComponent
-        return ((parent as NSString).appendingPathComponent("\(repo)-worktrees") as NSString).appendingPathComponent(name)
+        return (parent as NSString).appendingPathComponent("\(repo)-worktrees")
     }
 
     /// `text` as one shell word: single-quoted, so the shell expands nothing.

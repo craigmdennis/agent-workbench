@@ -106,7 +106,23 @@ enum Git {
         return currentBranch(in: folder)
     }
 
-    /// `git worktree add -b <name> <repo parent>/<repo>-worktrees/<name>` from
+    /// Adds `/.worktree/` to the repository's `info/exclude`, which every
+    /// worktree shares and no commit carries. Returns whether the line is there.
+    @discardableResult
+    static func excludeWorktreeFolder(in root: String) -> Bool {
+        let common = run(["rev-parse", "--path-format=absolute", "--git-common-dir"], in: root)
+        guard common.succeeded, !common.output.isEmpty else { return false }
+        let info = URL(fileURLWithPath: common.output).appendingPathComponent("info", isDirectory: true)
+        let exclude = info.appendingPathComponent("exclude")
+        let line = "/\(WorkNaming.worktreeFolder)/"
+        let existing = (try? String(contentsOf: exclude, encoding: .utf8)) ?? ""
+        if existing.split(separator: "\n").contains(where: { $0.trimmingCharacters(in: .whitespaces) == line }) { return true }
+        try? FileManager.default.createDirectory(at: info, withIntermediateDirectories: true)
+        let text = existing + (existing.isEmpty || existing.hasSuffix("\n") ? "" : "\n") + line + "\n"
+        return (try? text.write(to: exclude, atomically: true, encoding: .utf8)) != nil
+    }
+
+    /// `git worktree add -b <name> <repository root>/.worktree/<name>` from
     /// `origin/<default>` after a fetch, or from the local default branch when
     /// the fetch fails. Failure returns git's own message (S13).
     static func createWorktree(name: String, projectFolder: String) -> Result<CreatedWorktree, GitFailure> {
@@ -125,7 +141,8 @@ enum Git {
                 warning = FetchWarning(remote: remote, defaultBranch: base)
             }
         }
-        let path = WorkNaming.worktreePath(projectFolder: projectFolder, name: name)
+        let path = WorkNaming.worktreePath(repositoryRoot: projectFolder, name: name)
+        excludeWorktreeFolder(in: projectFolder)
         // --no-track: the new branch must not pull from, or push to, the default branch.
         let result = run(["worktree", "add", "--no-track", "-b", name, path, start], in: projectFolder)
         guard result.succeeded else { return .failure(GitFailure(message: result.error)) }

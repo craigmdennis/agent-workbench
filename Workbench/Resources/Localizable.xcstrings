@@ -1455,6 +1455,50 @@
           }
         }
       }
+    },
+    "worktreeSkipExists" : {
+      "comment" : "A line of the banner about worktrees still in their old folder. The arguments are the worktree’s path and the path it would move to.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@: %2$@ already exists"
+          }
+        }
+      }
+    },
+    "worktreeSkipGit" : {
+      "comment" : "A line of the banner about worktrees still in their old folder. The arguments are the worktree’s path and git’s error message.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@: %2$@"
+          }
+        }
+      }
+    },
+    "worktreeSkipsFix" : {
+      "comment" : "Last line of the banner about worktrees still in their old folder.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To move one, run git worktree move with its path and the new path, in the repository."
+          }
+        }
+      }
+    },
+    "worktreeSkipsTitle" : {
+      "comment" : "Banner title once per launch, when Workbench could not move a worktree into the repository’s .worktree folder.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Some worktrees are still in their old folder"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

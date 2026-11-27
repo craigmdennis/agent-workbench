@@ -34,11 +34,18 @@ final class WorkNamingTests: XCTestCase {
         XCTAssertEqual(WorkNaming.name(prompt: "?!", agent: .claude) { ["claude-1", "claude-2"].contains($0) }, "claude-3")
     }
 
-    func testWorktreePathIsSiblingFolder() {
-        XCTAssertEqual(WorkNaming.worktreePath(projectFolder: "/Users/a/Projects/agent-workbench", name: "add-steer-button"),
-                       "/Users/a/Projects/agent-workbench-worktrees/add-steer-button")
-        XCTAssertEqual(WorkNaming.worktreePath(projectFolder: "/Users/a/Projects/app/", name: "x"),
-                       "/Users/a/Projects/app-worktrees/x")
+    func testWorktreePathIsInRepositoryWorktreeFolder() {
+        XCTAssertEqual(WorkNaming.worktreePath(repositoryRoot: "/Users/a/Projects/agent-workbench", name: "add-steer-button"),
+                       "/Users/a/Projects/agent-workbench/.worktree/add-steer-button")
+        XCTAssertEqual(WorkNaming.worktreePath(repositoryRoot: "/Users/a/Projects/app/", name: "x"),
+                       "/Users/a/Projects/app/.worktree/x")
+    }
+
+    func testLegacyWorktreeFolderIsSiblingFolder() {
+        XCTAssertEqual(WorkNaming.legacyWorktreeFolder(repositoryRoot: "/Users/a/Projects/agent-workbench"),
+                       "/Users/a/Projects/agent-workbench-worktrees")
+        XCTAssertEqual(WorkNaming.legacyWorktreeFolder(repositoryRoot: "/Users/a/Projects/app/"),
+                       "/Users/a/Projects/app-worktrees")
     }
 
     func testShellQuoteEscapesSingleQuotes() {

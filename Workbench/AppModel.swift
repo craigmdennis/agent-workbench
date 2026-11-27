@@ -64,6 +64,7 @@ struct AppInitialState {
     var stillArcs = false                               // A5 fixture: Reduce Motion's still arc
     var scheduledSignals: [ScheduledSignal] = []        // N1 to N4 fixtures
     var scheduledNotifications: [AgentNotification] = []   // N3 fixture: a tab gone after a relaunch
+    var worktreeSkips: [WorktreeMigration.Skip] = []    // worktrees the launch left in their old folder
 
     static func fromPersistence() -> AppInitialState {
         var initial = AppInitialState(store: ProjectPersistence.loadStore())
@@ -71,6 +72,12 @@ struct AppInitialState {
         if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
             initial.codexHooksURL = FileManager.default.temporaryDirectory.appendingPathComponent("WorkbenchTestCodex/hooks.json")
             initial.asksNotificationPermission = false
+        } else if !UserDefaults.standard.bool(forKey: WorktreeMigration.doneKey) {
+            // Once, before any terminal starts. Each build has its own defaults and its own store.
+            let loaded = initial.store
+            initial.worktreeSkips = WorktreeMigration.run(store: &initial.store, sessions: initial.sessions)
+            if initial.store != loaded { try? ProjectPersistence.saveStore(initial.store) }
+            UserDefaults.standard.set(true, forKey: WorktreeMigration.doneKey)
         }
         return initial
     }
@@ -146,6 +153,8 @@ final class AppModel: GhosttyRuntimeDelegate {
     private(set) var agentStatus: [UUID: AgentStatus]
     /// E1: why the hook socket could not start this launch.
     private(set) var hooksOffError: HookServerError?
+    /// The worktrees this launch left in their old folder, and why.
+    let worktreeSkips: [WorktreeMigration.Skip]
     /// A5 fixture: arcs stay still as with Reduce Motion.
     let stillArcs: Bool
     @ObservationIgnored private var hookServer: HookServer?
@@ -204,6 +213,7 @@ final class AppModel: GhosttyRuntimeDelegate {
         self.stillArcs = initial.stillArcs
         self.scheduledSignals = initial.scheduledSignals
         self.scheduledNotifications = initial.scheduledNotifications
+        self.worktreeSkips = initial.worktreeSkips
         let runtime = GhosttyRuntime()
         self.runtime = runtime
         self.chrome = ChromePalette.from(background: runtime.background, foreground: runtime.foreground)
@@ -491,7 +501,7 @@ final class AppModel: GhosttyRuntimeDelegate {
             let name = WorkNaming.name(prompt: intent ?? prompt, agent: agent) { candidate in
                 used.contains(WorkNaming.title(for: candidate)) || (useWorktree
                     && (Git.branchExists(candidate, in: projectFolder)
-                        || FileManager.default.fileExists(atPath: WorkNaming.worktreePath(projectFolder: repositoryRoot, name: candidate))))
+                        || FileManager.default.fileExists(atPath: WorkNaming.worktreePath(repositoryRoot: repositoryRoot, name: candidate))))
             }
             self.store.updateTab(tabID) { $0.name = WorkNaming.title(for: name) }
             if prompt.isEmpty { self.unnamedTabs[tabID] = (WorkNaming.title(for: name), []) }
