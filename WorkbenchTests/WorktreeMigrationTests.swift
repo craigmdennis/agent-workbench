@@ -108,6 +108,21 @@ final class WorktreeMigrationTests {
         #expect(store.projects[0].tabs[0].folderPath == old)
     }
 
+    @Test func `A .worktree link leaves every worktree in the old folder`() throws {
+        let repo = try makeRepo()
+        let old = legacyWorktree("work", in: repo)
+        let elsewhere = root.appendingPathComponent("elsewhere")
+        try fm.createDirectory(at: elsewhere, withIntermediateDirectories: true)
+        try fm.createSymbolicLink(atPath: repo + "/.worktree", withDestinationPath: elsewhere.path)
+        var store = store(project: repo, tabFolder: old)
+
+        let skips = WorktreeMigration.run(store: &store, sessions: sessions)
+
+        #expect(skips.map(\.path) == [old])
+        #expect(Git.currentBranch(in: old) == "work")
+        #expect(try fm.contentsOfDirectory(atPath: elsewhere.path).isEmpty)
+    }
+
     @Test func `The other build's store follows a worktree already moved`() throws {
         let repo = try makeRepo()
         let old = legacyWorktree("work", in: repo)

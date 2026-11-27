@@ -278,6 +278,7 @@ enum ClosedWork {
     /// `<repository root>/.worktree/<branch>`, with no fetch. A worktree
     /// git still lists for a deleted folder is forgotten first (C9).
     static func addWorktree(branch: String, root: String) -> Result<String, GitFailure> {
+        if let refusal = Git.worktreeFolderRefusal(in: root) { return .failure(refusal) }
         _ = Git.run(["worktree", "prune"], in: root)
         let path = WorkNaming.worktreePath(repositoryRoot: root, name: branch.replacingOccurrences(of: "/", with: "-"))
         Git.excludeWorktreeFolder(in: root)

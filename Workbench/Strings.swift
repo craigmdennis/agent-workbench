@@ -268,10 +268,12 @@ enum L10n {
     static let worktreeSkipsTitle = String(localized: "worktreeSkipsTitle")
     static let worktreeSkipsFix = String(localized: "worktreeSkipsFix")
 
+    static func worktreeFolderUnsafe(_ folder: String) -> String { format("worktreeFolderUnsafe", folder) }
+
     static func worktreeSkip(_ skip: WorktreeMigration.Skip) -> String {
         switch skip.reason {
         case .exists(let target): format("worktreeSkipExists", skip.path, target)
-        case .git(let message): format("worktreeSkipGit", skip.path, message)
+        case .failed(let message): format("worktreeSkipFailed", skip.path, message)
         }
     }
 

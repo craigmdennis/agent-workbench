@@ -13,8 +13,8 @@ enum WorktreeMigration {
         enum Reason: Equatable, Sendable {
             /// The new path is taken.
             case exists(String)
-            /// `git worktree move` failed, with git's message.
-            case git(String)
+            /// The move could not run: git's message, or why `.worktree` cannot hold worktrees.
+            case failed(String)
         }
         let path: String
         let reason: Reason
@@ -36,6 +36,10 @@ enum WorktreeMigration {
             guard fm.fileExists(atPath: legacy) else { continue }
             let worktrees = ClosedWork.worktreeList(in: root).dropFirst()
                 .filter { !$0.isMissing && (resolved($0.path) as NSString).deletingLastPathComponent == resolved(legacy) }
+            if !worktrees.isEmpty, let refusal = Git.worktreeFolderRefusal(in: root) {
+                skips += worktrees.map { Skip(path: $0.path, reason: .failed(refusal.message)) }
+                continue
+            }
             if !worktrees.isEmpty { Git.excludeWorktreeFolder(in: root) }
             // A tab's folder can be the project's folder inside the worktree.
             let insides = Set([""] + projectRoots.filter { $0.root == root }.map { Git.relativePath(of: $0.project, in: root) })
@@ -52,7 +56,7 @@ enum WorktreeMigration {
                 try? fm.createDirectory(atPath: (target as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
                 let moved = Git.run(["worktree", "move", worktree.path, target], in: root)
                 guard moved.succeeded else {
-                    skips.append(Skip(path: worktree.path, reason: .git(moved.error))); continue
+                    skips.append(Skip(path: worktree.path, reason: .failed(moved.error))); continue
                 }
                 for move in moves { merge(move.from, into: sessions.directory(for: move.to)) }
             }
