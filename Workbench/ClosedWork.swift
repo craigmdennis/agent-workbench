@@ -275,11 +275,13 @@ enum ClosedWork {
     // MARK: - Open on a branch row (C4, C9)
 
     /// A worktree for an existing local branch, at
-    /// `<repo parent>/<repo>-worktrees/<branch>`, with no fetch. A worktree
+    /// `<repository root>/.worktree/<branch>`, with no fetch. A worktree
     /// git still lists for a deleted folder is forgotten first (C9).
     static func addWorktree(branch: String, root: String) -> Result<String, GitFailure> {
+        if let refusal = Git.worktreeFolderRefusal(in: root) { return .failure(refusal) }
         _ = Git.run(["worktree", "prune"], in: root)
-        let path = WorkNaming.worktreePath(projectFolder: root, name: branch.replacingOccurrences(of: "/", with: "-"))
+        let path = WorkNaming.worktreePath(repositoryRoot: root, name: branch.replacingOccurrences(of: "/", with: "-"))
+        Git.excludeWorktreeFolder(in: root)
         let result = Git.run(["worktree", "add", path, branch], in: root)
         return result.succeeded ? .success(path) : .failure(GitFailure(message: result.error))
     }

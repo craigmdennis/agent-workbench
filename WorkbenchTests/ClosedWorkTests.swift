@@ -41,7 +41,7 @@ final class ClosedWorkTests {
 
     /// A worktree on a new branch, with `commits` commits the default branch lacks.
     private func worktree(_ name: String, in repo: String, commits: Int = 0) -> String {
-        let path = WorkNaming.worktreePath(projectFolder: repo, name: name)
+        let path = WorkNaming.worktreePath(repositoryRoot: repo, name: name)
         git(["worktree", "add", "-b", name, path], in: repo)
         for n in 0..<commits { git(["commit", "--allow-empty", "-m", "\(name) \(n)"], in: path) }
         return path
@@ -279,12 +279,12 @@ final class ClosedWorkTests {
 
     // MARK: - Open on a branch row (C4)
 
-    @Test func `Open on a branch row creates a worktree for the branch beside the repository`() throws {
+    @Test func `Open on a branch row creates a worktree for the branch in the repository's .worktree folder`() throws {
         let repo = makeRepo()
         branch("feature/copy", in: repo, commits: 1)
 
         let path = try ClosedWork.addWorktree(branch: "feature/copy", root: repo).get()
-        #expect(path == root.appendingPathComponent("app-worktrees/feature-copy").path)
+        #expect(path == root.appendingPathComponent("app/.worktree/feature-copy").path)
         #expect(Git.currentBranch(in: path) == "feature/copy")
         #expect(list(repo).first?.kind == .worktree)
     }
@@ -301,7 +301,7 @@ final class ClosedWorkTests {
     @Test func `Open fails with git's message when the folder is taken`() throws {
         let repo = makeRepo()
         branch("taken", in: repo, commits: 1)
-        let path = WorkNaming.worktreePath(projectFolder: repo, name: "taken")
+        let path = WorkNaming.worktreePath(repositoryRoot: repo, name: "taken")
         try FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: true)
         FileManager.default.createFile(atPath: path + "/file", contents: Data())
 

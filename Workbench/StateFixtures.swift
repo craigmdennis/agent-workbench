@@ -9,6 +9,7 @@ enum Fixture: String, CaseIterable {
     case s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12, s13, s14, s15, s16, s17, s18
     case c1, c2, c3, c4, c5, c8, c9, c10, c11
     case a1, a2, a3, a4, a5, a6, n1, n2, n3, n4, e1
+    case m1
 
     static func fromLaunchArguments() -> Fixture? {
         guard let state = UserDefaults.standard.string(forKey: "state") else { return nil }
@@ -112,7 +113,7 @@ enum FixtureFactory {
             let tab = WorkTab()
             initial.store = store(project(repo, tabs: [tab]))
             initial.drafts[tab.id] = NewWorkDraft(prompt: "Add steer button")
-            initial.launchErrors[tab.id] = "fatal: '\(root.path)/alpha-worktrees/add-steer-button' already exists"
+            initial.launchErrors[tab.id] = "fatal: '\(root.path)/alpha/.worktree/add-steer-button' already exists"
 
         case .s14:
             let unreachable = makeRepository("beta", origin: .unreachable)
@@ -139,7 +140,7 @@ enum FixtureFactory {
             initial.commands[tab.id] = "/bin/sh -c 'sleep 600'"
 
         case .s17:
-            let gone = root.appendingPathComponent("alpha-worktrees/removed-outside-workbench").path
+            let gone = root.appendingPathComponent("alpha/.worktree/removed-outside-workbench").path
             let tab = WorkTab(name: "removed-outside-workbench", folderPath: gone, branch: "removed-outside-workbench",
                               agent: .terminal, kind: .worktree)
             initial.store = store(project(repo, tabs: [tab]))
@@ -181,7 +182,7 @@ enum FixtureFactory {
             // One branch row creating its worktree, one that could not.
             _ = makeClosedWork(in: repo)
             branch("spike/old-idea", commit: "Sketch the old idea", in: repo, daysAgo: 9)
-            let blocked = WorkNaming.worktreePath(projectFolder: repo.path, name: "spike-old-idea")
+            let blocked = WorkNaming.worktreePath(repositoryRoot: repo.path, name: "spike-old-idea")
             try? FileManager.default.createDirectory(atPath: blocked, withIntermediateDirectories: true)
             FileManager.default.createFile(atPath: (blocked as NSString).appendingPathComponent("notes.txt"), contents: Data())
             if case .failure(let failure) = ClosedWork.addWorktree(branch: "spike/old-idea", root: repo.path) {
@@ -262,6 +263,32 @@ enum FixtureFactory {
             // An agent starts in a tab: macOS asks for permission, if it has not asked Workbench Beta before.
             let tab = agentTab("add-steer-button", .claude, .working, repo: repo, into: &initial)
             initial.store = store(project(repo, tabs: [tab]))
+
+        case .m1:
+            // As at the first launch after Workbench 0.1: worktrees beside the
+            // repository, then the real migration. The spike worktree's new path
+            // is taken, so it stays and the banner lists it.
+            let legacy = WorkNaming.legacyWorktreeFolder(repositoryRoot: repo.path)
+            func legacyWorktree(_ name: String) -> String {
+                let path = (legacy as NSString).appendingPathComponent(name)
+                _ = Git.run(["worktree", "add", "-b", name, path], in: repo.path)
+                return path
+            }
+            let steer = legacyWorktree("add-steer-button")
+            commit("Add the steer button", in: URL(fileURLWithPath: steer), daysAgo: 2)
+            writeSession(UUID().uuidString.lowercased(), in: steer,
+                         prompt: "Add a steer button that sends text into the running turn", daysAgo: 2)
+            let fix = legacyWorktree("fix-sidebar")
+            commit("Pin the sidebar width", in: URL(fileURLWithPath: fix), daysAgo: 3)
+            writeSession(UUID().uuidString.lowercased(), in: fix, prompt: "Pin the sidebar width", daysAgo: 3)
+            let spike = legacyWorktree("spike")
+            commit("Sketch the old idea", in: URL(fileURLWithPath: spike), daysAgo: 9)
+            try? FileManager.default.createDirectory(atPath: WorkNaming.worktreePath(repositoryRoot: repo.path, name: "spike"),
+                                                     withIntermediateDirectories: true)
+            let tab = WorkTab(name: "add-steer-button", folderPath: steer, branch: "add-steer-button", agent: .terminal, kind: .worktree)
+            initial.store = store(project(repo, tabs: [tab, WorkTab()]))
+            // The fixture's own session folder: never the user's.
+            initial.worktreeSkips = WorktreeMigration.run(store: &initial.store, sessions: ClaudeSessions(root: fixtureSessionsRoot))
 
         case .e1:
             // A socket path longer than macOS allows, so the socket cannot start.
@@ -384,7 +411,7 @@ enum FixtureFactory {
 
     /// A tab in a real worktree of `repo`, made with the same code a launch uses.
     private static func worktreeTab(_ name: String, agent: TabAgent, repo: URL) -> WorkTab {
-        var path = WorkNaming.worktreePath(projectFolder: repo.path, name: name)
+        var path = WorkNaming.worktreePath(repositoryRoot: repo.path, name: name)
         if case .success(let created) = Git.createWorktree(name: name, projectFolder: repo.path) {
             path = created.path
         } else if name.count > 40 {

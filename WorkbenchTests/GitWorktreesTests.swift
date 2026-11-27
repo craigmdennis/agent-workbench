@@ -39,14 +39,48 @@ final class GitWorktreesTests: XCTestCase {
         return bare
     }
 
-    func testCreatesWorktreeInSiblingFolderOnNewBranch() throws {
+    func testCreatesWorktreeInWorktreeFolderOnNewBranch() throws {
         let repo = makeRepo()
         let created = try Git.createWorktree(name: "add-steer-button", projectFolder: repo.path).get()
-        XCTAssertEqual(created.path, root.appendingPathComponent("app-worktrees/add-steer-button").path)
+        XCTAssertEqual(created.path, root.appendingPathComponent("app/.worktree/add-steer-button").path)
         XCTAssertEqual(created.branch, "add-steer-button")
         XCTAssertNil(created.fetchWarning)
         XCTAssertEqual(Git.currentBranch(in: created.path), "add-steer-button")
         XCTAssertTrue(Git.branchExists("add-steer-button", in: repo.path))
+        // info/exclude ignores .worktree, so the main checkout stays clean.
+        XCTAssertEqual(Git.run(["status", "--porcelain"], in: repo.path).output, "")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: repo.appendingPathComponent(".gitignore").path))
+    }
+
+    func testRefusesWorktreeFolderThatIsALink() throws {
+        let repo = makeRepo()
+        let elsewhere = root.appendingPathComponent("elsewhere", isDirectory: true)
+        try FileManager.default.createDirectory(at: elsewhere, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: repo.appendingPathComponent(".worktree"), withDestinationURL: elsewhere)
+
+        guard case .failure = Git.createWorktree(name: "work", projectFolder: repo.path) else { return XCTFail("created through a link") }
+        guard case .failure = ClosedWork.addWorktree(branch: "main", root: repo.path) else { return XCTFail("added through a link") }
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: elsewhere.path), [])
+    }
+
+    func testRefusesWorktreeFolderThatGitTracks() throws {
+        let repo = makeRepo()
+        try FileManager.default.createDirectory(at: repo.appendingPathComponent(".worktree"), withIntermediateDirectories: true)
+        try "x".write(to: repo.appendingPathComponent(".worktree/file"), atomically: true, encoding: .utf8)
+        git(["add", "."], in: repo)
+        git(["commit", "-m", "tracked"], in: repo)
+
+        XCTAssertNotNil(Git.worktreeFolderRefusal(in: repo.path))
+        guard case .failure = Git.createWorktree(name: "work", projectFolder: repo.path) else { return XCTFail("created in a tracked folder") }
+    }
+
+    func testExcludeWorktreeFolderAddsLineOnce() throws {
+        let repo = makeRepo()
+        let exclude = repo.appendingPathComponent(".git/info/exclude")
+        try "# comment".write(to: exclude, atomically: true, encoding: .utf8)
+        XCTAssertTrue(Git.excludeWorktreeFolder(in: repo.path))
+        XCTAssertTrue(Git.excludeWorktreeFolder(in: repo.path))
+        XCTAssertEqual(try String(contentsOf: exclude, encoding: .utf8), "# comment\n/.worktree/\n")
     }
 
     func testStartsFromFetchedOriginDefaultBranch() throws {

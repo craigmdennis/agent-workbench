@@ -263,6 +263,20 @@ enum L10n {
     static func hooksOffTitle(_ error: String) -> String { format("hooksOffTitle", error) }
     static func errorAccessible(_ title: String) -> String { format("errorAccessible", title) }
 
+    // MARK: - Worktrees left in their old folder
+
+    static let worktreeSkipsTitle = String(localized: "worktreeSkipsTitle")
+    static let worktreeSkipsFix = String(localized: "worktreeSkipsFix")
+
+    static func worktreeFolderUnsafe(_ folder: String) -> String { format("worktreeFolderUnsafe", folder) }
+
+    static func worktreeSkip(_ skip: WorktreeMigration.Skip) -> String {
+        switch skip.reason {
+        case .exists(let target): format("worktreeSkipExists", skip.path, target)
+        case .failed(let message): format("worktreeSkipFailed", skip.path, message)
+        }
+    }
+
     private static func format(_ key: String, _ arguments: CVarArg...) -> String {
         String(format: NSLocalizedString(key, comment: ""), locale: .current, arguments: arguments)
     }

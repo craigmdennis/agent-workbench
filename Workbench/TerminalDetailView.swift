@@ -127,6 +127,9 @@ struct TabContentView: View {
             if let error = model.hooksOffError {
                 HooksOffBanner(error: error)
             }
+            if !model.worktreeSkips.isEmpty {
+                WorktreeSkipsBanner(skips: model.worktreeSkips)
+            }
             if let tab, showsHeader(tab) {
                 TabHeaderView(tab: tab, model: model)
             }
@@ -216,6 +219,20 @@ struct HooksOffBanner: View {
 
     var body: some View {
         ErrorBanner(title: title, accessibilityTitle: L10n.errorAccessible(title), lines: [L10n.hooksOffBody]) {
+            EmptyView()
+        }
+    }
+}
+
+// MARK: - Worktrees left in their old folder
+
+/// At the launch that ran `WorktreeMigration`, when it left a worktree beside
+/// the repository: each one and why. Text only; the migration does not run again.
+struct WorktreeSkipsBanner: View {
+    let skips: [WorktreeMigration.Skip]
+
+    var body: some View {
+        ErrorBanner(title: L10n.worktreeSkipsTitle, lines: skips.map(L10n.worktreeSkip) + [L10n.worktreeSkipsFix]) {
             EmptyView()
         }
     }
