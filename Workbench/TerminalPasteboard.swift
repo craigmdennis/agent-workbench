@@ -80,10 +80,19 @@ extension NSPasteboard {
     /// What a drop on the terminal types: the escaped paths of dropped files;
     /// else a dropped image, such as one dragged from a browser, as the path
     /// of a PNG holding it; else the text. Claude attaches an image path.
+    /// A drop with a newline or another control character is refused, since
+    /// a drop types into the terminal without Paste's unsafe-paste check.
     func terminalDropText(folder: URL = FileManager.default.temporaryDirectory) -> String? {
-        if types?.contains(.fileURL) == true { return terminalString() }
-        if let png = imagePNG { return TerminalPasteboard.imageFilePath(png: png, in: folder) }
-        return terminalString()
+        let text: String?
+        if types?.contains(.fileURL) == true {
+            text = terminalString()
+        } else if let png = imagePNG {
+            text = TerminalPasteboard.imageFilePath(png: png, in: folder)
+        } else {
+            text = terminalString()
+        }
+        guard let text, text.rangeOfCharacter(from: .controlCharacters) == nil else { return nil }
+        return text
     }
 }
 
