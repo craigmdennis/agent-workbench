@@ -403,6 +403,171 @@
         }
       }
     },
+    "feedbackBug" : {
+      "comment" : "Feedback type pop-up item.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bug"
+          }
+        }
+      }
+    },
+    "feedbackBugPlaceholder" : {
+      "comment" : "Placeholder of the Feedback sheet's description, with Bug selected.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What happened, and what did you expect?"
+          }
+        }
+      }
+    },
+    "feedbackButton" : {
+      "comment" : "The sidebar's button that opens the Feedback sheet.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Feedback"
+          }
+        }
+      }
+    },
+    "feedbackContinue" : {
+      "comment" : "The Feedback sheet's default button: opens GitHub's new-issue page in the browser.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continue on GitHub"
+          }
+        }
+      }
+    },
+    "feedbackDescriptionLabel" : {
+      "comment" : "The Feedback sheet's description label.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Description"
+          }
+        }
+      }
+    },
+    "feedbackDetails" : {
+      "comment" : "The Feedback sheet's app details. The arguments are the Workbench version, its build number and the macOS version.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only this goes with your report: Workbench %1$@ (build %2$@), macOS %3$@. Add images on GitHub."
+          }
+        }
+      }
+    },
+    "feedbackFeaturePlaceholder" : {
+      "comment" : "Placeholder of the Feedback sheet's description, with Feature Request selected.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What do you want Workbench to do?"
+          }
+        }
+      }
+    },
+    "feedbackFeatureRequest" : {
+      "comment" : "Feedback type pop-up item.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Feature Request"
+          }
+        }
+      }
+    },
+    "feedbackOpenFailed" : {
+      "comment" : "Error in the Feedback sheet when macOS did not open the link.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not open GitHub: macOS did not open the link in your browser. Your text is kept. Check your default browser, then select Continue on GitHub."
+          }
+        }
+      }
+    },
+    "feedbackSentFrom" : {
+      "comment" : "Last line of the GitHub issue's body. The arguments are the Workbench version, its build number and the macOS version.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sent from Workbench %1$@ (build %2$@), macOS %3$@"
+          }
+        }
+      }
+    },
+    "feedbackSheetTitle" : {
+      "comment" : "The Feedback sheet's title.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send Feedback"
+          }
+        }
+      }
+    },
+    "feedbackTitleLabel" : {
+      "comment" : "The Feedback sheet's title field label.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Title"
+          }
+        }
+      }
+    },
+    "feedbackTitlePlaceholder" : {
+      "comment" : "Placeholder of the Feedback sheet's title field.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Short summary"
+          }
+        }
+      }
+    },
+    "feedbackTooLong" : {
+      "comment" : "Error in the Feedback sheet when the report is too long for the link.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Too long to send to GitHub. Shorten the title or description."
+          }
+        }
+      }
+    },
+    "feedbackTypeLabel" : {
+      "comment" : "The Feedback sheet's pop-up label: the report's type.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Type"
+          }
+        }
+      }
+    },
     "fetchWarning" : {
       "localizations" : {
         "en" : {
@@ -1215,6 +1380,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Resume the last Claude session in a new tab."
+          }
+        }
+      }
+    },
+    "sendFeedbackMenu" : {
+      "comment" : "Help menu item that opens the Feedback sheet.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send Feedback…"
           }
         }
       }

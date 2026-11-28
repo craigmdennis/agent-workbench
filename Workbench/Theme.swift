@@ -99,6 +99,8 @@ enum Theme {
         static let promptMaxLines = 12
         /// The projects sidebar (concept `.win` `--l`).
         static let sidebarWidth: CGFloat = 210
+        /// The Feedback sheet (feedback S3).
+        static let feedbackSheetWidth: CGFloat = 520
         static let windowMinWidth: CGFloat = 480
         static let windowMinHeight: CGFloat = 320
         /// Between the terminal and the sidebar and the window edges.
@@ -232,6 +234,8 @@ enum Theme {
         /// 11 pt SF Mono: a sidebar row's folder (concept `.proj .sub`).
         static let rowDetail = Font.subheadline.monospaced()
         static let panelSymbol = Font.system(size: Size.panelSymbol)
+        /// 13 pt bold: a sheet's title (the Feedback sheet).
+        static let sheetTitle = Font.headline
     }
 
     /// Every icon is an SF Symbol (rule 8), drawn through `Icon` in one
@@ -252,6 +256,8 @@ enum Theme {
         case warning = "exclamationmark.triangle.fill"
         case failure = "exclamationmark.octagon.fill"
         case returnKey = "return"
+        /// The sidebar's Feedback button (feedback S1).
+        case feedback = "text.bubble"
     }
 }
 
