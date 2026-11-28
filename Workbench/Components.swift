@@ -538,3 +538,49 @@ extension TabAgent {
         }
     }
 }
+
+/// Concept `textarea.prompt`: a box in the panel colour with a hairline
+/// border, several lines tall, the placeholder at its top left, and an accent
+/// border while it is edited. The whole box inside the border is the text view
+/// (rule 11, decision 80). The new-work tab's prompt and the Feedback sheet's
+/// description.
+struct PromptField: View {
+    @Binding var text: String
+    @Binding var isEditing: Bool
+    let accessibilityLabel: String
+    let placeholder: String
+    /// False: Return adds a line, and Command-Return runs `onSubmit`.
+    var returnSubmits = true
+    var onCancel: (() -> Void)?
+    let onSubmit: () -> Void
+
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: Theme.Radius.field) }
+
+    var body: some View {
+        PromptTextView(text: $text, isEditing: $isEditing,
+                       accessibilityLabel: accessibilityLabel, placeholder: placeholder,
+                       onSubmit: onSubmit, returnSubmits: returnSubmits, onCancel: onCancel)
+            .overlay(alignment: .topLeading) {
+                if text.isEmpty {
+                    Text(placeholder)
+                        .font(Theme.Typography.prompt)
+                        .foregroundStyle(Theme.Palette.muted)
+                        .padding(Theme.Spacing.prompt)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .background(shape.fill(Theme.Palette.panel))
+            .clipShape(shape)
+            // The accent border shows the focus; there is no focus ring.
+            .overlay(shape.strokeBorder(isEditing ? AnyShapeStyle(Theme.Palette.accent)
+                                                  : AnyShapeStyle(Theme.Palette.line),
+                                        lineWidth: Theme.Spacing.hairline))
+            .keepsEditingOnClick()
+            // The first line's baseline, so a label beside the box lines up with the text.
+            .alignmentGuide(.firstTextBaseline) { _ in
+                Theme.Spacing.prompt.top + NSFont.systemFont(ofSize: Theme.Typography.promptSize).ascender
+            }
+    }
+}
