@@ -18,6 +18,29 @@ struct FeedbackLinkTests {
         #expect(items["labels"] == label)
     }
 
+    @Test func `Other sends no label`() throws {
+        let items = try queryItems(FeedbackLink.url(kind: .other, title: "Title", description: "", details: details))
+        #expect(items["labels"] == nil)
+        #expect(Set(items.keys) == ["title", "body"])
+    }
+
+    @Test(arguments: FeedbackKind.allCases)
+    func `The body is the same for every type`(kind: FeedbackKind) throws {
+        let description = "It crashed.\nTwice."
+        let items = try queryItems(FeedbackLink.url(kind: kind, title: "Title", description: description, details: details))
+        #expect(items["body"] == "It crashed.\nTwice.\n\n---\nSent from Workbench 0.2.0 (build 202611281200), macOS 27.2.1")
+    }
+
+    @Test func `A new report starts as a bug`() {
+        #expect(FeedbackDraft().kind == .bug)
+    }
+
+    @Test func `Space on the type pop-up steps through the types and back to Bug`() {
+        #expect(FeedbackKind.bug.next == .featureRequest)
+        #expect(FeedbackKind.featureRequest.next == .other)
+        #expect(FeedbackKind.other.next == .bug)
+    }
+
     @Test func `The link opens the repository's new-issue page`() throws {
         let url = try #require(FeedbackLink.url(kind: .bug, title: "Title", description: "", details: details))
         #expect(url.absoluteString.hasPrefix("https://github.com/craigmdennis/agent-workbench/issues/new?"))

@@ -502,6 +502,28 @@
         }
       }
     },
+    "feedbackOther" : {
+      "comment" : "Feedback type pop-up item.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Other"
+          }
+        }
+      }
+    },
+    "feedbackOtherPlaceholder" : {
+      "comment" : "Placeholder of the Feedback sheet's description, with Other selected.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What do you want to say about Workbench?"
+          }
+        }
+      }
+    },
     "feedbackSentFrom" : {
       "comment" : "Last line of the GitHub issue's body. The arguments are the Workbench version, its build number and the macOS version.",
       "localizations" : {

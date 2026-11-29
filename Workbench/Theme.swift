@@ -55,6 +55,18 @@ enum Theme {
         static let smallButton = EdgeInsets(top: 6, leading: 10, bottom: 6, trailing: 10)
         /// Inside a row's warning or error (concept `.confirm`).
         static let message = EdgeInsets(top: 8, leading: 10, bottom: 8, trailing: 10)
+        /// Inside a system text field: where its cell draws the text (measured on macOS 27).
+        static let textField = EdgeInsets(top: 4, leading: 4, bottom: 4, trailing: 4)
+        /// Around a sheet's content: the standard macOS window margin.
+        static let sheet: CGFloat = 20
+        /// Between a sheet's groups: its title, its fields, the app details and its buttons.
+        static let sheetGroup: CGFloat = 20
+        /// Between the fields of a sheet's form.
+        static let formRow: CGFloat = 12
+        /// Between a form's label and its control, as `Form`'s columns style places them.
+        static let formLabel: CGFloat = 8
+        /// Between a field and the message under it.
+        static let fieldMessage: CGFloat = 8
     }
 
     /// The keyboard focus ring (decision 48): its width, drawn outside the
@@ -75,6 +87,9 @@ enum Theme {
         static let field: CGFloat = 10
         /// A row's warning or error (concept `.confirm`).
         static let message: CGFloat = 7
+        /// A system text field's corners (measured on macOS 27): the focus ring of
+        /// a text view drawn as a text field follows them.
+        static let textField: CGFloat = 6
     }
 
     enum Size {
@@ -146,6 +161,9 @@ enum Theme {
         /// Concept `--error`, red: errors (rule 5).
         static let error = Color.red
         static let errorBackground = Color.red.opacity(0.12)
+        /// A system text field's text and placeholder, for a text view drawn as one.
+        static let textFieldText = NSColor.controlTextColor
+        static let textFieldPlaceholder = Color(nsColor: .placeholderTextColor)
         /// Concept `--warn-soft`: behind a warning in a row.
         static let warningBackground = Color.yellow.opacity(0.18)
         /// Green: an agent session, the working arc and the your-turn ring (A1, A2).
@@ -216,6 +234,9 @@ enum Theme {
         /// 14 pt: the prompt (concept `textarea.prompt`). No macOS text style is 14 pt.
         static let promptSize: CGFloat = 14
         static let prompt = Font.system(size: promptSize)
+        /// 13 pt: a system text field's text.
+        static let textFieldSize = NSFont.systemFontSize
+        static let textField = Font.body
         /// 12 pt semibold, letter-spaced, upper case: the sidebar's "Projects" (concept `.eyebrow`).
         static let sectionLabel = Font.callout.weight(.semibold)
         /// Concept `.eyebrow` letter-spacing, 0.08 em of 12 pt.

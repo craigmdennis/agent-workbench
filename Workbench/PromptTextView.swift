@@ -20,6 +20,8 @@ struct PromptTextView: NSViewRepresentable {
     var onCancel: (() -> Void)?
     var font = NSFont.systemFont(ofSize: Theme.Typography.promptSize)
     var inset = NSSize(width: Theme.Spacing.prompt.leading, height: Theme.Spacing.prompt.top)
+    /// Nil: the window's text colour, from the terminal's.
+    var textColor: NSColor?
     var minHeight = Theme.Size.promptMinHeight
     var maxLines = Theme.Size.promptMaxLines
 
@@ -65,8 +67,14 @@ struct PromptTextView: NSViewRepresentable {
         if textView.string != text {
             textView.string = text
         }
-        textView.textColor = NSColor(context.environment.chrome[.text])
-        textView.insertionPointColor = NSColor(context.environment.chrome[.text])
+        if let textColor {
+            // A system text field's colours, with the system's insertion point.
+            textView.textColor = textColor
+        } else {
+            let color = NSColor(context.environment.chrome[.text])
+            textView.textColor = color
+            textView.insertionPointColor = color
+        }
         if isEditing, let window = scrollView.window, window.firstResponder !== textView {
             DispatchQueue.main.async {
                 guard window.firstResponder !== textView else { return }

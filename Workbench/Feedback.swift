@@ -1,15 +1,23 @@
 import Foundation
 
-/// A report's type (feedback S3): each is a label on the GitHub issue.
+/// A report's type (feedback F3): Bug and Feature Request are labels on the
+/// GitHub issue; Other has none.
 enum FeedbackKind: CaseIterable {
-    case bug, featureRequest
+    case bug, featureRequest, other
 
-    /// The issue's label on GitHub.
-    var label: String {
+    /// The issue's label on GitHub, or nil for none.
+    var label: String? {
         switch self {
         case .bug: "bug"
         case .featureRequest: "enhancement"
+        case .other: nil
         }
+    }
+
+    /// The type after this one, back to the first after the last: Space on the pop-up.
+    var next: FeedbackKind {
+        let all = Self.allCases
+        return all[(all.firstIndex(of: self)! + 1) % all.count]
     }
 
     /// The pop-up item.
@@ -17,6 +25,7 @@ enum FeedbackKind: CaseIterable {
         switch self {
         case .bug: L10n.feedbackBug
         case .featureRequest: L10n.feedbackFeatureRequest
+        case .other: L10n.feedbackOther
         }
     }
 
@@ -25,18 +34,19 @@ enum FeedbackKind: CaseIterable {
         switch self {
         case .bug: L10n.feedbackBugPlaceholder
         case .featureRequest: L10n.feedbackFeaturePlaceholder
+        case .other: L10n.feedbackOtherPlaceholder
         }
     }
 }
 
-/// The Feedback sheet's text (S3 to S7). The model holds it while the sheet
+/// The Feedback sheet's text (F3 to F7). The model holds it while the sheet
 /// opens; a fixture opens the sheet with text in it.
 struct FeedbackDraft: Identifiable {
     let id = UUID()
     var kind = FeedbackKind.bug
     var title = ""
     var description = ""
-    /// S6: macOS did not open the last link.
+    /// F6: macOS did not open the last link.
     var openFailed = false
 }
 
@@ -60,10 +70,10 @@ struct AppDetails: Equatable {
 }
 
 /// GitHub's new-issue page, filled in through its URL. Workbench sends
-/// nothing itself; the user finishes the issue on GitHub (feedback S5).
+/// nothing itself; the user finishes the issue on GitHub (feedback F5).
 enum FeedbackLink {
     static let newIssue = URL(string: "https://github.com/craigmdennis/agent-workbench/issues/new")!
-    /// The longest link Workbench opens (S7); browsers and GitHub cut longer ones.
+    /// The longest link Workbench opens (F7); browsers and GitHub cut longer ones.
     static let maxLength = 8_000
 
     /// The description, a blank line, a rule and the app details.
@@ -73,11 +83,10 @@ enum FeedbackLink {
         return text.isEmpty ? footer : text + "\n\n" + footer
     }
 
-    /// The filled-in page, or nil when its URL passes `maxLength` (S7).
+    /// The filled-in page, or nil when its URL passes `maxLength` (F7).
     static func url(kind: FeedbackKind, title: String, description: String, details: AppDetails) -> URL? {
         guard var components = URLComponents(url: newIssue, resolvingAgainstBaseURL: false) else { return nil }
-        components.queryItems = [
-            URLQueryItem(name: "labels", value: kind.label),
+        components.queryItems = (kind.label.map { [URLQueryItem(name: "labels", value: $0)] } ?? []) + [
             URLQueryItem(name: "title", value: title.trimmingCharacters(in: .whitespacesAndNewlines)),
             URLQueryItem(name: "body", value: body(description: description, details: details)),
         ]
