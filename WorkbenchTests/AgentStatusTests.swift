@@ -137,6 +137,40 @@ struct AgentStatusTests {
         #expect(AgentStatusMachine.apply(.turnEnded(lastMessage: nil), to: working).1 == .turnEnded(lastMessage: nil))
     }
 
+    @Test func `A Stop while subagents run works on until the last one stops, then notifies`() throws {
+        var running = status(.working)
+        running.subagents = ["a1", "a2"]
+        let (stopped, notice) = AgentStatusMachine.apply(.turnEnded(lastMessage: "Done."), to: running, now: later)
+        #expect(stopped?.activity == .working)
+        #expect(notice == nil)
+        // The progress report clears as the agent idles: its subagents still work.
+        let (cleared, _) = AgentStatusMachine.apply(.progressCleared, to: try #require(stopped), now: later)
+        #expect(cleared?.activity == .working)
+        let (one, _) = AgentStatusMachine.apply(.subagentStopped("a1"), to: try #require(cleared), now: later)
+        #expect(one?.activity == .working)
+        let (last, ended) = AgentStatusMachine.apply(.subagentStopped("a2"), to: try #require(one), now: later)
+        #expect(last?.activity == .yourTurn)
+        #expect(ended == .turnEnded(lastMessage: "Done."))
+    }
+
+    @Test func `A subagent that stops during the turn leaves it working`() throws {
+        let (started, _) = AgentStatusMachine.apply(.subagentStarted("a1"), to: status(.working), now: later)
+        let (stopped, notice) = AgentStatusMachine.apply(.subagentStopped("a1"), to: try #require(started), now: later)
+        #expect(stopped?.activity == .working)
+        #expect(stopped?.subagents.isEmpty == true)
+        #expect(notice == nil)
+    }
+
+    @Test func `A prompt while subagents run drops the waiting Stop`() throws {
+        var waiting = status(.working)
+        waiting.subagents = ["a1"]
+        waiting.deferredStop = .turnEnded(lastMessage: nil)
+        let (prompted, _) = AgentStatusMachine.apply(.promptSubmitted, to: waiting, now: later)
+        let (stopped, notice) = AgentStatusMachine.apply(.subagentStopped("a1"), to: try #require(prompted), now: later)
+        #expect(stopped?.activity == .working)
+        #expect(notice == nil)
+    }
+
     // MARK: - Agents with no hooks
 
     @Test func `A fallback bell ends each turn and notifies each time`() {
@@ -185,6 +219,8 @@ struct AgentStatusTests {
         #expect(signal(#"{"hook_event_name":"Stop","last_assistant_message":"Done."}"#) == .turnEnded(lastMessage: "Done."))
         #expect(signal(#"{"hook_event_name":"StopFailure","error":"rate_limit","last_assistant_message":"Rate limited"}"#)
                 == .turnEnded(lastMessage: "Rate limited"))
+        #expect(signal(#"{"hook_event_name":"SubagentStart","agent_id":"a1","agent_type":"Explore"}"#) == .subagentStarted("a1"))
+        #expect(signal(#"{"hook_event_name":"SubagentStop","agent_id":"a1"}"#) == .subagentStopped("a1"))
         #expect(signal(#"{"hook_event_name":"SubagentStop"}"#) == nil)
         #expect(signal(#"{"hook_event_name":"SessionEnd","reason":"prompt_input_exit"}"#) == .sessionEnded)
         #expect(signal(#"{"hook_event_name":"SessionEnd","reason":"clear"}"#) == nil)

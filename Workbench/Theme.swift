@@ -146,7 +146,7 @@ enum Theme {
         static let errorBackground = Color.red.opacity(0.12)
         /// Concept `--warn-soft`: behind a warning in a row.
         static let warningBackground = Color.yellow.opacity(0.18)
-        /// Green: an agent session, the working arc and the your-turn ring (A1, A2).
+        /// Green: an agent session and the working arc (A1).
         static let agentColor = NSColor.systemGreen
         static let agent = Color(nsColor: agentColor)
         /// The system blue, never the user's accent: an agent that needs you (A3, rule 14).
