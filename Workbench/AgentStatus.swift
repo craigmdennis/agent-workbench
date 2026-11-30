@@ -45,6 +45,9 @@ enum AgentSignal: Equatable, Sendable {
     case needsAnswer(message: String?, requester: String?)
     /// A tool ended: the agent works again after a permission or a question.
     case toolFinished(requester: String?)
+    /// A subagent started or stopped (Claude's `SubagentStart`, `SubagentStop`).
+    case subagentStarted(String)
+    case subagentStopped(String)
     /// `Stop`, `StopFailure`, or a fallback agent's bell or desktop notification.
     case turnEnded(lastMessage: String?)
     /// The user interrupted the turn (Codex's `Interrupt`).
@@ -80,6 +83,11 @@ struct AgentStatus: Equatable, Sendable {
     /// Whether this turn's end has notified: a `Stop` that arrives after the
     /// progress report cleared still notifies, and only once.
     var turnNotified = false
+    /// The subagents that started and have not stopped.
+    var subagents: Set<String> = []
+    /// The agent's `Stop` while subagents ran: the tab works on, and the
+    /// turn ends when the last subagent stops.
+    var deferredStop: AgentSignal?
 
     init(agent: AgentIdentity, pid: pid_t, hasHooks: Bool, activity: AgentActivity? = nil, since: Date = .now,
          requester: String? = nil) {
@@ -104,8 +112,19 @@ enum AgentStatusMachine {
             return (next, nil)
 
         case .promptSubmitted:
+            next.deferredStop = nil
             next.becomeWorking(now)
             return (next, nil)
+
+        case .subagentStarted(let id):
+            next.subagents.insert(id)
+            return (next, nil)
+
+        case .subagentStopped(let id):
+            next.subagents.remove(id)
+            guard next.subagents.isEmpty, let stop = next.deferredStop else { return (next, nil) }
+            next.deferredStop = nil
+            return apply(stop, to: next, now: now)
 
         case .needsPermission(let tool, let requester):
             next.activity = .needsYou
@@ -125,7 +144,13 @@ enum AgentStatusMachine {
             return (next, nil)
 
         case .turnEnded(let lastMessage):
-            // A turn that ends while background subagents run is your turn (decision 97).
+            // A turn that ends while subagents run works on until the last
+            // one stops. A subagent that needs you stays needs you.
+            guard status.subagents.isEmpty else {
+                next.deferredStop = signal
+                if before != .needsYou { next.becomeWorking(now) }
+                return (next, nil)
+            }
             next.activity = .yourTurn
             // An agent with no hooks sends nothing between turns, so each of
             // its bells ends a turn; repeats replace one notification.
@@ -156,8 +181,9 @@ enum AgentStatusMachine {
             // permission fire no `Stop` (feasibility 2), but Claude sets its
             // progress report again for a moment and clears it, which ends the
             // turn here, from working. The user ended it, so it does not
-            // notify. An agent with no hooks has ended its turn.
-            guard before == .working else { return (next, nil) }
+            // notify. An agent with no hooks has ended its turn. While the
+            // agent waits on its subagents, they still work.
+            guard before == .working, status.deferredStop == nil else { return (next, nil) }
             next.activity = .yourTurn
             guard !status.hasHooks, !status.turnNotified else { return (next, nil) }
             next.turnNotified = true

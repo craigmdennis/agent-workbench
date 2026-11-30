@@ -27,6 +27,10 @@ enum AgentHookEvent {
         case "Notification":
             guard let type = json["notification_type"] as? String, inputNotifications.contains(type) else { return nil }
             return .needsAnswer(message: json["message"] as? String, requester: requester)
+        case "SubagentStart":
+            return requester.map(AgentSignal.subagentStarted)
+        case "SubagentStop":
+            return requester.map(AgentSignal.subagentStopped)
         case "Stop", "StopFailure":
             // `StopFailure` puts the API error's text in the last message.
             return .turnEnded(lastMessage: json["last_assistant_message"] as? String)
@@ -36,7 +40,6 @@ enum AgentHookEvent {
             // `/clear` ends one session and starts the next in the same agent.
             return json["reason"] as? String == "clear" ? nil : .sessionEnded
         default:
-            // `SubagentStop` never ends the parent's turn.
             return nil
         }
     }
