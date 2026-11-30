@@ -52,6 +52,8 @@ struct ContentView: View {
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         .background(WindowConfigurator())
         .frame(minWidth: Theme.Size.windowMinWidth, minHeight: Theme.Size.windowMinHeight)
+        // Inside the chrome colours, which the sheet's description box reads.
+        .sheet(item: $model.feedbackDraft) { FeedbackSheet(draft: $0) }
         .environment(\.chrome, model.chrome)
         // The window takes the terminal's light or dark; with no readable
         // Ghostty colours it follows the system.
@@ -78,7 +80,8 @@ struct ContentView: View {
 }
 
 /// The projects column (concept `.side`): the title bar row, the "Projects"
-/// label, one row per project, then "New Project".
+/// label, one row per project, then "New Project", and "Feedback" pinned to
+/// the bottom (feedback S1).
 struct SidebarView: View {
     let model: AppModel
     let titleRowHeight: CGFloat
@@ -112,6 +115,11 @@ struct SidebarView: View {
             // Up and Down move the selection, as in a list (rule 7).
             .onKeyPress(.upArrow) { moveSelection(by: -1) }
             .onKeyPress(.downArrow) { moveSelection(by: 1) }
+            // Below the scroll view, so it stays in the corner however many projects there are.
+            SidebarFooterButton(symbol: .feedback, title: L10n.feedbackButton, action: model.presentFeedback)
+                .onTab(model.focusTabBar)
+                .padding(.horizontal, Theme.Spacing.sidebar.leading)
+                .padding(.bottom, Theme.Spacing.sidebar.bottom)
         }
         .frame(width: Theme.Size.sidebarWidth)
         .frame(maxHeight: .infinity, alignment: .top)
@@ -123,20 +131,9 @@ struct SidebarView: View {
         .onAppear { focusSelectedIfRequested() }
     }
 
-    /// Concept `.footbtn`, under the last project.
+    /// Concept `.footbtn`, under the last project. Tab goes on to Feedback.
     private var newProjectButton: some View {
-        FocusableButton(focusShape: RoundedRectangle(cornerRadius: Theme.Radius.row)) {
-            model.newProject()
-        } label: {
-            HStack(spacing: Theme.Spacing.s) {
-                Icon(.add)
-                Text(L10n.newProject)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(Theme.Spacing.row)
-        }
-        .buttonStyle(HoverButtonStyle(fills: true, cornerRadius: Theme.Radius.row))
-        .onTab(model.focusTabBar)
+        SidebarFooterButton(symbol: .add, title: L10n.newProject, action: model.newProject)
     }
 
     /// Each row is a Tab stop; a click, Return or Space selects it (rule 7).
@@ -184,6 +181,27 @@ struct SidebarView: View {
             focusedProject = model.store.selectedProjectID
             model.sidebarFocusRequested = false
         }
+    }
+}
+
+/// Concept `.footbtn`: a symbol and a title, the width of the sidebar, with
+/// a fill under the pointer (rule 6), and a Tab stop (rule 7). New Project
+/// and Feedback.
+private struct SidebarFooterButton: View {
+    let symbol: Theme.Symbol
+    let title: String
+    let action: () -> Void
+
+    var body: some View {
+        FocusableButton(focusShape: RoundedRectangle(cornerRadius: Theme.Radius.row), action: action) {
+            HStack(spacing: Theme.Spacing.s) {
+                Icon(symbol).accessibilityHidden(true)
+                Text(title)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(Theme.Spacing.row)
+        }
+        .buttonStyle(HoverButtonStyle(fills: true, cornerRadius: Theme.Radius.row))
     }
 }
 
