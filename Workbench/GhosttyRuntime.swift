@@ -1,5 +1,6 @@
 import Foundation
 import AppKit
+import UniformTypeIdentifiers
 import GhosttyKit
 
 @MainActor
@@ -244,15 +245,17 @@ final class GhosttyRuntime {
 
     enum LinkAction: Equatable { case open(URL), reveal(URL), ignore }
 
-    /// File types that run code or install something when opened.
-    nonisolated private static let launchingExtensions: Set<String> = [
-        "app", "command", "tool", "terminal", "fileloc", "jar", "pkg", "mpkg", "workflow", "action", "prefpane", "saver",
-    ]
+    /// File types a click opens. A file of any other type is revealed in Finder.
+    nonisolated private static let openableTypes: [UTType] = [.text, .image, .pdf, .audiovisualContent]
+    /// Types that run code or change settings when opened, though they conform to an openable type.
+    nonisolated private static let launchingTypes: [UTType] = [.script, .executable, .html, .application]
+    /// XML files that install a profile or start a Java app when opened.
+    nonisolated private static let launchingExtensions: Set<String> = ["mobileconfig", "jnlp"]
 
     /// What a click on a link does. Terminal output sets a link's target, and an OSC 8 link
     /// can show text that differs from its target, so a link never launches anything:
-    /// web and mail links open, an ordinary file or folder opens, an app, a package or an
-    /// executable file is revealed in Finder, and any other scheme is ignored.
+    /// web and mail links open, a folder or a text, image, PDF or media file opens, any
+    /// other file is revealed in Finder, and any other scheme is ignored.
     nonisolated static func linkAction(_ text: String) -> LinkAction {
         let url = linkURL(text)
         switch url.scheme?.lowercased() {
@@ -261,11 +264,17 @@ final class GhosttyRuntime {
         case "file":
             let file = url.resolvingSymlinksInPath()
             let values = try? file.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey, .isExecutableKey])
-            let isDirectory = values?.isDirectory ?? false
-            let launches = values?.isPackage == true
-                || (!isDirectory && values?.isExecutable == true)
-                || launchingExtensions.contains(file.pathExtension.lowercased())
-            return launches ? .reveal(file) : .open(file)
+            if values?.isDirectory == true {
+                return values?.isPackage == true ? .reveal(file) : .open(file)
+            }
+            let ext = file.pathExtension.lowercased()
+            guard values?.isExecutable != true,
+                  !launchingExtensions.contains(ext),
+                  let type = UTType(filenameExtension: ext),
+                  openableTypes.contains(where: type.conforms(to:)),
+                  !launchingTypes.contains(where: type.conforms(to:))
+            else { return .reveal(file) }
+            return .open(file)
         default:
             return .ignore
         }
