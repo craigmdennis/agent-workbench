@@ -220,12 +220,11 @@ final class GhosttyRuntime {
             guard let text = String(bytes: UnsafeRawBufferPointer(start: link.url, count: Int(link.len)), encoding: .utf8)
             else { return false }
             let action = linkAction(text)
+            let confirm = linkNeedsConfirmation(action, osc8: link.kind == GHOSTTY_ACTION_OPEN_URL_KIND_OSC8)
+            let surface = target.tag == GHOSTTY_TARGET_SURFACE ? target.target.surface : nil
             Task { @MainActor in
-                switch action {
-                case .open(let url): NSWorkspace.shared.open(url)
-                case .reveal(let url): NSWorkspace.shared.activateFileViewerSelecting([url])
-                case .ignore: break
-                }
+                let window = surface.flatMap { surfaceView(from: ghostty_surface_userdata($0))?.window }
+                LinkConfirmation.perform(action, confirm: confirm, window: window ?? NSApp.keyWindow)
             }
             return true
 
@@ -282,6 +281,17 @@ final class GhosttyRuntime {
             return .open(file)
         default:
             return .ignore
+        }
+    }
+
+    /// Whether a click asks first. A web link Ghostty found in the visible text opens at once.
+    /// An OSC 8 link asks, since terminal output sets its target and Workbench cannot read
+    /// its visible text, and so does every link that is not an http or https link.
+    nonisolated static func linkNeedsConfirmation(_ action: LinkAction, osc8: Bool) -> Bool {
+        switch action {
+        case .ignore: return false
+        case .reveal: return true
+        case .open(let url): return osc8 || !["http", "https"].contains(url.scheme?.lowercased() ?? "")
         }
     }
 

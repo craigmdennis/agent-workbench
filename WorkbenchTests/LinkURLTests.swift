@@ -79,4 +79,14 @@ final class LinkURLTests: XCTestCase {
         }
         XCTAssertEqual(action(link.path), "reveal " + app.path)
     }
+
+    func testAsksUnlessAWebLinkIsInTheVisibleText() {
+        let web = GhosttyRuntime.LinkAction.open(URL(string: "https://example.com")!)
+        XCTAssertFalse(GhosttyRuntime.linkNeedsConfirmation(web, osc8: false))
+        XCTAssertTrue(GhosttyRuntime.linkNeedsConfirmation(web, osc8: true))
+        XCTAssertTrue(GhosttyRuntime.linkNeedsConfirmation(.open(URL(string: "mailto:a@example.com")!), osc8: false))
+        XCTAssertTrue(GhosttyRuntime.linkNeedsConfirmation(.open(URL(fileURLWithPath: "/tmp/a.txt")), osc8: false))
+        XCTAssertTrue(GhosttyRuntime.linkNeedsConfirmation(.reveal(URL(fileURLWithPath: "/Applications/Safari.app")), osc8: false))
+        XCTAssertFalse(GhosttyRuntime.linkNeedsConfirmation(.ignore, osc8: true))
+    }
 }
