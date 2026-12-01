@@ -63,7 +63,7 @@ Make a release only on request.
 
    If the status is `Invalid`, read the reasons with `xcrun notarytool log <submission ID> --keychain-profile workbench-notary`. Delete `Workbench-notarize.zip` after stapling.
 7. Check that Gatekeeper accepts the app: `spctl -a -vvv -t exec .build-release/Build/Products/Release/Workbench.app` reports `accepted` and `source=Notarized Developer ID`.
-8. Make the signed DMG from the stapled app: `sh Packaging/make-dmg.sh .build-release/Build/Products/Release/Workbench.app Workbench-X.Y.Z.dmg`. The script renders the window background, builds the DMG with `dmgbuild` through `uvx`, and signs the DMG. Open the DMG and check the window in light and dark mode.
+8. Make the signed DMG from the stapled app: `sh Packaging/make-dmg.sh .build-release/Build/Products/Release/Workbench.app Workbench-X.Y.Z.dmg`. The script renders the window background, installs `dmgbuild` and its dependencies at the versions and hashes in `Packaging/dmgbuild-requirements.txt`, builds the DMG, and signs it. Open the DMG and check the window in light and dark mode.
 9. Notarize the DMG, then staple the ticket to it:
 
    ```sh
