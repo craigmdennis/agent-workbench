@@ -213,12 +213,27 @@ final class GhosttyRuntime {
         case GHOSTTY_ACTION_PROGRESS_REPORT:
             return forward(.progress(active: action.action.progress_report.state != GHOSTTY_PROGRESS_STATE_REMOVE), from: target)
 
+        case GHOSTTY_ACTION_OPEN_URL:
+            // The string is only valid during this call, so copy it before the hop to the main actor.
+            let link = action.action.open_url
+            guard let text = String(bytes: UnsafeRawBufferPointer(start: link.url, count: Int(link.len)), encoding: .utf8)
+            else { return false }
+            let url = linkURL(text)
+            Task { @MainActor in NSWorkspace.shared.open(url) }
+            return true
+
         case GHOSTTY_ACTION_SET_TITLE:
             return false
 
         default:
             return false
         }
+    }
+
+    /// The URL a clicked link opens. A link with no scheme is a file path, as in Ghostty's app.
+    nonisolated static func linkURL(_ text: String) -> URL {
+        URL(string: text).flatMap { $0.scheme == nil ? nil : $0 }
+            ?? URL(fileURLWithPath: NSString(string: text).standardizingPath)
     }
 
     /// Hands a terminal's signal to the delegate, on the main actor.
