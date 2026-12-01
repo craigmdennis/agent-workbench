@@ -63,8 +63,15 @@ Make a release only on request.
 
    If the status is `Invalid`, read the reasons with `xcrun notarytool log <submission ID> --keychain-profile workbench-notary`. Delete `Workbench-notarize.zip` after stapling.
 7. Check that Gatekeeper accepts the app: `spctl -a -vvv -t exec .build-release/Build/Products/Release/Workbench.app` reports `accepted` and `source=Notarized Developer ID`.
-8. Compress the stapled app with `ditto -c -k --keepParent .build-release/Build/Products/Release/Workbench.app Workbench-X.Y.Z.zip`. `ditto` keeps the bundle's symbolic links and extended attributes, which `zip` loses.
-9. Create the release from the existing tag and upload the archive: `gh release create vX.Y.Z Workbench-X.Y.Z.zip --verify-tag --title "Workbench X.Y.Z" --notes-file <notes>`.
+8. Make the signed DMG from the stapled app: `sh Packaging/make-dmg.sh .build-release/Build/Products/Release/Workbench.app Workbench-X.Y.Z.dmg`. The script renders the window background, builds the DMG with `dmgbuild` through `uvx`, and signs the DMG. Open the DMG and check the window in light and dark mode.
+9. Notarize the DMG, then staple the ticket to it:
+
+   ```sh
+   xcrun notarytool submit Workbench-X.Y.Z.dmg --keychain-profile workbench-notary --wait
+   xcrun stapler staple Workbench-X.Y.Z.dmg
+   ```
+
+10. Create the release from the existing tag and upload the DMG: `gh release create vX.Y.Z Workbench-X.Y.Z.dmg --verify-tag --title "Workbench X.Y.Z" --notes-file <notes>`.
 
 Release notes list the changes since the previous release as a bulleted list and link each pull request. A version before 1.0.0 is marked with `--prerelease`.
 

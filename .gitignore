@@ -3,3 +3,4 @@
 .build-xcode/
 .build-release/
 Workbench-*.zip
+Workbench-*.dmg
