@@ -423,12 +423,62 @@
         }
       }
     },
+    "fileNoAppBody" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No app is set to open this file. Workbench shows it in Finder instead."
+          }
+        }
+      }
+    },
+    "fileOpenTitle" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open File?"
+          }
+        }
+      }
+    },
+    "fileRevealBody" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Workbench shows this file in Finder and does not open it, because it can run code or change settings."
+          }
+        }
+      }
+    },
+    "fileRevealTitle" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show File in Finder?"
+          }
+        }
+      }
+    },
     "focusProjects" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Move Focus to Projects"
+          }
+        }
+      }
+    },
+    "folderOpenTitle" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Folder?"
           }
         }
       }
@@ -524,6 +574,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Claude last ran %@"
+          }
+        }
+      }
+    },
+    "linkNoAppBody" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No app is set to open this link."
+          }
+        }
+      }
+    },
+    "linkOpenTitle" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Link?"
+          }
+        }
+      }
+    },
+    "linkOpensIn" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opens in %@."
           }
         }
       }
@@ -774,6 +854,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@: your turn"
+          }
+        }
+      }
+    },
+    "ok" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OK"
           }
         }
       }
@@ -1215,6 +1305,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Resume the last Claude session in a new tab."
+          }
+        }
+      }
+    },
+    "showInFinder" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show in Finder"
           }
         }
       }
