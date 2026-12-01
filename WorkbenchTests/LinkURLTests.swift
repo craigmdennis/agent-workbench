@@ -70,7 +70,7 @@ final class LinkURLTests: XCTestCase {
         let names = ["run", "plain-no-extension", "go.command", "go.tool", "a.sh", "a.py", "a.js", "page.html", "s.scpt",
                      "w.webloc", "i.inetloc", "f.fileloc", "u.url", "x.terminal", "p.mobileconfig", "j.jnlp",
                      "d.dmg", "s.shortcut", "p.pkg", "a.jar",
-                     "feed.xml", "icon.svg", "card.vcf", "event.ics"]
+                     "feed.xml", "icon.svg", "card.vcf", "event.ics", "host.rdp", "vpn.ovpn", "list.m3u", "Run.COMMAND"]
         var urls = [app]
         for name in names { urls.append(try file(name, executable: name == "run")) }
 

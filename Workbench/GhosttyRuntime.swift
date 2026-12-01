@@ -252,6 +252,11 @@ final class GhosttyRuntime {
     nonisolated private static let launchingTypes: [UTType] = [
         .script, .executable, .html, .application, .xml, .contact, .calendarEvent,
     ]
+    /// Extensions that launch something, checked as well, since an installed app sets an extension's type.
+    nonisolated private static let launchingExtensions: Set<String> = [
+        "command", "tool", "terminal", "webloc", "inetloc", "fileloc", "url", "rdp", "vnc", "ovpn",
+        "mobileconfig", "jnlp", "ics", "vcf", "m3u", "m3u8", "pls",
+    ]
 
     /// What a click on a link does. Terminal output sets a link's target, and an OSC 8 link
     /// can show text that differs from its target, so a link never launches anything:
@@ -269,6 +274,7 @@ final class GhosttyRuntime {
                 return values?.isPackage == true ? .reveal(file) : .open(file)
             }
             guard values?.isExecutable != true,
+                  !launchingExtensions.contains(file.pathExtension.lowercased()),
                   let type = UTType(filenameExtension: file.pathExtension),
                   openableTypes.contains(where: type.conforms(to:)),
                   !launchingTypes.contains(where: type.conforms(to:))
