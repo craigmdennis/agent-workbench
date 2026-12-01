@@ -247,10 +247,11 @@ final class GhosttyRuntime {
 
     /// File types a click opens. A file of any other type is revealed in Finder.
     nonisolated private static let openableTypes: [UTType] = [.text, .image, .pdf, .audiovisualContent]
-    /// Types that run code or change settings when opened, though they conform to an openable type.
-    nonisolated private static let launchingTypes: [UTType] = [.script, .executable, .html, .application]
-    /// XML files that install a profile or start a Java app when opened.
-    nonisolated private static let launchingExtensions: Set<String> = ["mobileconfig", "jnlp"]
+    /// Types that run code, or open an app that acts on the file, though they conform to an
+    /// openable type. Any app can declare an XML type, such as a profile or a Java app.
+    nonisolated private static let launchingTypes: [UTType] = [
+        .script, .executable, .html, .application, .xml, .contact, .calendarEvent,
+    ]
 
     /// What a click on a link does. Terminal output sets a link's target, and an OSC 8 link
     /// can show text that differs from its target, so a link never launches anything:
@@ -267,10 +268,8 @@ final class GhosttyRuntime {
             if values?.isDirectory == true {
                 return values?.isPackage == true ? .reveal(file) : .open(file)
             }
-            let ext = file.pathExtension.lowercased()
             guard values?.isExecutable != true,
-                  !launchingExtensions.contains(ext),
-                  let type = UTType(filenameExtension: ext),
+                  let type = UTType(filenameExtension: file.pathExtension),
                   openableTypes.contains(where: type.conforms(to:)),
                   !launchingTypes.contains(where: type.conforms(to:))
             else { return .reveal(file) }

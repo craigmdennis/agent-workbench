@@ -53,7 +53,7 @@ final class LinkURLTests: XCTestCase {
     }
 
     func testOpensAFolderOrATextImagePDFOrMediaFile() throws {
-        for name in ["notes.md", "a.txt", "data.json", "main.swift", "pic.png", "doc.pdf", "clip.mov", "feed.xml"] {
+        for name in ["notes.md", "a.txt", "data.json", "main.swift", "pic.png", "doc.pdf", "clip.mov", "a.c", "b.toml"] {
             let url = try file(name)
             XCTAssertEqual(action(url.path), "open " + url.path, name)
         }
@@ -69,7 +69,8 @@ final class LinkURLTests: XCTestCase {
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: app)
         let names = ["run", "plain-no-extension", "go.command", "go.tool", "a.sh", "a.py", "a.js", "page.html", "s.scpt",
                      "w.webloc", "i.inetloc", "f.fileloc", "u.url", "x.terminal", "p.mobileconfig", "j.jnlp",
-                     "d.dmg", "s.shortcut", "p.pkg", "a.jar"]
+                     "d.dmg", "s.shortcut", "p.pkg", "a.jar",
+                     "feed.xml", "icon.svg", "card.vcf", "event.ics"]
         var urls = [app]
         for name in names { urls.append(try file(name, executable: name == "run")) }
 
