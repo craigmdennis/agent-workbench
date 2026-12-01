@@ -52,23 +52,30 @@ final class LinkURLTests: XCTestCase {
         }
     }
 
-    func testOpensAnOrdinaryFileOrFolder() throws {
-        let notes = try file("notes.md")
-        XCTAssertEqual(action(notes.path), "open " + notes.path)
+    func testOpensAFolderOrATextImagePDFOrMediaFile() throws {
+        for name in ["notes.md", "a.txt", "data.json", "main.swift", "pic.png", "doc.pdf", "clip.mov", "a.c", "b.toml"] {
+            let url = try file(name)
+            XCTAssertEqual(action(url.path), "open " + url.path, name)
+        }
+        let notes = try file("notes.txt")
         XCTAssertEqual(action(notes.absoluteString), "open " + notes.path)
         XCTAssertEqual(action(folder.path), "open " + folder.path)
     }
 
-    func testRevealsWhatWouldRunCode() throws {
+    func testRevealsEveryOtherFile() throws {
         let app = folder.appendingPathComponent("Thing.app")
         try FileManager.default.createDirectory(at: app, withIntermediateDirectories: true)
-        let script = try file("run", executable: true)
-        let command = try file("go.command")
         let link = folder.appendingPathComponent("docs.md")
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: app)
+        let names = ["run", "plain-no-extension", "go.command", "go.tool", "a.sh", "a.py", "a.js", "page.html", "s.scpt",
+                     "w.webloc", "i.inetloc", "f.fileloc", "u.url", "x.terminal", "p.mobileconfig", "j.jnlp",
+                     "d.dmg", "s.shortcut", "p.pkg", "a.jar",
+                     "feed.xml", "icon.svg", "card.vcf", "event.ics", "host.rdp", "vpn.ovpn", "list.m3u", "Run.COMMAND"]
+        var urls = [app]
+        for name in names { urls.append(try file(name, executable: name == "run")) }
 
-        for url in [app, script, command] {
-            XCTAssertEqual(action(url.absoluteString), "reveal " + url.path)
+        for url in urls {
+            XCTAssertEqual(action(url.absoluteString), "reveal " + url.path, url.lastPathComponent)
         }
         XCTAssertEqual(action(link.path), "reveal " + app.path)
     }
