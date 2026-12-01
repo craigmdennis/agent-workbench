@@ -218,8 +218,14 @@ final class GhosttyRuntime {
             let link = action.action.open_url
             guard let text = String(bytes: UnsafeRawBufferPointer(start: link.url, count: Int(link.len)), encoding: .utf8)
             else { return false }
-            let url = linkURL(text)
-            Task { @MainActor in NSWorkspace.shared.open(url) }
+            let action = linkAction(text)
+            Task { @MainActor in
+                switch action {
+                case .open(let url): NSWorkspace.shared.open(url)
+                case .reveal(let url): NSWorkspace.shared.activateFileViewerSelecting([url])
+                case .ignore: break
+                }
+            }
             return true
 
         case GHOSTTY_ACTION_SET_TITLE:
@@ -234,6 +240,35 @@ final class GhosttyRuntime {
     nonisolated static func linkURL(_ text: String) -> URL {
         URL(string: text).flatMap { $0.scheme == nil ? nil : $0 }
             ?? URL(fileURLWithPath: NSString(string: text).standardizingPath)
+    }
+
+    enum LinkAction: Equatable { case open(URL), reveal(URL), ignore }
+
+    /// File types that run code or install something when opened.
+    nonisolated private static let launchingExtensions: Set<String> = [
+        "app", "command", "tool", "terminal", "fileloc", "jar", "pkg", "mpkg", "workflow", "action", "prefpane", "saver",
+    ]
+
+    /// What a click on a link does. Terminal output sets a link's target, and an OSC 8 link
+    /// can show text that differs from its target, so a link never launches anything:
+    /// web and mail links open, an ordinary file or folder opens, an app, a package or an
+    /// executable file is revealed in Finder, and any other scheme is ignored.
+    nonisolated static func linkAction(_ text: String) -> LinkAction {
+        let url = linkURL(text)
+        switch url.scheme?.lowercased() {
+        case "http", "https", "mailto":
+            return .open(url)
+        case "file":
+            let file = url.resolvingSymlinksInPath()
+            let values = try? file.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey, .isExecutableKey])
+            let isDirectory = values?.isDirectory ?? false
+            let launches = values?.isPackage == true
+                || (!isDirectory && values?.isExecutable == true)
+                || launchingExtensions.contains(file.pathExtension.lowercased())
+            return launches ? .reveal(file) : .open(file)
+        default:
+            return .ignore
+        }
     }
 
     /// Hands a terminal's signal to the delegate, on the main actor.
