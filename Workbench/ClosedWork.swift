@@ -79,6 +79,10 @@ enum ClosedWorkMessage: Equatable, Sendable {
     case worktreeFailed(String)
     /// C8: the session ID whose file is gone.
     case resumeFailed(String)
+    /// Remove on Workbench's own work that would lose changes or commits.
+    case confirmDelete(ClosedWork.Loss)
+    /// The delete failed: git's message, or empty.
+    case deleteFailed(String)
 
     var isBusy: Bool { self == .busy || self == .creatingWorktree }
 }
@@ -114,8 +118,9 @@ enum CloseAlertBody: CaseIterable {
 
 /// Closed work from git and Claude's session files (decisions 58, 59). Every
 /// function runs git or reads the disk: call them off the main actor. Remove
-/// only hides a row in Workbench (decision 63); `removeIfMerged` moves merged
-/// work with no changes to the Trash (issue 10).
+/// deletes Workbench's own work (`delete`) and only hides any other row
+/// (decision 63); `removeMergedWorktrees` moves Workbench's merged worktrees
+/// with no changes to the Trash (issue 10).
 enum ClosedWork {
 
     /// What the listing needs from the app.

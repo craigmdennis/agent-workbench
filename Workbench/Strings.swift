@@ -172,6 +172,11 @@ enum L10n {
     static let removeTooltip = String(localized: "removeTooltip")
     static let removeTooltipBranch = String(localized: "removeTooltipBranch")
     static let removeTooltipFolder = String(localized: "removeTooltipFolder")
+    static let removeTooltipDelete = String(localized: "removeTooltipDelete")
+    static let removeTooltipDeleteBranch = String(localized: "removeTooltipDeleteBranch")
+    static let delete = String(localized: "delete")
+    static let deleteErrorEmpty = String(localized: "deleteErrorEmpty")
+    static let deleteErrorBody = String(localized: "deleteErrorBody")
     static let resumeErrorBody = String(localized: "resumeErrorBody")
     static let missingWorktreeTitle = String(localized: "missingWorktreeTitle")
     static let openInNewWorktree = String(localized: "openInNewWorktree")
@@ -223,6 +228,30 @@ enum L10n {
 
     static func removeAccessible(_ a0: String) -> String {
         String.localizedStringWithFormat(NSLocalizedString("removeAccessible", comment: ""), a0)
+    }
+
+    static func deleteAccessible(_ a0: String) -> String {
+        String.localizedStringWithFormat(NSLocalizedString("deleteAccessible", comment: ""), a0)
+    }
+
+    static func deleteConfirmTitle(_ a0: String) -> String {
+        String.localizedStringWithFormat(NSLocalizedString("deleteConfirmTitle", comment: ""), a0)
+    }
+
+    static func deleteError(_ a0: String) -> String {
+        String.localizedStringWithFormat(NSLocalizedString("deleteError", comment: ""), a0)
+    }
+
+    /// The confirmation's detail: the non-zero parts of what a delete loses.
+    static func deleteConfirmBody(_ loss: ClosedWork.Loss) -> String {
+        var parts: [String] = []
+        if loss.changedFiles > 0 {
+            parts.append(String.localizedStringWithFormat(NSLocalizedString("deleteConfirmChanges", comment: ""), loss.changedFiles))
+        }
+        if loss.unmergedCommits > 0 {
+            parts.append(String.localizedStringWithFormat(NSLocalizedString("deleteConfirmCommits", comment: ""), loss.unmergedCommits))
+        }
+        return parts.joined(separator: " ")
     }
 
     static func warningAccessible(_ a0: String) -> String {

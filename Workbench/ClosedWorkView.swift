@@ -120,17 +120,26 @@ private struct ClosedWorkRow: View {
         }
     }
 
-    // C5: every row; nothing on disk changes (decision 63). A borderless
-    // `xmark`, a lower priority than Resume or Open (decision 67).
+    // C5: every row. Workbench's own work is deleted from disk; any other row
+    // is only hidden (decision 63). A borderless `xmark`, a lower priority
+    // than Resume or Open (decision 67).
     private var removeButton: some View {
-        InlineIconButton(symbol: .close, help: removeTooltip, label: L10n.removeAccessible(item.name),
+        InlineIconButton(symbol: .close, help: removeTooltip, label: removeAccessibilityLabel,
                          isTabStop: true) {
             model.remove(item, from: project.id)
         }
     }
 
+    private var removeAccessibilityLabel: String {
+        item.isOwnWork ? L10n.deleteAccessible(item.name) : L10n.removeAccessible(item.name)
+    }
+
     private var removeTooltip: String {
-        switch item.kind {
+        if item.isOwnWork {
+            // A C9 row's folder is already gone: only its branch is left.
+            return item.kind == .worktree ? L10n.removeTooltipDelete : L10n.removeTooltipDeleteBranch
+        }
+        return switch item.kind {
         case .worktree, .mainCheckout: L10n.removeTooltip
         case .branch, .missingWorktree: L10n.removeTooltipBranch
         case .folder: L10n.removeTooltipFolder
@@ -172,6 +181,18 @@ private struct ClosedWorkRow: View {
             RowMessage(tone: .error,
                        title: error.isEmpty ? L10n.worktreeErrorEmpty : L10n.worktreeError(error),
                        detail: L10n.worktreeOpenErrorBody) { EmptyView() }
+        case .confirmDelete(let loss):
+            RowMessage(tone: .warning, title: L10n.deleteConfirmTitle(item.name), detail: L10n.deleteConfirmBody(loss)) {
+                SmallButton(title: L10n.delete, help: removeTooltip, accessibilityLabel: L10n.deleteAccessible(item.name)) {
+                    model.confirmDelete(item, from: project.id)
+                }
+                SmallButton(title: L10n.cancel, help: L10n.cancel, accessibilityLabel: L10n.cancel) {
+                    model.cancelDelete(item)
+                }
+            }
+        case .deleteFailed(let error):
+            RowMessage(tone: .error, title: error.isEmpty ? L10n.deleteErrorEmpty : L10n.deleteError(error),
+                       detail: L10n.deleteErrorBody) { EmptyView() }
         case .resumeFailed(let sessionID):
             RowMessage(tone: .error, title: L10n.resumeError(sessionID), detail: L10n.resumeErrorBody) {
                 openButton

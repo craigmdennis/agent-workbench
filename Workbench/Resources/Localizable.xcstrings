@@ -352,6 +352,113 @@
         }
       }
     },
+    "delete" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete"
+          }
+        }
+      }
+    },
+    "deleteAccessible" : {
+      "comment" : "The argument is the row's name.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete %@"
+          }
+        }
+      }
+    },
+    "deleteConfirmChanges" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld changed file goes to the Trash with the folder."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld changed files go to the Trash with the folder."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "deleteConfirmCommits" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld commit is not on the default branch and will be deleted."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld commits are not on the default branch and will be deleted."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "deleteConfirmTitle" : {
+      "comment" : "The argument is the row's name.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete %@?"
+          }
+        }
+      }
+    },
+    "deleteError" : {
+      "comment" : "The argument is git's message.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not delete: %@"
+          }
+        }
+      }
+    },
+    "deleteErrorBody" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The row stays in Closed work. Fix the problem, then try again."
+          }
+        }
+      }
+    },
+    "deleteErrorEmpty" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not delete: git returned no error."
+          }
+        }
+      }
+    },
     "duplicateBody" : {
       "localizations" : {
         "en" : {
@@ -1138,6 +1245,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Remove from Closed work. The branch stays."
+          }
+        }
+      }
+    },
+    "removeTooltipDelete" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move the worktree to the Trash and delete its branch."
+          }
+        }
+      }
+    },
+    "removeTooltipDeleteBranch" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete the branch."
           }
         }
       }
