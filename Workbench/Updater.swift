@@ -50,4 +50,39 @@ enum Updater {
               isNewer(newest.version, than: current) else { return nil }
         return newest
     }
+
+    // MARK: - Swap and reopen
+
+    /// Arguments: Workbench's process ID, the installed app, the staged app and
+    /// the temporary folder. It waits for Workbench to quit, for up to 60
+    /// seconds, swaps the app, puts the old one back if the copy fails, and
+    /// reopens Workbench. `OPEN` and `WAIT_SECONDS` exist for the tests.
+    static let swapScript = """
+        pid=$1 installed=$2 staged=$3 temp=$4
+        tries=$(( ${WAIT_SECONDS:-60} * 10 ))
+        while kill -0 "$pid" 2>/dev/null; do
+          tries=$((tries - 1))
+          [ "$tries" -le 0 ] && exit 1
+          sleep 0.1
+        done
+        backup="$temp/backup.app"
+        mv "$installed" "$backup" || exit 1
+        if ! ditto "$staged" "$installed"; then
+          rm -rf "$installed"
+          mv "$backup" "$installed"
+        fi
+        rm -rf "$temp"
+        "${OPEN:-/usr/bin/open}" "$installed"
+        """
+
+    /// Starts the swap script and does not wait: it outlives Workbench.
+    static func startSwap(pid: Int32, installed: URL, staged: URL, temporaryFolder: URL) throws {
+        let process = Process()
+        process.executableURL = URL(filePath: "/bin/sh")
+        process.arguments = ["-c", swapScript, "sh", String(pid), installed.path, staged.path, temporaryFolder.path]
+        process.standardInput = FileHandle.nullDevice
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        try process.run()
+    }
 }

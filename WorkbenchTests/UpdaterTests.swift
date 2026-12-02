@@ -39,4 +39,75 @@ struct UpdaterTests {
         #expect(releases.first?.version == "0.5.0")
         #expect(releases.first?.dmg?.name == "Workbench-0.5.0.dmg")
     }
+
+    // MARK: - The swap script
+
+    /// A folder with `installed/Workbench.app/old` and `temp/staged/Workbench.app/new`.
+    /// Plain folders stand in for app bundles.
+    private struct SwapFolders {
+        let root: URL
+        var installed: URL { root.appending(path: "installed/Workbench.app") }
+        var temp: URL { root.appending(path: "temp") }
+        var staged: URL { temp.appending(path: "staged/Workbench.app") }
+
+        init() throws {
+            root = FileManager.default.temporaryDirectory.appending(path: "UpdaterTests-\(UUID().uuidString)")
+            let fm = FileManager.default
+            try fm.createDirectory(at: installed, withIntermediateDirectories: true)
+            try fm.createDirectory(at: staged, withIntermediateDirectories: true)
+            try Data().write(to: installed.appending(path: "old"))
+            try Data().write(to: staged.appending(path: "new"))
+        }
+
+        func exists(_ url: URL) -> Bool { FileManager.default.fileExists(atPath: url.path) }
+    }
+
+    /// The process ID of a process that has exited.
+    private func exitedPID() throws -> Int32 {
+        let process = Process()
+        process.executableURL = URL(filePath: "/usr/bin/true")
+        try process.run()
+        process.waitUntilExit()
+        return process.processIdentifier
+    }
+
+    /// Runs the swap script to the end, with `open` replaced, and returns its exit status.
+    private func runSwap(pid: Int32, installed: URL, staged: URL, temp: URL, waitSeconds: Int? = nil) throws -> Int32 {
+        let process = Process()
+        process.executableURL = URL(filePath: "/bin/sh")
+        process.arguments = ["-c", Updater.swapScript, "sh", String(pid), installed.path, staged.path, temp.path]
+        var environment = ProcessInfo.processInfo.environment
+        environment["OPEN"] = "/usr/bin/true"
+        if let waitSeconds { environment["WAIT_SECONDS"] = String(waitSeconds) }
+        process.environment = environment
+        try process.run()
+        process.waitUntilExit()
+        return process.terminationStatus
+    }
+
+    @Test func `The swap replaces the installed app and deletes the temporary folder`() throws {
+        let folders = try SwapFolders()
+        let status = try runSwap(pid: try exitedPID(), installed: folders.installed, staged: folders.staged, temp: folders.temp)
+        #expect(status == 0)
+        #expect(folders.exists(folders.installed.appending(path: "new")))
+        #expect(!folders.exists(folders.installed.appending(path: "old")))
+        #expect(!folders.exists(folders.temp))
+    }
+
+    @Test func `A failed copy puts the old app back`() throws {
+        let folders = try SwapFolders()
+        let missing = folders.temp.appending(path: "missing/Workbench.app")
+        _ = try runSwap(pid: try exitedPID(), installed: folders.installed, staged: missing, temp: folders.temp)
+        #expect(folders.exists(folders.installed.appending(path: "old")))
+        #expect(!folders.exists(folders.installed.appending(path: "new")))
+    }
+
+    @Test func `The swap changes nothing while Workbench still runs`() throws {
+        let folders = try SwapFolders()
+        let status = try runSwap(pid: ProcessInfo.processInfo.processIdentifier, installed: folders.installed,
+                                 staged: folders.staged, temp: folders.temp, waitSeconds: 1)
+        #expect(status == 1)
+        #expect(folders.exists(folders.installed.appending(path: "old")))
+        #expect(folders.exists(folders.staged))
+    }
 }
