@@ -310,4 +310,24 @@ final class ClosedWorkTests {
         case .failure(let failure): #expect(failure.message.contains("already exists"))
         }
     }
+
+    // MARK: - Workbench's own work
+
+    @Test func `Worktrees in .worktree and branch rows are Workbench's own work, other worktrees are not`() throws {
+        let repo = makeRepo()
+        _ = worktree("steer", in: repo)
+        let slashPath = WorkNaming.worktreePath(repositoryRoot: repo, name: "feature-x")
+        git(["worktree", "add", "-b", "feature/x", slashPath], in: repo)
+        let lewitt = (repo as NSString).appendingPathComponent(".lewitt/worktrees/tabs")
+        git(["worktree", "add", "-b", "tabs", lewitt], in: repo)
+        branch("approval-copy", in: repo, commits: 1)
+
+        let items = list(repo)
+        #expect(items.first { $0.name == "steer" }?.isOwnWork == true)
+        #expect(items.first { $0.name == "feature-x" }?.isOwnWork == true)
+        #expect(items.first { $0.name == "tabs" }?.isOwnWork == false)
+        #expect(items.first { $0.name == "approval-copy" }?.isOwnWork == true)
+        #expect(ClosedWork.isOwnWorktree(WorkNaming.worktreePath(repositoryRoot: repo, name: "gone"), root: repo))
+        #expect(!ClosedWork.isOwnWorktree((repo as NSString).appendingPathComponent(".worktree/a/b"), root: repo))
+    }
 }

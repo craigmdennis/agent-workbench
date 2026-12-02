@@ -40,6 +40,9 @@ struct ClosedWorkItem: Identifiable, Equatable, Sendable {
     /// Where the stored row's tab ran. A worktree's session that a new
     /// session replaced is stored too (issue 15), and opens as a worktree tab.
     var storedKind: FolderKind?
+    /// Workbench's own work: a worktree in the repository's `.worktree`
+    /// folder, or a branch row. Its Remove deletes the work from disk.
+    var isOwnWork = false
 
     /// Stable across a refresh and a relaunch: the key Remove stores (C5).
     var id: String {
@@ -169,7 +172,8 @@ enum ClosedWork {
                 // C9. A missing worktree with no branch has nothing left to open.
                 guard let branch = worktree.branch else { continue }
                 items.append(ClosedWorkItem(kind: .missingWorktree, name: name, worktreePath: worktree.path,
-                                            branch: branch, lastCommit: commitDates[branch]))
+                                            branch: branch, lastCommit: commitDates[branch],
+                                            isOwnWork: isOwnWorktree(worktree.path, root: root)))
                 continue
             }
             let folder = inside.isEmpty ? worktree.path : (worktree.path as NSString).appendingPathComponent(inside)
@@ -178,7 +182,7 @@ enum ClosedWork {
             // The session's `/rename` title names the row (decision 85).
             items.append(ClosedWorkItem(kind: .worktree, name: session?.customTitle ?? name, folderPath: folder,
                                         worktreePath: worktree.path, branch: worktree.branch, session: session,
-                                        lastCommit: lastCommit))
+                                        lastCommit: lastCommit, isOwnWork: isOwnWorktree(worktree.path, root: root)))
         }
 
         if let base = defaultBranch.flatMap({ baseRef($0, in: root) }) {
@@ -186,7 +190,8 @@ enum ClosedWork {
             let unmerged = Git.run(["for-each-ref", "--no-merged=\(base)", "--format=%(refname:short)", "refs/heads"], in: root)
             for branch in unmerged.output.split(separator: "\n").map(String.init)
             where !checkedOut.contains(branch) && branch != defaultBranch {
-                items.append(ClosedWorkItem(kind: .branch, name: branch, branch: branch, lastCommit: commitDates[branch]))
+                items.append(ClosedWorkItem(kind: .branch, name: branch, branch: branch, lastCommit: commitDates[branch],
+                                            isOwnWork: true))
             }
         }
         return items
@@ -214,6 +219,13 @@ enum ClosedWork {
             // git marks a missing folder prunable; check the disk too, before git notices.
             return path.map { Worktree(path: $0, branch: branch, isMissing: missing || !FileManager.default.fileExists(atPath: $0)) }
         }
+    }
+
+    /// Whether Workbench made the worktree: its folder is directly inside
+    /// `<root>/.worktree`. The folder itself may be gone.
+    static func isOwnWorktree(_ path: String, root: String) -> Bool {
+        let folder = (root as NSString).appendingPathComponent(WorkNaming.worktreeFolder)
+        return resolved((path as NSString).deletingLastPathComponent) == resolved(folder)
     }
 
     /// The ref unmerged work is counted against: the local default branch, or
