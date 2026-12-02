@@ -33,6 +33,7 @@ enum UpdateError: LocalizedError, Equatable {
 struct StagedUpdate {
     let app: URL
     let temporaryFolder: URL
+    let version: String
 }
 
 /// A release of Workbench on GitHub, as the releases API lists it.
@@ -108,7 +109,7 @@ enum Updater {
         guard SecStaticCodeCreateWithPath(url as CFURL, [], &code) == errSecSuccess, let code,
               SecRequirementCreateWithString(requirement as CFString, [], &requirementRef) == errSecSuccess,
               let requirementRef,
-              SecStaticCodeCheckValidity(code, SecCSFlags(rawValue: kSecCSCheckAllArchitectures), requirementRef) == errSecSuccess
+              SecStaticCodeCheckValidity(code, SecCSFlags(rawValue: kSecCSCheckAllArchitectures | kSecCSCheckNestedCode | kSecCSStrictValidate), requirementRef) == errSecSuccess
         else { throw UpdateError.notSigned }
         let found = Bundle(url: url)?.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
         guard found == version else { throw UpdateError.versionMismatch(found: found, expected: version) }
@@ -134,7 +135,7 @@ enum Updater {
             guard fm.fileExists(atPath: mountedApp.path) else { throw UpdateError.noApp }
             try run("/usr/bin/ditto", [mountedApp.path, staged.path], tool: "ditto")
             try verify(appAt: staged, version: release.version)
-            return StagedUpdate(app: staged, temporaryFolder: temp)
+            return StagedUpdate(app: staged, temporaryFolder: temp, version: release.version)
         } catch {
             try? fm.removeItem(at: temp)
             throw error
@@ -158,8 +159,12 @@ enum Updater {
     /// Arguments: Workbench's process ID, the installed app, the staged app and
     /// the temporary folder. It waits for Workbench to quit, for up to 60
     /// seconds, swaps the app, puts the old one back if the copy fails, and
-    /// reopens Workbench. `OPEN` and `WAIT_SECONDS` exist for the tests.
+    /// reopens Workbench. If the old app cannot be put back, it stops and
+    /// keeps the backup in the temporary folder. It ignores the signals a
+    /// logout sends. `OPEN` and `WAIT_SECONDS` exist for the tests; Workbench
+    /// starts it with only `PATH` set.
     static let swapScript = """
+        trap '' TERM HUP INT
         pid=$1 installed=$2 staged=$3 temp=$4
         tries=$(( ${WAIT_SECONDS:-60} * 10 ))
         while kill -0 "$pid" 2>/dev/null; do
@@ -170,22 +175,42 @@ enum Updater {
         backup="$temp/backup.app"
         mv "$installed" "$backup" || exit 1
         if ! ditto "$staged" "$installed"; then
-          rm -rf "$installed"
-          mv "$backup" "$installed"
+          { rm -rf "$installed" && mv "$backup" "$installed"; } || exit 1
         fi
         rm -rf "$temp"
         "${OPEN:-/usr/bin/open}" "$installed"
         """
 
-    /// Starts the swap script and does not wait: it outlives Workbench.
-    static func startSwap(pid: Int32, installed: URL, staged: URL, temporaryFolder: URL) throws {
+    /// The swap script's process, not started.
+    static func swapProcess(pid: Int32, installed: URL, staged: URL, temporaryFolder: URL) -> Process {
         let process = Process()
         process.executableURL = URL(filePath: "/bin/sh")
         process.arguments = ["-c", swapScript, "sh", String(pid), installed.path, staged.path, temporaryFolder.path]
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
-        try process.run()
+        process.environment = ["PATH": "/usr/bin:/bin:/usr/sbin:/sbin"]
+        return process
+    }
+
+    /// Starts the swap script and does not wait: it outlives Workbench.
+    static func startSwap(pid: Int32, installed: URL, staged: URL, temporaryFolder: URL) throws {
+        try swapProcess(pid: pid, installed: installed, staged: staged, temporaryFolder: temporaryFolder).run()
+    }
+
+    /// A quit for logout, restart or shutdown, which no confirmation blocks
+    /// and during which no update installs.
+    static func isSessionEnding(_ quitEvent: NSAppleEventDescriptor?) -> Bool {
+        guard let quitEvent, quitEvent.eventID == AEEventID(kAEQuitApplication),
+              let reason = quitEvent.attributeDescriptor(forKeyword: AEKeyword(kAEQuitReason))?.enumCodeValue
+        else { return false }
+        return [kAEShutDown, kAERestart, kAEReallyLogOut].contains(reason)
+    }
+
+    /// The staged app may have changed since it was staged, so it passes the
+    /// check again; the next launch offers an update the session's end skipped.
+    static func shouldInstall(_ staged: StagedUpdate, sessionEnding: Bool) -> Bool {
+        !sessionEnding && (try? verify(appAt: staged.app, version: staged.version)) != nil
     }
 }
 
@@ -201,9 +226,18 @@ final class UpdateController {
     }
 
     func check(userInitiated: Bool) async {
-        guard !isChecking, staged == nil else { return }
+        guard !isChecking else { return }
         isChecking = true
         defer { isChecking = false }
+        if let staged {
+            // The person cancelled the quit confirmation after choosing Update.
+            guard userInitiated else { return }
+            let answer = await show(title: L10n.updateReadyTitle(staged.version),
+                                    body: L10n.updateAvailableBody(currentVersion),
+                                    buttons: [L10n.updateNow, L10n.updateLater])
+            if answer == .alertFirstButtonReturn { NSApp.terminate(nil) }
+            return
+        }
         let release: GitHubRelease?
         do {
             let (data, response) = try await URLSession.shared.data(from: Updater.releasesURL)
@@ -240,7 +274,9 @@ final class UpdateController {
 
     /// Called as Workbench quits. With no update staged, it does nothing.
     func installStagedUpdate() {
-        guard let staged else { return }
+        guard let staged,
+              Updater.shouldInstall(staged, sessionEnding: Updater.isSessionEnding(NSAppleEventManager.shared().currentAppleEvent))
+        else { return }
         try? Updater.startSwap(pid: ProcessInfo.processInfo.processIdentifier, installed: Bundle.main.bundleURL,
                                staged: staged.app, temporaryFolder: staged.temporaryFolder)
     }

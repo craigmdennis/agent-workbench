@@ -10,10 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// shutdown is never blocked, as in Ghostty.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard let model = Self.model, model.needsConfirmQuit else { return .terminateNow }
-        if let event = NSAppleEventManager.shared().currentAppleEvent,
-           event.eventID == AEEventID(kAEQuitApplication),
-           let reason = event.attributeDescriptor(forKeyword: AEKeyword(kAEQuitReason))?.enumCodeValue,
-           [kAEShutDown, kAERestart, kAEReallyLogOut].contains(reason) {
+        if Updater.isSessionEnding(NSAppleEventManager.shared().currentAppleEvent) {
             return .terminateNow
         }
         let alert = NSAlert()

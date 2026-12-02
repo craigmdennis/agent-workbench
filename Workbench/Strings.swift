@@ -305,6 +305,7 @@ enum L10n {
     static func updateAvailableTitle(_ version: String) -> String { format("updateAvailableTitle", version) }
     static func updateAvailableBody(_ version: String) -> String { format("updateAvailableBody", version) }
     static func updateNewest(_ version: String) -> String { format("updateNewest", version) }
+    static func updateReadyTitle(_ version: String) -> String { format("updateReadyTitle", version) }
 
     static func updateErrorVersion(found: String, expected: String) -> String { format("updateErrorVersion", found, expected) }
     static func updateErrorCommand(_ tool: String) -> String { format("updateErrorCommand", tool) }

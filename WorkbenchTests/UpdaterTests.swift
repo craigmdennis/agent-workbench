@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import Testing
 @testable import Workbench
 
@@ -169,5 +169,77 @@ struct UpdaterTests {
         #expect(status == 1)
         #expect(folders.exists(folders.installed.appending(path: "old")))
         #expect(folders.exists(folders.staged))
+    }
+
+    @Test func `A failed restore keeps the backup`() throws {
+        // `ditto` copies the locked file, then fails on the unreadable one;
+        // `rm` cannot delete the locked copy, so the restore cannot complete.
+        let folders = try SwapFolders()
+        defer { _ = try? run("/usr/bin/chflags", ["-R", "nouchg", folders.root.path]) }
+        let locked = folders.staged.appending(path: "locked")
+        let unreadable = folders.staged.appending(path: "unreadable")
+        try Data("a".utf8).write(to: locked)
+        try Data("b".utf8).write(to: unreadable)
+        try run("/usr/bin/chflags", ["uchg", locked.path])
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: unreadable.path)
+
+        let status = try runSwap(pid: try exitedPID(), installed: folders.installed, staged: folders.staged, temp: folders.temp)
+        #expect(status == 1)
+        #expect(folders.exists(folders.temp.appending(path: "backup.app/old")))
+    }
+
+    @Test func `The swap ignores the terminate signal`() throws {
+        let folders = try SwapFolders()
+        let process = Process()
+        process.executableURL = URL(filePath: "/bin/sh")
+        process.arguments = ["-c", Updater.swapScript, "sh", String(ProcessInfo.processInfo.processIdentifier),
+                             folders.installed.path, folders.staged.path, folders.temp.path]
+        process.environment = ["PATH": "/usr/bin:/bin", "OPEN": "/usr/bin/true", "WAIT_SECONDS": "2"]
+        try process.run()
+        Thread.sleep(forTimeInterval: 0.5)
+        process.terminate()
+        process.waitUntilExit()
+        #expect(process.terminationReason == .exit)
+        #expect(process.terminationStatus == 1)
+    }
+
+    @Test func `The swap runs with the system PATH and nothing else from Workbench's environment`() {
+        let url = URL(filePath: "/tmp/x")
+        let process = Updater.swapProcess(pid: 1, installed: url, staged: url, temporaryFolder: url)
+        #expect(process.environment == ["PATH": "/usr/bin:/bin:/usr/sbin:/sbin"])
+    }
+
+    // MARK: - Installing as Workbench quits
+
+    @Test func `Logout, restart and shutdown end the session; a plain quit does not`() {
+        func quit(reason: OSType?) -> NSAppleEventDescriptor {
+            let event = NSAppleEventDescriptor(eventClass: AEEventClass(kCoreEventClass), eventID: AEEventID(kAEQuitApplication),
+                                               targetDescriptor: nil, returnID: AEReturnID(kAutoGenerateReturnID),
+                                               transactionID: AETransactionID(kAnyTransactionID))
+            if let reason { event.setAttribute(NSAppleEventDescriptor(enumCode: reason), forKeyword: AEKeyword(kAEQuitReason)) }
+            return event
+        }
+        #expect(Updater.isSessionEnding(quit(reason: OSType(kAEShutDown))))
+        #expect(Updater.isSessionEnding(quit(reason: OSType(kAERestart))))
+        #expect(Updater.isSessionEnding(quit(reason: OSType(kAEReallyLogOut))))
+        #expect(!Updater.isSessionEnding(quit(reason: nil)))
+        #expect(!Updater.isSessionEnding(nil))
+    }
+
+    @Test func `A staged app is installed only after it passes the check again, and never as the session ends`() throws {
+        let calculator = StagedUpdate(app: URL(filePath: "/System/Applications/Calculator.app"),
+                                      temporaryFolder: URL(filePath: "/tmp/x"), version: "1.0")
+        #expect(!Updater.shouldInstall(calculator, sessionEnding: false))
+        #expect(!Updater.shouldInstall(calculator, sessionEnding: true))
+    }
+
+    @discardableResult
+    private func run(_ executable: String, _ arguments: [String]) throws -> Int32 {
+        let process = Process()
+        process.executableURL = URL(filePath: executable)
+        process.arguments = arguments
+        try process.run()
+        process.waitUntilExit()
+        return process.terminationStatus
     }
 }

@@ -1665,6 +1665,16 @@
         }
       }
     },
+    "updateReadyTitle" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Workbench %@ is ready to install"
+          }
+        }
+      }
+    },
     "updateReleaseHint" : {
       "localizations" : {
         "en" : {
