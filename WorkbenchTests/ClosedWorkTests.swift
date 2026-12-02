@@ -333,11 +333,44 @@ final class ClosedWorkTests {
 
     // MARK: - Automatic cleanup
 
-    private func sweep(_ repo: String, open: [String] = [], stored: [ClosedTab] = []) -> Bool {
-        ClosedWork.removeMergedWorktrees(.init(projectFolder: repo, openFolders: open, stored: stored,
-                                               removed: ["branch:hidden"], sessions: sessions)) {
+    private func sweep(_ repo: String, open: [String] = [], stored: [ClosedTab] = [], kept: [String] = [],
+                       minimumAge: TimeInterval = 0) -> Bool {
+        var context = ClosedWork.Context(projectFolder: repo, openFolders: open, stored: stored,
+                                         removed: ["branch:hidden"], sessions: sessions)
+        context.keptFolders = kept
+        return ClosedWork.removeMergedWorktrees(context, minimumAge: minimumAge) {
             (try? FileManager.default.removeItem(at: $0)) != nil
         }
+    }
+
+    @Test func `Automatic cleanup leaves a worktree made in the last ten minutes`() {
+        let repo = makeRepo()
+        let fresh = worktree("fresh", in: repo)
+        #expect(!sweep(repo, minimumAge: ClosedWork.minimumCleanupAge))
+        #expect(FileManager.default.fileExists(atPath: fresh))
+        #expect(ClosedWork.minimumCleanupAge == 600)
+    }
+
+    @Test func `Automatic cleanup leaves worktrees that hold a kept folder`() throws {
+        let repo = makeRepo()
+        let project = worktree("project", in: repo)
+        let other = worktree("other", in: repo)
+        let inside = (other as NSString).appendingPathComponent("packages/app")
+        try FileManager.default.createDirectory(atPath: inside, withIntermediateDirectories: true)
+        #expect(!sweep(repo, kept: [project, inside]))
+        #expect(FileManager.default.fileExists(atPath: project))
+        #expect(FileManager.default.fileExists(atPath: other))
+    }
+
+    @Test func `A store's folders are its projects, tabs and stored rows, and a missing store has none`() throws {
+        var store = ProjectStore()
+        let project = store.addProject(folderPath: "/repo/.worktree/project")
+        store.addClosedTab(ClosedTab(name: "s", folderPath: "/repo/.worktree/stored", branch: "s", kind: .worktree,
+                                     sessionID: "s"), to: project.id)
+        let url = root.appendingPathComponent("projects.json")
+        try JSONEncoder().encode(store).write(to: url)
+        #expect(Set(ProjectPersistence.folders(inStoreAt: url)).isSuperset(of: ["/repo/.worktree/project", "/repo/.worktree/stored"]))
+        #expect(ProjectPersistence.folders(inStoreAt: root.appendingPathComponent("none.json")).isEmpty)
     }
 
     @Test func `Automatic cleanup removes merged clean worktrees, hidden ones and ones with no commits included`() {
@@ -394,6 +427,24 @@ final class ClosedWorkTests {
         #expect(ClosedWork.loss(of: try #require(row("steer", in: repo)), root: repo) == .init(changedFiles: 2, unmergedCommits: 2))
         #expect(ClosedWork.loss(of: try #require(row("approval-copy", in: repo)), root: repo) == .init(changedFiles: 0, unmergedCommits: 3))
         #expect(ClosedWork.loss(of: try #require(row("merged", in: repo)), root: repo).isEmpty)
+    }
+
+    @Test func `Loss counts commits a detached worktree holds on no branch`() throws {
+        let repo = makeRepo()
+        let detached = WorkNaming.worktreePath(repositoryRoot: repo, name: "detached")
+        git(["worktree", "add", "--detach", detached], in: repo)
+        git(["commit", "--allow-empty", "-m", "loose"], in: detached)
+        #expect(ClosedWork.loss(of: try #require(row("detached", in: repo)), root: repo).unmergedCommits == 1)
+    }
+
+    @Test func `Loss of a worktree git cannot read needs a confirmation`() throws {
+        let repo = makeRepo()
+        let path = worktree("broken", in: repo)
+        let item = try #require(row("broken", in: repo))
+        try "gitdir: /nowhere".write(toFile: path + "/.git", atomically: true, encoding: .utf8)
+        let loss = ClosedWork.loss(of: item, root: repo)
+        #expect(loss.isUnreadable)
+        #expect(!loss.isEmpty)
     }
 
     @Test func `Delete removes a worktree and its branch, a branch row's branch, and a missing worktree's branch`() throws {

@@ -428,6 +428,16 @@
         }
       }
     },
+    "deleteConfirmUnreadable" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "git could not read this work, so Workbench cannot tell what would be lost."
+          }
+        }
+      }
+    },
     "deleteError" : {
       "comment" : "The argument is git's message.",
       "localizations" : {

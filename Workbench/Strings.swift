@@ -248,6 +248,9 @@ enum L10n {
         if loss.changedFiles > 0 {
             parts.append(String.localizedStringWithFormat(NSLocalizedString("deleteConfirmChanges", comment: ""), loss.changedFiles))
         }
+        if loss.isUnreadable {
+            parts.append(String(localized: "deleteConfirmUnreadable"))
+        }
         if loss.unmergedCommits > 0 {
             parts.append(String.localizedStringWithFormat(NSLocalizedString("deleteConfirmCommits", comment: ""), loss.unmergedCommits))
         }

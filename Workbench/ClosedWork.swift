@@ -132,6 +132,10 @@ enum ClosedWork {
         /// The IDs of rows the user removed (C5).
         var removed: Set<String> = []
         let sessions: ClaudeSessions
+        /// Folders automatic cleanup never removes, nor a worktree holding
+        /// one: every project's folder and stored rows, and every folder the
+        /// other Workbench build's store names.
+        var keptFolders: [String] = []
     }
 
     /// Every row, newest first: worktrees with no open tab, branches with no
@@ -294,21 +298,28 @@ enum ClosedWork {
         (try? FileManager.default.trashItem(at: url, resultingItemURL: nil)) != nil
     }
 
+    /// A worktree younger than this is never removed automatically: a tab may
+    /// still be starting in it.
+    static let minimumCleanupAge: TimeInterval = 600
+
     /// At every Closed work refresh: `removeIfMerged` on each of Workbench's
-    /// own worktrees with no open tab in it and no stored row for a folder in
-    /// it (issue 15). Rows the user hid are included. Returns whether it
-    /// removed any.
+    /// own worktrees at least `minimumAge` old, with no open tab, stored row
+    /// (issue 15) or kept folder in it. Rows the user hid are included.
+    /// Returns whether it removed any.
     @discardableResult
-    static func removeMergedWorktrees(_ context: Context, trash: (URL) -> Bool = moveToTrash) -> Bool {
+    static func removeMergedWorktrees(_ context: Context, minimumAge: TimeInterval = minimumCleanupAge,
+                                      trash: (URL) -> Bool = moveToTrash) -> Bool {
         guard let root = Git.repositoryRoot(of: context.projectFolder) else { return false }
         let defaultBranch = Git.defaultBranch(in: root)
-        let kept = (context.openFolders + context.stored.map(\.folderPath)).map(resolved)
+        let kept = (context.openFolders + context.stored.map(\.folderPath) + context.keptFolders).map(resolved)
         var removed = false
         for worktree in worktreeList(in: root).dropFirst() where !worktree.isMissing {
             guard let branch = worktree.branch, branch != defaultBranch,
                   isOwnWorktree(worktree.path, root: root) else { continue }
             let path = resolved(worktree.path)
             guard !kept.contains(where: { $0 == path || $0.hasPrefix(path + "/") }) else { continue }
+            let created = (try? FileManager.default.attributesOfItem(atPath: path))?[.creationDate] as? Date
+            guard let created, Date().timeIntervalSince(created) >= minimumAge else { continue }
             if removeIfMerged(folder: worktree.path, branch: branch, root: root, trash: trash) { removed = true }
         }
         return removed
@@ -322,23 +333,32 @@ enum ClosedWork {
         var changedFiles: Int
         /// Commits on the branch that the default branch, local or on the remote, lacks.
         var unmergedCommits: Int
+        /// git could not read the worktree or the branch: what is lost is unknown.
+        var isUnreadable = false
 
-        var isEmpty: Bool { changedFiles == 0 && unmergedCommits == 0 }
+        var isEmpty: Bool { changedFiles == 0 && unmergedCommits == 0 && !isUnreadable }
     }
 
     static func loss(of item: ClosedWorkItem, root: String) -> Loss {
-        var changed = 0
-        if let path = item.worktreePath, FileManager.default.fileExists(atPath: path) {
-            changed = Git.run(["status", "--porcelain"], in: path).output.split(separator: "\n").count
+        var loss = Loss(changedFiles: 0, unmergedCommits: 0)
+        let folder = item.worktreePath.flatMap { FileManager.default.fileExists(atPath: $0) ? $0 : nil }
+        if let folder {
+            let status = Git.run(["status", "--porcelain"], in: folder)
+            if status.succeeded { loss.changedFiles = status.output.split(separator: "\n").count } else { loss.isUnreadable = true }
         }
-        var unmerged = 0
+        // A branch's commits the default branch lacks; a detached worktree's commits on no branch.
+        var count: GitResult?
         if let branch = item.branch {
             let bases = Git.defaultBranch(in: root).map { ["refs/heads/\($0)", "refs/remotes/\(Git.remote)/\($0)"] } ?? []
             let existing = bases.filter { Git.run(["rev-parse", "--verify", "--quiet", $0], in: root).succeeded }
-            let count = Git.run(["rev-list", "--count", "refs/heads/\(branch)", "--not"] + existing, in: root)
-            unmerged = Int(count.output) ?? 0
+            count = Git.run(["rev-list", "--count", "refs/heads/\(branch)", "--not"] + existing, in: root)
+        } else if let folder {
+            count = Git.run(["rev-list", "--count", "HEAD", "--not", "--branches", "--remotes"], in: folder)
         }
-        return Loss(changedFiles: changed, unmergedCommits: unmerged)
+        if let count {
+            if count.succeeded, let commits = Int(count.output) { loss.unmergedCommits = commits } else { loss.isUnreadable = true }
+        }
+        return loss
     }
 
     /// Deletes a row's work: the worktree folder goes to the Trash, git

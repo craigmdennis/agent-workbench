@@ -790,9 +790,15 @@ final class AppModel: GhosttyRuntimeDelegate {
         let generation = closedWorkGeneration[projectID, default: 0] + 1
         closedWorkGeneration[projectID] = generation
         let removesMerged = removesMergedWork
+        let kept = store.projects.flatMap { [$0.folderPath] + $0.closedTabs.map(\.folderPath) }
         Task { [weak self] in
             let items = await Task.detached {
-                if removesMerged { ClosedWork.removeMergedWorktrees(context) }
+                if removesMerged {
+                    // Workbench and Workbench Beta keep separate stores: the other build's tabs count too.
+                    var cleanup = context
+                    cleanup.keptFolders = kept + ProjectPersistence.folders(inStoreAt: ProjectPersistence.otherBuildProjectsURL)
+                    ClosedWork.removeMergedWorktrees(cleanup)
+                }
                 return ClosedWork.list(context)
             }.value
             guard let self, self.closedWorkGeneration[projectID] == generation else { return }
