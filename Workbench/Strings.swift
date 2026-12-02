@@ -326,6 +326,17 @@ extension L10n {
     static let gitHubLogInTab = String(localized: "gitHubLogInTab")
     static func gitHubLogInTooltip(_ folder: String) -> String { format("gitHubLogInTooltip", folder) }
     static func newWorkMainTitle(_ branch: String) -> String { format("newWorkMainTitle", branch) }
+    static func newWorktreeFilesTitle(_ count: Int) -> String { format("newWorktreeFilesTitle", uncommittedFiles(count)) }
+    static func newWorktreeFilesBody(folder: String, count: Int, branch: String,
+                                     merged: (number: Int, date: String)?, defaultBranch: String) -> String {
+        let files = uncommittedFiles(count)
+        let one = count == 1
+        guard let merged else {
+            return format(one ? "newWorktreeFileBody" : "newWorktreeFilesBody", folder, files, branch, defaultBranch)
+        }
+        return format(one ? "newWorktreeFileBodyMerged" : "newWorktreeFilesBodyMerged",
+                      folder, files, branch, merged.number, merged.date, defaultBranch)
+    }
     static func newWorkMainMerged(pullRequest: Int, date: String, folder: String, count: Int, defaultBranch: String) -> String {
         guard count > 0 else { return format("newWorkMainMerged", pullRequest, date, defaultBranch) }
         return format(count == 1 ? "newWorkMainMergedFile" : "newWorkMainMergedFiles",

@@ -325,7 +325,7 @@ struct NewWorkTabView: View {
     /// S4: unchecked, and another tab of the project runs in the main checkout.
     private var otherMainCheckoutTab: WorkTab? {
         guard isGit, !draft.createWorktree else { return nil }
-        return model.store.mainCheckoutTab(in: project.id, excluding: tab.id)
+        return model.agentInMainCheckout(of: project.id, excluding: tab.id)
     }
 
     // Concept `.newwork`: the parts stack from the top left.
@@ -346,7 +346,7 @@ struct NewWorkTabView: View {
                 }
 
                 // Spec "Checkout warnings": the main checkout is on a branch other than the default branch.
-                if isGit, let notice = model.mainCheckoutNotice(for: project) {
+                if isGit, let notice = model.mainCheckoutNotice(for: project, createsWorktree: draft.createWorktree) {
                     CheckoutWarningView(title: notice.title, message: notice.body)
                 }
                 // `gh` is missing or signed out, so no merge can be found.

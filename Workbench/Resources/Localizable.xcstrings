@@ -1018,6 +1018,56 @@
         }
       }
     },
+    "newWorktreeFileBody" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The folder %1$@ has %2$@ on %3$@, a branch other than the default branch (%4$@). A new worktree starts from the default branch (%4$@) without it."
+          }
+        }
+      }
+    },
+    "newWorktreeFileBodyMerged" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The folder %1$@ has %2$@ on %3$@, a branch that pull request #%4$lld merged on %5$@. A new worktree starts from the default branch (%6$@) without it."
+          }
+        }
+      }
+    },
+    "newWorktreeFilesBody" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The folder %1$@ has %2$@ on %3$@, a branch other than the default branch (%4$@). A new worktree starts from the default branch (%4$@) without them."
+          }
+        }
+      }
+    },
+    "newWorktreeFilesBodyMerged" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The folder %1$@ has %2$@ on %3$@, a branch that pull request #%4$lld merged on %5$@. A new worktree starts from the default branch (%6$@) without them."
+          }
+        }
+      }
+    },
+    "newWorktreeFilesTitle" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A new worktree won't include %@"
+          }
+        }
+      }
+    },
     "noGitLine" : {
       "localizations" : {
         "en" : {

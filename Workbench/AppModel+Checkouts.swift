@@ -133,16 +133,16 @@ extension AppModel {
 
     /// The tab's warning, unless it was dismissed for the checkout's current state.
     func checkoutWarning(for tab: WorkTab) -> CheckoutWarningText? {
-        guard let state = checkoutState(of: tab),
+        guard runsAgent(tab), let state = checkoutState(of: tab),
               dismissedWarnings[CheckoutWarningKey.tab(tab.id)] != state.fingerprint else { return nil }
         return CheckoutWarningText(state: state, agent: fixAgent(for: tab)?.name)
     }
 
     /// The new-work tab's warning about the project's main checkout.
-    func mainCheckoutNotice(for project: Project) -> (title: String, body: String)? {
+    func mainCheckoutNotice(for project: Project, createsWorktree: Bool) -> (title: String, body: String)? {
         let root = repositoryRoots[project.id].flatMap { $0.isEmpty ? nil : $0 } ?? project.folderPath
         guard let state = checkoutState(for: root), state.isMainCheckout else { return nil }
-        return CheckoutWarningText.newWork(main: state)
+        return CheckoutWarningText.newWork(main: state, createsWorktree: createsWorktree)
     }
 
     /// The new-work tab's notice that no merge can be found: `gh` is missing or signed out.
@@ -152,7 +152,7 @@ extension AppModel {
     /// other than the default branch: there a merge warning could be missing.
     /// Dismiss hides it until `gh`'s state changes.
     func gitHubNotice(for tab: WorkTab) -> (title: String, body: String, logIn: Bool)? {
-        guard let state = checkoutState(of: tab), let branch = state.branch, branch != state.defaultBranch,
+        guard runsAgent(tab), let state = checkoutState(of: tab), let branch = state.branch, branch != state.defaultBranch,
               dismissedWarnings[CheckoutWarningKey.gitHub(tab.id)] != "\(gitHubAccess)" else { return nil }
         return gitHubNotice
     }
@@ -188,6 +188,16 @@ extension AppModel {
 
     func dismissGitHubNotice(tabID: UUID) {
         dismissedWarnings[CheckoutWarningKey.gitHub(tabID)] = "\(gitHubAccess)"
+    }
+
+    /// Whether the tab is an agent session: an agent tab, or a terminal tab
+    /// where an agent runs. Checkout warnings show only in agent sessions.
+    func runsAgent(_ tab: WorkTab) -> Bool { tab.agent != .terminal || agentStatus[tab.id] != nil }
+
+    /// An agent session in the project's main checkout, other than `tabID`.
+    func agentInMainCheckout(of projectID: UUID, excluding tabID: UUID) -> WorkTab? {
+        store.projects.first { $0.id == projectID }?.tabs
+            .first { $0.id != tabID && $0.liveKind == .mainCheckout && runsAgent($0) }
     }
 
     /// The agent running in the tab, which Fix pastes into. None while no agent runs.
