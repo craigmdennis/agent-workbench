@@ -35,6 +35,16 @@
         }
       }
     },
+    "agentFilesRequest" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Before you start: this checkout is on %1$@, %2$@, and has %3$@. List each file and propose what to do with it, and wait for my answer before you change anything."
+          }
+        }
+      }
+    },
     "agentTerminal" : {
       "localizations" : {
         "en" : {
@@ -45,12 +55,32 @@
         }
       }
     },
+    "agentThen" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Then: %@"
+          }
+        }
+      }
+    },
     "agentTooltip" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Agent: %@"
+          }
+        }
+      }
+    },
+    "agentWorktreeNote" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Note: the main checkout at %1$@ has %2$@ on %3$@, which this worktree does not have."
           }
         }
       }
@@ -102,6 +132,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Worktree"
+          }
+        }
+      }
+    },
+    "branchMerged" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "a branch that pull request #%1$lld merged on %2$@"
+          }
+        }
+      }
+    },
+    "branchMergedForAgent" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "a branch that pull request #%lld merged"
+          }
+        }
+      }
+    },
+    "branchOther" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "a branch other than the default branch (%@)"
           }
         }
       }
@@ -954,6 +1014,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "New tab"
+          }
+        }
+      }
+    },
+    "newWorkAgentFilesBody" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The folder %1$@ has %2$@ on %3$@, %4$@. Before your prompt, Claude is asked to propose what to do with each file and to wait for your answer."
+          }
+        }
+      }
+    },
+    "newWorkAgentFilesTitle" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Claude will start with %@"
+          }
+        }
+      }
+    },
+    "newWorktreeKeepsFile" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ keeps %2$@ on %3$@. The new worktree starts from the default branch (%4$@) without it."
+          }
+        }
+      }
+    },
+    "newWorktreeKeepsFiles" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ keeps %2$@ on %3$@. The new worktree starts from the default branch (%4$@) without them."
           }
         }
       }

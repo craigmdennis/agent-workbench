@@ -345,6 +345,15 @@ struct NewWorkTabView: View {
                     MainCheckoutWarning(otherName: other.name)
                 }
 
+                // Spec "Checkout warnings": the main checkout has uncommitted
+                // files on a branch other than the default branch.
+                if isGit, draft.createWorktree, let hint = model.newWorktreeHint(for: project) {
+                    Hint(hint)
+                }
+                if isGit, !draft.createWorktree, let notice = model.mainCheckoutNotice(for: project) {
+                    Notice(title: notice.title, message: notice.body)
+                }
+
                 // `gh` is missing or signed out, so no merge can be found.
                 if isGit, let notice = model.gitHubNotice {
                     CheckoutWarningView(title: notice.title, message: notice.body,

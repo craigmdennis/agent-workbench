@@ -140,6 +140,33 @@ final class CheckoutsTests: XCTestCase {
                        "28 November 2025")
     }
 
+    func testAgentStartsWithTheMainCheckoutsFiles() throws {
+        let off = state(branch: "perf/homepod-latency", count: 2, merged: nil, path: "/Users/test/Projects/AirBeam")
+        XCTAssertEqual(CheckoutWarningText.agentPrompt("fix the bug", main: off, createsWorktree: false, remote: "origin"),
+                       "Before you start: this checkout is on perf/homepod-latency, a branch other than the default branch (origin/main), "
+                       + "and has 2 uncommitted files. List each file and propose what to do with it, and wait for my answer before "
+                       + "you change anything. Then: fix the bug")
+        XCTAssertTrue(CheckoutWarningText.agentPrompt("", main: off, createsWorktree: false, remote: "origin").hasPrefix("Before you start:"))
+        XCTAssertTrue(CheckoutWarningText.agentPrompt("x", main: state(count: 2), createsWorktree: false, remote: "origin")
+            .contains("a branch that pull request #22 merged"))
+        XCTAssertEqual(CheckoutWarningText.agentPrompt("fix the bug", main: off, createsWorktree: true, remote: "origin"),
+                       "Note: the main checkout at /Users/test/Projects/AirBeam has 2 uncommitted files on perf/homepod-latency, "
+                       + "which this worktree does not have. fix the bug")
+        XCTAssertEqual(CheckoutWarningText.agentPrompt("", main: off, createsWorktree: true, remote: "origin"), "")
+        // The default branch, or no uncommitted files: the prompt is unchanged.
+        XCTAssertEqual(CheckoutWarningText.agentPrompt("x", main: state(branch: "main", count: 2), createsWorktree: false, remote: "origin"), "x")
+        XCTAssertEqual(CheckoutWarningText.agentPrompt("x", main: state(branch: "feature", merged: nil), createsWorktree: false, remote: "origin"), "x")
+
+        let notice = try XCTUnwrap(CheckoutWarningText.newWork(main: off))
+        XCTAssertEqual(notice.title, "Claude will start with 2 uncommitted files")
+        XCTAssertEqual(notice.body, "The folder /Users/test/Projects/AirBeam has 2 uncommitted files on perf/homepod-latency, a branch "
+                       + "other than the default branch (main). Before your prompt, Claude is asked to propose what to do with each "
+                       + "file and to wait for your answer.")
+        XCTAssertEqual(CheckoutWarningText.newWorktreeHint(main: off),
+                       "/Users/test/Projects/AirBeam keeps 2 uncommitted files on perf/homepod-latency. "
+                       + "The new worktree starts from the default branch (main) without them.")
+    }
+
     // MARK: gh
 
     func testParsesMergedPullRequest() throws {

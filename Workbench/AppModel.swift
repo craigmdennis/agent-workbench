@@ -508,7 +508,12 @@ final class AppModel: GhosttyRuntimeDelegate {
         launchErrors[tabID] = nil
         // Claude starts with a session ID Workbench chooses, so Resume knows it.
         let sessionID = agent == .claude ? UUID().uuidString.lowercased() : nil
-        commandLines[tabID] = agent.command.map { WorkNaming.commandLine(command: $0, prompt: prompt, sessionID: sessionID) }
+        // An agent starts with Workbench's request about the main checkout's
+        // files before the prompt (spec "Checkout warnings"). The tab's name
+        // still comes from the prompt alone.
+        let agentPrompt = CheckoutWarningText.agentPrompt(prompt, main: isRepository ? checkoutState(for: repositoryRoot) : nil,
+                                                          createsWorktree: useWorktree, remote: Git.remote)
+        commandLines[tabID] = agent.command.map { WorkNaming.commandLine(command: $0, prompt: agentPrompt, sessionID: sessionID) }
         store.updateTab(tabID) { $0.agent = agent; $0.sessionID = sessionID }
         tabPhases[tabID] = .launching(useWorktree
             ? .worktree(remote: Git.remote)

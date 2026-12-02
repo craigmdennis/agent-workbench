@@ -220,4 +220,48 @@ struct CheckoutWarningText: Equatable, Sendable {
         case .unknown, .ready: nil
         }
     }
+
+    // MARK: Starting work beside the main checkout's files
+
+    /// The main checkout is on a branch other than the default branch and has
+    /// uncommitted files: the state that a new agent session starts beside.
+    private static func filesOffDefault(_ state: CheckoutState?) -> (state: CheckoutState, branch: String, base: String)? {
+        guard let state, state.isMainCheckout, state.uncommittedCount > 0, let branch = state.branch,
+              let base = state.defaultBranch, branch != base else { return nil }
+        return (state, branch, base)
+    }
+
+    /// The new-work tab's warning when the work would start in that main
+    /// checkout: Claude is asked about the files before the prompt.
+    static func newWork(main: CheckoutState?, now: Date = Date()) -> (title: String, body: String)? {
+        guard let (state, branch, base) = filesOffDefault(main) else { return nil }
+        let folder = (state.path as NSString).abbreviatingWithTildeInPath
+        let which = state.merged.map { L10n.branchMerged(pullRequest: $0.number, date: mergeDate($0.mergedAt, now: now)) }
+            ?? L10n.branchOther(base)
+        return (L10n.newWorkAgentFilesTitle(state.uncommittedCount),
+                L10n.newWorkAgentFilesBody(folder: folder, count: state.uncommittedCount, branch: branch, which: which))
+    }
+
+    /// The hint under "Create a new worktree" when the new worktree leaves those files behind.
+    static func newWorktreeHint(main: CheckoutState?) -> String? {
+        guard let (state, branch, base) = filesOffDefault(main) else { return nil }
+        return L10n.newWorktreeKeepsFiles(folder: (state.path as NSString).abbreviatingWithTildeInPath,
+                                          count: state.uncommittedCount, branch: branch, defaultBranch: base)
+    }
+
+    /// The prompt an agent starts with. In the main checkout, Workbench's own
+    /// request about the files comes before the user's prompt. In a new
+    /// worktree, a note about the files the main checkout keeps does.
+    static func agentPrompt(_ prompt: String, main: CheckoutState?, createsWorktree: Bool, remote: String) -> String {
+        guard let (state, branch, base) = filesOffDefault(main) else { return prompt }
+        let files = L10n.uncommittedFiles(state.uncommittedCount)
+        if createsWorktree {
+            guard !prompt.isEmpty else { return prompt }
+            let folder = (state.path as NSString).abbreviatingWithTildeInPath
+            return L10n.agentWorktreeNote(folder: folder, files: files, branch: branch) + " " + prompt
+        }
+        let which = state.merged.map { L10n.branchMergedForAgent($0.number) } ?? L10n.branchOther("\(remote)/\(base)")
+        let request = L10n.agentFilesRequest(branch: branch, which: which, files: files)
+        return prompt.isEmpty ? request : request + " " + L10n.agentThen(prompt)
+    }
 }

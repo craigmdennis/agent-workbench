@@ -138,6 +138,21 @@ extension AppModel {
         return CheckoutWarningText(state: state, agent: fixAgent(for: tab)?.name)
     }
 
+    /// The project's main checkout, as last read.
+    private func mainCheckout(of project: Project) -> CheckoutState? {
+        checkoutState(for: repositoryRoots[project.id].flatMap { $0.isEmpty ? nil : $0 } ?? project.folderPath)
+    }
+
+    /// The new-work tab's warning when work in the main checkout starts beside its files.
+    func mainCheckoutNotice(for project: Project) -> (title: String, body: String)? {
+        CheckoutWarningText.newWork(main: mainCheckout(of: project))
+    }
+
+    /// The hint when a new worktree leaves the main checkout's files behind.
+    func newWorktreeHint(for project: Project) -> String? {
+        CheckoutWarningText.newWorktreeHint(main: mainCheckout(of: project))
+    }
+
     /// The new-work tab's notice that no merge can be found: `gh` is missing or signed out.
     var gitHubNotice: (title: String, body: String, logIn: Bool)? { CheckoutWarningText.gitHub(gitHubAccess) }
 

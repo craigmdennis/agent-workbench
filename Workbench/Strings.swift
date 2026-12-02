@@ -325,4 +325,21 @@ extension L10n {
     static let gitHubLogIn = String(localized: "gitHubLogIn")
     static let gitHubLogInTab = String(localized: "gitHubLogInTab")
     static func gitHubLogInTooltip(_ folder: String) -> String { format("gitHubLogInTooltip", folder) }
+    static func branchOther(_ defaultBranch: String) -> String { format("branchOther", defaultBranch) }
+    static func branchMerged(pullRequest: Int, date: String) -> String { format("branchMerged", pullRequest, date) }
+    static func branchMergedForAgent(_ pullRequest: Int) -> String { format("branchMergedForAgent", pullRequest) }
+    static func newWorkAgentFilesTitle(_ count: Int) -> String { format("newWorkAgentFilesTitle", uncommittedFiles(count)) }
+    static func newWorkAgentFilesBody(folder: String, count: Int, branch: String, which: String) -> String {
+        format("newWorkAgentFilesBody", folder, uncommittedFiles(count), branch, which)
+    }
+    static func newWorktreeKeepsFiles(folder: String, count: Int, branch: String, defaultBranch: String) -> String {
+        format(count == 1 ? "newWorktreeKeepsFile" : "newWorktreeKeepsFiles", folder, uncommittedFiles(count), branch, defaultBranch)
+    }
+    static func agentFilesRequest(branch: String, which: String, files: String) -> String {
+        format("agentFilesRequest", branch, which, files)
+    }
+    static func agentThen(_ prompt: String) -> String { format("agentThen", prompt) }
+    static func agentWorktreeNote(folder: String, files: String, branch: String) -> String {
+        format("agentWorktreeNote", folder, files, branch)
+    }
 }
