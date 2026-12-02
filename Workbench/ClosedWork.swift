@@ -309,6 +309,48 @@ enum ClosedWork {
         return removed
     }
 
+    // MARK: - Deleting own work
+
+    /// What deleting a row's work loses.
+    struct Loss: Equatable, Sendable {
+        /// Changed and untracked files in the worktree.
+        var changedFiles: Int
+        /// Commits on the branch that the default branch, local or on the remote, lacks.
+        var unmergedCommits: Int
+
+        var isEmpty: Bool { changedFiles == 0 && unmergedCommits == 0 }
+    }
+
+    static func loss(of item: ClosedWorkItem, root: String) -> Loss {
+        var changed = 0
+        if let path = item.worktreePath, FileManager.default.fileExists(atPath: path) {
+            changed = Git.run(["status", "--porcelain"], in: path).output.split(separator: "\n").count
+        }
+        var unmerged = 0
+        if let branch = item.branch {
+            let bases = Git.defaultBranch(in: root).map { ["refs/heads/\($0)", "refs/remotes/\(Git.remote)/\($0)"] } ?? []
+            let existing = bases.filter { Git.run(["rev-parse", "--verify", "--quiet", $0], in: root).succeeded }
+            let count = Git.run(["rev-list", "--count", "refs/heads/\(branch)", "--not"] + existing, in: root)
+            unmerged = Int(count.output) ?? 0
+        }
+        return Loss(changedFiles: changed, unmergedCommits: unmerged)
+    }
+
+    /// Deletes a row's work: the worktree folder goes to the Trash, git
+    /// forgets the worktree, and the branch is deleted.
+    static func delete(_ item: ClosedWorkItem, root: String, trash: (URL) -> Bool = moveToTrash) -> Result<Void, GitFailure> {
+        if let path = item.worktreePath, FileManager.default.fileExists(atPath: path),
+           !trash(URL(fileURLWithPath: path)) {
+            return .failure(GitFailure(message: ""))
+        }
+        _ = Git.run(["worktree", "prune"], in: root)
+        if let branch = item.branch {
+            let result = Git.run(["branch", "-D", branch], in: root)
+            guard result.succeeded else { return .failure(GitFailure(message: result.error)) }
+        }
+        return .success(())
+    }
+
     // MARK: - Open on a branch row (C4, C9)
 
     /// A worktree for an existing local branch, at

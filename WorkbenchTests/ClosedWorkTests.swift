@@ -374,4 +374,50 @@ final class ClosedWorkTests {
             #expect(FileManager.default.fileExists(atPath: path))
         }
     }
+
+    // MARK: - Deleting own work
+
+    private func row(_ name: String, in repo: String) -> ClosedWorkItem? { list(repo).first { $0.name == name } }
+
+    private func delete(_ item: ClosedWorkItem, repo: String) -> Bool {
+        (try? ClosedWork.delete(item, root: repo) { (try? FileManager.default.removeItem(at: $0)) != nil }.get()) != nil
+    }
+
+    @Test func `Loss counts changed files and commits the default branch lacks`() throws {
+        let repo = makeRepo()
+        let path = worktree("steer", in: repo, commits: 2)
+        try "a".write(toFile: path + "/a.txt", atomically: true, encoding: .utf8)
+        try "b".write(toFile: path + "/b.txt", atomically: true, encoding: .utf8)
+        branch("approval-copy", in: repo, commits: 3)
+        _ = worktree("merged", in: repo)
+
+        #expect(ClosedWork.loss(of: try #require(row("steer", in: repo)), root: repo) == .init(changedFiles: 2, unmergedCommits: 2))
+        #expect(ClosedWork.loss(of: try #require(row("approval-copy", in: repo)), root: repo) == .init(changedFiles: 0, unmergedCommits: 3))
+        #expect(ClosedWork.loss(of: try #require(row("merged", in: repo)), root: repo).isEmpty)
+    }
+
+    @Test func `Delete removes a worktree and its branch, a branch row's branch, and a missing worktree's branch`() throws {
+        let repo = makeRepo()
+        let path = worktree("steer", in: repo, commits: 1)
+        branch("approval-copy", in: repo, commits: 1)
+        let gone = worktree("gone", in: repo, commits: 1)
+        try FileManager.default.removeItem(atPath: gone)
+
+        for name in ["steer", "approval-copy", "gone"] { #expect(delete(try #require(row(name, in: repo)), repo: repo)) }
+        #expect(!FileManager.default.fileExists(atPath: path))
+        for name in ["steer", "approval-copy", "gone"] { #expect(!Git.branchExists(name, in: repo)) }
+        #expect(ClosedWork.worktreeList(in: repo).count == 1)
+        #expect(list(repo).isEmpty)
+    }
+
+    @Test func `Delete of a detached worktree moves its folder and deletes no branch`() throws {
+        let repo = makeRepo()
+        let detached = WorkNaming.worktreePath(repositoryRoot: repo, name: "detached")
+        git(["worktree", "add", "--detach", detached], in: repo)
+        let branches = Git.run(["branch", "--list"], in: repo).output
+
+        #expect(delete(try #require(row("detached", in: repo)), repo: repo))
+        #expect(!FileManager.default.fileExists(atPath: detached))
+        #expect(Git.run(["branch", "--list"], in: repo).output == branches)
+    }
 }
