@@ -409,25 +409,66 @@ struct SmallButton: View {
     }
 }
 
-/// Yellow for a warning, red for an error (rule 5).
-enum MessageTone { case warning, error }
+/// A notice's type, which sets its style: yellow for a warning, red for an error (rule 5).
+enum MessageTone {
+    case warning, error
 
-/// A warning or an error in place, with a symbol so that colour is not the
-/// only signal.
-struct MessageLabel<Content: View>: View {
+    var symbol: Theme.Symbol { self == .error ? .failure : .warning }
+    var color: Color { self == .error ? Theme.Palette.error : Theme.Palette.warning }
+    var background: Color { self == .error ? Theme.Palette.errorBackground : Theme.Palette.warningBackground }
+}
+
+/// Every warning and error in place: the type's symbol, so that colour is not
+/// the only signal, a bold title, the text under it, then any actions, in a
+/// container of the type's soft colour with no border. `icon` replaces the
+/// type's symbol. VoiceOver reads the title and the text as one element.
+struct Notice<Actions: View>: View {
     var tone = MessageTone.warning
-    let accessibilityLabel: String
-    @ViewBuilder let content: Content
+    var icon: Theme.Symbol?
+    let title: String
+    var message: String?
+    var accessibilityLabel: String?
+    @ViewBuilder var actions: Actions
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.s) {
-            Icon(tone == .error ? .failure : .warning)
-                .foregroundStyle(tone == .error ? Theme.Palette.error : Theme.Palette.warning)
-            content
+            Icon(icon ?? tone.symbol)
+                .foregroundStyle(tone.color)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+                VStack(alignment: .leading, spacing: Theme.Spacing.hairline) {
+                    Text(title).bold()
+                        .foregroundStyle(tone == .error ? AnyShapeStyle(Theme.Palette.error) : AnyShapeStyle(Theme.Palette.text))
+                    if let message {
+                        Text(message).foregroundStyle(Theme.Palette.muted)
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .textSelection(.enabled)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(accessibilityLabel ?? spoken)
+                if Actions.self != EmptyView.self {
+                    HStack(spacing: Theme.Spacing.s) { actions }
+                }
+            }
         }
         .font(Theme.Typography.hint)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(accessibilityLabel)
+        .padding(Theme.Spacing.message)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: Theme.Radius.message).fill(tone.background))
+    }
+
+    /// "Warning:" and the title for a warning, then the text.
+    private var spoken: String {
+        let start = tone == .warning ? L10n.warningAccessible(title) : title
+        return [start, message].compactMap { $0 }.joined(separator: ". ")
+    }
+}
+
+extension Notice where Actions == EmptyView {
+    init(tone: MessageTone = .warning, icon: Theme.Symbol? = nil, title: String, message: String? = nil,
+         accessibilityLabel: String? = nil) {
+        self.init(tone: tone, icon: icon, title: title, message: message, accessibilityLabel: accessibilityLabel) { EmptyView() }
     }
 }
 
@@ -436,12 +477,8 @@ struct MainCheckoutWarning: View {
     let otherName: String
 
     var body: some View {
-        MessageLabel(accessibilityLabel: "\(L10n.mainInUseAccessible(otherName)). \(L10n.mainInUseBody)") {
-            VStack(alignment: .leading, spacing: Theme.Spacing.hairline) {
-                Text(L10n.mainInUseTitle(otherName)).bold()
-                Text(L10n.mainInUseBody).foregroundStyle(Theme.Palette.muted)
-            }
-        }
+        Notice(title: L10n.mainInUseTitle(otherName), message: L10n.mainInUseBody,
+               accessibilityLabel: "\(L10n.mainInUseAccessible(otherName)). \(L10n.mainInUseBody)")
     }
 }
 

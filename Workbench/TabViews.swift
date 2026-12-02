@@ -325,7 +325,7 @@ struct NewWorkTabView: View {
     /// S4: unchecked, and another tab of the project runs in the main checkout.
     private var otherMainCheckoutTab: WorkTab? {
         guard isGit, !draft.createWorktree else { return nil }
-        return model.store.mainCheckoutTab(in: project.id, excluding: tab.id)
+        return model.agentInMainCheckout(of: project.id, excluding: tab.id)
     }
 
     // Concept `.newwork`: the parts stack from the top left.
@@ -339,6 +339,26 @@ struct NewWorkTabView: View {
                     .probeFrame("prompt")
 
                 location
+
+                // S4: another tab already runs in the main checkout.
+                if isGit, let other = otherMainCheckoutTab {
+                    MainCheckoutWarning(otherName: other.name)
+                }
+
+                // Spec "Checkout warnings": the main checkout has uncommitted
+                // files on a branch other than the default branch.
+                if isGit, draft.createWorktree, let hint = model.newWorktreeHint(for: project) {
+                    Hint(hint)
+                }
+                if isGit, !draft.createWorktree, let notice = model.mainCheckoutNotice(for: project) {
+                    Notice(title: notice.title, message: notice.body)
+                }
+
+                // `gh` is missing or signed out, so no merge can be found.
+                if isGit, let notice = model.gitHubNotice {
+                    CheckoutWarningView(title: notice.title, message: notice.body,
+                                        run: model.logInButton(notice.logIn, projectID: project.id))
+                }
 
                 // Claude comes first; Return in the prompt starts it, and its
                 // button shows the Return key (issues 6 and 7).
@@ -377,11 +397,7 @@ struct NewWorkTabView: View {
                     }
                     .fixedSize()
                     .probeFrame("checkbox")
-                if let other = otherMainCheckoutTab {
-                    MainCheckoutWarning(otherName: other.name)
-                } else {
-                    Hint(draft.createWorktree ? L10n.hintWorktree : L10n.hintMainCheckout)
-                }
+                Hint(draft.createWorktree ? L10n.hintWorktree : L10n.hintMainCheckout)
             }
         } else {
             Hint(L10n.noGitLine)
@@ -432,12 +448,8 @@ struct NewWorkTabView: View {
             .font(Theme.Typography.hint)
             .foregroundStyle(Theme.Palette.muted)
         } else if let error = model.launchErrors[tab.id] {
-            VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
-                Text(error.isEmpty ? L10n.worktreeErrorEmpty : L10n.worktreeError(error))
-                    .foregroundStyle(Theme.Palette.error)
-                    .textSelection(.enabled)
-                Hint(L10n.worktreeErrorBody)
-            }
+            Notice(tone: .error, title: error.isEmpty ? L10n.worktreeErrorEmpty : L10n.worktreeError(error),
+                   message: L10n.worktreeErrorBody)
         }
     }
 }
@@ -480,18 +492,20 @@ private struct PromptField: View {
 
 // MARK: - Tab header (S6, S7, S14)
 
-/// Concept `.thead`: the badges on one line, the folder under them.
+/// Concept `.thead`: the badges on one line, the folder under them. The
+/// folder and branch are the ones the agent works in now (spec "Current
+/// folder and branch"), with the folder it moved from under the path.
 struct TabHeaderView: View {
     let tab: WorkTab
     let model: AppModel
 
-    private var path: String { tab.folderPath ?? "" }
+    private var path: String { tab.liveFolderPath ?? "" }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.ml) {
             HStack(spacing: Theme.Spacing.ml) {
-                KindBadge(kind: KindBadge.Kind(tab.kind), branch: tab.branch)
-                if tab.kind != .mainCheckout, let branch = tab.branch {
+                KindBadge(kind: KindBadge.Kind(tab.liveKind), branch: tab.liveBranch)
+                if tab.liveKind != .mainCheckout, let branch = tab.liveBranch {
                     Pill(symbol: .branch, text: branch, help: L10n.branchTooltip(branch),
                          accessibilityLabel: L10n.branchTooltip(branch))
                 }
@@ -507,15 +521,49 @@ struct TabHeaderView: View {
                 .truncationMode(.middle)
                 .help(L10n.pathTooltip)
                 .accessibilityLabel(L10n.pathAccessible(path))
+            if let start = tab.movedFrom {
+                Text(L10n.movedFrom((start as NSString).abbreviatingWithTildeInPath))
+                    .font(Theme.Typography.path)
+                    .foregroundStyle(Theme.Palette.muted)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
             if let warning = model.fetchWarnings[tab.id] {
-                MessageLabel(accessibilityLabel: L10n.fetchWarningAccessible(warning.remote, warning.defaultBranch)) {
-                    Text(L10n.fetchWarning(warning.remote, warning.defaultBranch))
-                }
+                Notice(title: L10n.fetchWarning(warning.remote, warning.defaultBranch),
+                       accessibilityLabel: L10n.fetchWarningAccessible(warning.remote, warning.defaultBranch))
+            }
+            if let text = model.checkoutWarning(for: tab) {
+                checkoutWarning(text)
+            }
+            // `gh` is missing or signed out, so this checkout's merge warning cannot show.
+            if let notice = model.gitHubNotice(for: tab) {
+                let folder = ((model.checkoutState(of: tab)?.path ?? path) as NSString).lastPathComponent
+                CheckoutWarningView(title: notice.title, message: notice.body,
+                                    run: model.logInButton(notice.logIn, projectID: model.store.project(containingTab: tab.id)?.id),
+                                    dismiss: CheckoutWarningView.Dismiss(folderName: folder) {
+                                        model.dismissGitHubNotice(tabID: tab.id)
+                                    })
             }
         }
         .padding(Theme.Spacing.header)
         .frame(maxWidth: .infinity, alignment: .leading)
         .overlay(alignment: .bottom) { Hairline() }
+    }
+
+    private func checkoutWarning(_ text: CheckoutWarningText) -> some View {
+        let folder = (model.checkoutState(of: tab)?.path ?? path) as NSString
+        return CheckoutWarningView(
+            title: text.title, message: text.body,
+            fix: model.fixAgent(for: tab).map { agent in
+                CheckoutWarningView.Fix(agent: agent, folderName: folder.lastPathComponent,
+                                        help: L10n.fixTooltip(agent: agent.name, prompt: text.prompt),
+                                        isWaiting: model.fixWaits(tabID: tab.id), isPasted: model.fixIsPasted(tabID: tab.id)) {
+                    model.pasteFix(tabID: tab.id)
+                }
+            },
+            dismiss: CheckoutWarningView.Dismiss(folderName: folder.lastPathComponent) {
+                model.dismissWarning(key: CheckoutWarningKey.tab(tab.id), folder: tab.liveFolderPath)
+            })
     }
 }
 

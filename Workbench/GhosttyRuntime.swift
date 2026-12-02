@@ -15,6 +15,8 @@ protocol GhosttyRuntimeDelegate: AnyObject {
     func terminalDidMoveToWindow()
     /// The bell, a desktop notification or a progress report from a tab's terminal.
     func ghosttyTerminalSignal(tabID: UUID, _ signal: TerminalSignal)
+    /// The shell's current folder, which Ghostty's shell integration reports (OSC 7).
+    func ghosttyWorkingDirectory(tabID: UUID, path: String)
 }
 
 /// What a terminal reports that can stand for an agent's status, when the
@@ -230,6 +232,16 @@ final class GhosttyRuntime {
 
         case GHOSTTY_ACTION_SET_TITLE:
             return false
+
+        case GHOSTTY_ACTION_PWD:
+            // The string is only valid during this call, so copy it before the hop to the main actor.
+            guard target.tag == GHOSTTY_TARGET_SURFACE, let surface = target.target.surface else { return false }
+            let path = String(cString: action.action.pwd.pwd)
+            Task { @MainActor in
+                guard let view = surfaceView(from: ghostty_surface_userdata(surface)) else { return }
+                view.delegate?.ghosttyWorkingDirectory(tabID: view.tabID, path: path)
+            }
+            return true
 
         default:
             return false

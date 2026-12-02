@@ -144,8 +144,8 @@ enum Theme {
         /// Concept `--error`, red: errors (rule 5).
         static let error = Color.red
         static let errorBackground = Color.red.opacity(0.12)
-        /// Concept `--warn-soft`: behind a warning in a row.
-        static let warningBackground = Color.yellow.opacity(0.18)
+        /// Concept `--warn-soft`: behind a warning notice.
+        static let warningBackground = Color.yellow.opacity(0.1)
         /// Green: an agent session and the working arc (A1).
         static let agentColor = NSColor.systemGreen
         static let agent = Color(nsColor: agentColor)
@@ -249,7 +249,7 @@ enum Theme {
         case folder
         case worktree = "square.2.stack.3d"
         case branch = "arrow.trianglehead.branch"
-        case warning = "exclamationmark.triangle.fill"
+        case warning = "exclamationmark.triangle"
         case failure = "exclamationmark.octagon.fill"
         case returnKey = "return"
     }
