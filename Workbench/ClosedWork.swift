@@ -267,7 +267,7 @@ enum ClosedWork {
     /// or notes, stay in the Trash. Returns whether it removed the worktree.
     @discardableResult
     static func removeIfMerged(folder: String, branch: String, root: String,
-                               trash: (URL) -> Bool = { (try? FileManager.default.trashItem(at: $0, resultingItemURL: nil)) != nil }) -> Bool {
+                               trash: (URL) -> Bool = moveToTrash) -> Bool {
         guard let worktree = Git.repositoryRoot(of: folder), resolved(worktree) != resolved(root),
               Git.currentBranch(in: worktree) == branch,
               let base = Git.defaultBranch(in: root), base != branch else { return false }
@@ -282,6 +282,31 @@ enum ClosedWork {
         // which `git branch -d` misses when only the remote's copy has them.
         _ = Git.run(["branch", "-D", branch], in: root)
         return true
+    }
+
+    /// Moves a folder to the Trash. Returns whether it moved.
+    static func moveToTrash(_ url: URL) -> Bool {
+        (try? FileManager.default.trashItem(at: url, resultingItemURL: nil)) != nil
+    }
+
+    /// At every Closed work refresh: `removeIfMerged` on each of Workbench's
+    /// own worktrees with no open tab in it and no stored row for a folder in
+    /// it (issue 15). Rows the user hid are included. Returns whether it
+    /// removed any.
+    @discardableResult
+    static func removeMergedWorktrees(_ context: Context, trash: (URL) -> Bool = moveToTrash) -> Bool {
+        guard let root = Git.repositoryRoot(of: context.projectFolder) else { return false }
+        let defaultBranch = Git.defaultBranch(in: root)
+        let kept = (context.openFolders + context.stored.map(\.folderPath)).map(resolved)
+        var removed = false
+        for worktree in worktreeList(in: root).dropFirst() where !worktree.isMissing {
+            guard let branch = worktree.branch, branch != defaultBranch,
+                  isOwnWorktree(worktree.path, root: root) else { continue }
+            let path = resolved(worktree.path)
+            guard !kept.contains(where: { $0 == path || $0.hasPrefix(path + "/") }) else { continue }
+            if removeIfMerged(folder: worktree.path, branch: branch, root: root, trash: trash) { removed = true }
+        }
+        return removed
     }
 
     // MARK: - Open on a branch row (C4, C9)

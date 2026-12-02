@@ -330,4 +330,48 @@ final class ClosedWorkTests {
         #expect(ClosedWork.isOwnWorktree(WorkNaming.worktreePath(repositoryRoot: repo, name: "gone"), root: repo))
         #expect(!ClosedWork.isOwnWorktree((repo as NSString).appendingPathComponent(".worktree/a/b"), root: repo))
     }
+
+    // MARK: - Automatic cleanup
+
+    private func sweep(_ repo: String, open: [String] = [], stored: [ClosedTab] = []) -> Bool {
+        ClosedWork.removeMergedWorktrees(.init(projectFolder: repo, openFolders: open, stored: stored,
+                                               removed: ["branch:hidden"], sessions: sessions)) {
+            (try? FileManager.default.removeItem(at: $0)) != nil
+        }
+    }
+
+    @Test func `Automatic cleanup removes merged clean worktrees, hidden ones and ones with no commits included`() {
+        let repo = makeRepo()
+        let done = worktree("done", in: repo, commits: 1)
+        git(["merge", "--ff-only", "done"], in: repo)
+        let hidden = worktree("hidden", in: repo, commits: 1)
+        git(["merge", "--ff-only", "hidden"], in: repo)
+        let empty = worktree("empty", in: repo)
+        #expect(sweep(repo))
+        for path in [done, hidden, empty] { #expect(!FileManager.default.fileExists(atPath: path)) }
+        for name in ["done", "hidden", "empty"] { #expect(!Git.branchExists(name, in: repo)) }
+    }
+
+    @Test func `Automatic cleanup leaves open, changed, unmerged, stored, detached and Lewitt worktrees`() throws {
+        let repo = makeRepo()
+        let open = worktree("open", in: repo)
+        let inner = worktree("inner", in: repo)
+        // `packages/app` is an empty folder, which git does not list: only the open tab inside it keeps `inner`.
+        let sub = (inner as NSString).appendingPathComponent("packages/app")
+        try FileManager.default.createDirectory(atPath: sub, withIntermediateDirectories: true)
+        let changed = worktree("changed", in: repo)
+        try "draft".write(toFile: changed + "/notes.txt", atomically: true, encoding: .utf8)
+        let unmerged = worktree("unmerged", in: repo, commits: 1)
+        let stored = worktree("stored", in: repo)
+        let detached = WorkNaming.worktreePath(repositoryRoot: repo, name: "detached")
+        git(["worktree", "add", "--detach", detached], in: repo)
+        let lewitt = (repo as NSString).appendingPathComponent(".lewitt/worktrees/tabs")
+        git(["worktree", "add", "-b", "tabs", lewitt], in: repo)
+        let row = ClosedTab(name: "stored", folderPath: stored, branch: "stored", kind: .worktree, sessionID: "s")
+
+        #expect(!sweep(repo, open: [open, sub], stored: [row]))
+        for path in [open, inner, changed, unmerged, stored, detached, lewitt] {
+            #expect(FileManager.default.fileExists(atPath: path))
+        }
+    }
 }
