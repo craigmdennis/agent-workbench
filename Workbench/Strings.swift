@@ -173,8 +173,6 @@ enum L10n {
     static let removeTooltipBranch = String(localized: "removeTooltipBranch")
     static let removeTooltipFolder = String(localized: "removeTooltipFolder")
     static let resumeErrorBody = String(localized: "resumeErrorBody")
-    static let missingWorktreeTitle = String(localized: "missingWorktreeTitle")
-    static let openInNewWorktree = String(localized: "openInNewWorktree")
     static let creatingWorktreeAccessible = String(localized: "creatingWorktreeAccessible")
     static let worktreeOpenErrorBody = String(localized: "worktreeOpenErrorBody")
     static let resumeBarText = String(localized: "resumeBarText")
@@ -233,13 +231,7 @@ enum L10n {
         String.localizedStringWithFormat(NSLocalizedString("resumeError", comment: ""), a0)
     }
 
-    static func missingWorktreeBody(_ a0: String) -> String {
-        String.localizedStringWithFormat(NSLocalizedString("missingWorktreeBody", comment: ""), a0)
-    }
 
-    static func openInNewWorktreeAccessible(_ a0: String) -> String {
-        String.localizedStringWithFormat(NSLocalizedString("openInNewWorktreeAccessible", comment: ""), a0)
-    }
 
     static func creatingWorktree(_ a0: String) -> String {
         String.localizedStringWithFormat(NSLocalizedString("creatingWorktree", comment: ""), a0)
@@ -289,5 +281,58 @@ enum L10n {
 
     private static func format(_ key: String, _ arguments: CVarArg...) -> String {
         String(format: NSLocalizedString(key, comment: ""), locale: .current, arguments: arguments)
+    }
+}
+
+// MARK: - Checkout warnings and the current folder (spec "Checkout warnings", "Current folder and branch")
+
+extension L10n {
+    /// "1 uncommitted file", "5 uncommitted files".
+    static func uncommittedFiles(_ count: Int) -> String {
+        count == 1 ? String(localized: "uncommittedFilesOne") : format("uncommittedFilesOther", count)
+    }
+    static func checkoutFilesTitle(_ files: String) -> String { format("checkoutFilesTitle", files) }
+    static func checkoutFilesCause(folder: String, files: String, branch: String, pullRequest: Int, date: String) -> String {
+        format("checkoutFilesCause", folder, files, branch, pullRequest, date)
+    }
+    static func checkoutFilesAction(count: Int, defaultBranch: String) -> String {
+        format(count == 1 ? "checkoutFileActionHere" : "checkoutFilesActionHere", defaultBranch)
+    }
+    static func checkoutMergedTitle(_ branch: String) -> String { format("checkoutMergedTitle", branch) }
+    static func checkoutMergedCause(pullRequest: Int, date: String, folder: String, defaultBranch: String) -> String {
+        format("checkoutMergedCause", pullRequest, date, folder, defaultBranch)
+    }
+    static func checkoutMergedFix(agent: String, defaultBranch: String) -> String { format("checkoutMergedFix", agent, defaultBranch) }
+    static func checkoutMergedAsk(defaultBranch: String) -> String { format("checkoutMergedAsk", defaultBranch) }
+    static func checkoutPromptFiles(branch: String, pullRequest: Int, files: String, defaultBranch: String) -> String {
+        format("checkoutPromptFiles", branch, pullRequest, files, defaultBranch)
+    }
+    static func checkoutPromptMerged(branch: String, pullRequest: Int, remote: String, defaultBranch: String) -> String {
+        format("checkoutPromptMerged", branch, pullRequest, remote, defaultBranch)
+    }
+    static func fixWith(_ agent: String) -> String { format("fixWith", agent) }
+    static func fixPasted(_ agent: String) -> String { format("fixPasted", agent) }
+    static func fixTooltip(agent: String, prompt: String) -> String { format("fixTooltip", agent, prompt) }
+    static func fixNeedsYou(_ agent: String) -> String { format("fixNeedsYou", agent) }
+    static func fixAccessible(agent: String, folder: String) -> String { format("fixAccessible", agent, folder) }
+    static let dismissWarning = String(localized: "dismissWarning")
+    static let dismissWarningTooltip = String(localized: "dismissWarningTooltip")
+    static func dismissWarningAccessible(_ folder: String) -> String { format("dismissWarningAccessible", folder) }
+    static func movedFrom(_ path: String) -> String { format("movedFrom", path) }
+    static let gitHubNoticeTitle = String(localized: "gitHubNoticeTitle")
+    static let gitHubNotInstalled = String(localized: "gitHubNotInstalled")
+    static let gitHubSignedOut = String(localized: "gitHubSignedOut")
+    static let gitHubLogIn = String(localized: "gitHubLogIn")
+    static let gitHubLogInTab = String(localized: "gitHubLogInTab")
+    static func gitHubLogInTooltip(_ folder: String) -> String { format("gitHubLogInTooltip", folder) }
+    static func newWorkMainTitle(_ branch: String) -> String { format("newWorkMainTitle", branch) }
+    static func newWorkMainMerged(pullRequest: Int, date: String, folder: String, count: Int, defaultBranch: String) -> String {
+        guard count > 0 else { return format("newWorkMainMerged", pullRequest, date, defaultBranch) }
+        return format(count == 1 ? "newWorkMainMergedFile" : "newWorkMainMergedFiles",
+                      pullRequest, date, folder, uncommittedFiles(count), defaultBranch)
+    }
+    static func newWorkMainUnmerged(folder: String, branch: String, count: Int, defaultBranch: String) -> String {
+        count > 0 ? format("newWorkMainUnmergedFiles", folder, branch, uncommittedFiles(count), defaultBranch)
+                  : format("newWorkMainUnmerged", folder, branch, defaultBranch)
     }
 }

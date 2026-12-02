@@ -48,6 +48,13 @@ struct WorkTab: Identifiable, Codable, Equatable, Hashable, Sendable {
     var sessionID: String?
     /// The session's last `/rename` title the tab has taken (decision 85).
     var claudeTitle: String?
+    /// Where the agent works now, when it moved from `folderPath`: from its
+    /// hooks' `cwd`, or from the shell's for a terminal tab (spec "Current
+    /// folder and branch"). `folderPath` stays the folder the tab started in.
+    var currentFolderPath: String?
+    /// The branch and kind of the current folder, read again on each hook.
+    var currentBranch: String?
+    var currentKind: FolderKind?
 
     init(id: UUID = UUID(), name: String = "", folderPath: String? = nil, branch: String? = nil,
          agent: TabAgent = .terminal, kind: FolderKind? = nil, sessionID: String? = nil, claudeTitle: String? = nil) {
@@ -62,6 +69,22 @@ struct WorkTab: Identifiable, Codable, Equatable, Hashable, Sendable {
     }
 
     var isNewWork: Bool { folderPath == nil }
+
+    /// The folder, branch and kind the header shows: the current ones once known.
+    var liveFolderPath: String? { currentFolderPath ?? folderPath }
+    var liveBranch: String? { currentBranch ?? branch }
+    var liveKind: FolderKind? { currentKind ?? kind }
+
+    /// The folder the tab started in, when the agent works somewhere else now.
+    var movedFrom: String? {
+        guard let start = folderPath, let current = currentFolderPath,
+              Self.resolved(start) != Self.resolved(current) else { return nil }
+        return start
+    }
+
+    static func resolved(_ path: String) -> String {
+        URL(fileURLWithPath: path).resolvingSymlinksInPath().standardizedFileURL.path
+    }
 
     var folderName: String { ((folderPath ?? "") as NSString).lastPathComponent }
     var folderParentPath: String { ((folderPath ?? "") as NSString).deletingLastPathComponent }
