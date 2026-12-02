@@ -287,6 +287,18 @@ enum L10n {
         }
     }
 
+    // MARK: - Updates
+
+    static let updateErrorNoDMG = String(localized: "updateErrorNoDMG")
+    static let updateErrorNoApp = String(localized: "updateErrorNoApp")
+    static let updateErrorNotSigned = String(localized: "updateErrorNotSigned")
+    static let updateRetryHint = String(localized: "updateRetryHint")
+    static let updateReleaseHint = String(localized: "updateReleaseHint")
+
+    static func updateErrorVersion(found: String, expected: String) -> String { format("updateErrorVersion", found, expected) }
+    static func updateErrorCommand(_ tool: String) -> String { format("updateErrorCommand", tool) }
+    static func updateErrorStatus(_ status: Int) -> String { format("updateErrorStatus", status) }
+
     private static func format(_ key: String, _ arguments: CVarArg...) -> String {
         String(format: NSLocalizedString(key, comment: ""), locale: .current, arguments: arguments)
     }

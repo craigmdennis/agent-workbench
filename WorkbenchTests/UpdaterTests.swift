@@ -40,6 +40,66 @@ struct UpdaterTests {
         #expect(releases.first?.dmg?.name == "Workbench-0.5.0.dmg")
     }
 
+    // MARK: - Where the app runs, and what is installed
+
+    @Test func `An app on a disk image or in App Translocation cannot be replaced`() {
+        #expect(!Updater.canReplace(appAt: URL(filePath: "/Volumes/Workbench/Workbench.app")))
+        #expect(!Updater.canReplace(appAt: URL(filePath: "/private/var/folders/x/AppTranslocation/y/d/Workbench.app")))
+        #expect(!Updater.canReplace(appAt: URL(filePath: "/System/Applications/Calculator.app")))
+    }
+
+    @Test func `An app in a writable folder can be replaced`() throws {
+        let app = FileManager.default.temporaryDirectory.appending(path: "UpdaterTests-\(UUID().uuidString)/Workbench.app")
+        try FileManager.default.createDirectory(at: app, withIntermediateDirectories: true)
+        #expect(Updater.canReplace(appAt: app))
+    }
+
+    @Test func `An app signed by another team is rejected`() {
+        #expect(throws: UpdateError.notSigned) {
+            try Updater.verify(appAt: URL(filePath: "/System/Applications/Calculator.app"), version: "1.0")
+        }
+    }
+
+    @Test func `A DMG whose app fails the check is detached`() async throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appending(path: "UpdaterTests-\(UUID().uuidString)")
+        let source = root.appending(path: "source/Workbench.app/Contents")
+        try fm.createDirectory(at: source, withIntermediateDirectories: true)
+        let image = root.appending(path: "Workbench-9.9.9.dmg")
+        let create = Process()
+        create.executableURL = URL(filePath: "/usr/bin/hdiutil")
+        create.arguments = ["create", "-quiet", "-fs", "HFS+", "-srcfolder", root.appending(path: "source").path, image.path]
+        try create.run()
+        create.waitUntilExit()
+        #expect(create.terminationStatus == 0)
+
+        let installed = root.appending(path: "installed/Workbench.app")
+        try fm.createDirectory(at: installed, withIntermediateDirectories: true)
+
+        let release = GitHubRelease(tagName: "v9.9.9", draft: false,
+                                    assets: [.init(name: image.lastPathComponent, browserDownloadURL: image)])
+        await #expect(throws: UpdateError.notSigned) {
+            _ = try await Updater.stage(release, replacing: installed)
+        }
+
+        let info = Process()
+        let pipe = Pipe()
+        info.executableURL = URL(filePath: "/usr/bin/hdiutil")
+        info.arguments = ["info"]
+        info.standardOutput = pipe
+        try info.run()
+        let mounted = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        info.waitUntilExit()
+        #expect(!mounted.contains("Workbench-9.9.9.dmg"))
+    }
+
+    @Test func `A bad release asks to check the release, and a failed step asks to try again`() {
+        #expect(UpdateError.notSigned.hint == L10n.updateReleaseHint)
+        #expect(UpdateError.versionMismatch(found: "0.5.1", expected: "0.6.0").hint == L10n.updateReleaseHint)
+        #expect(UpdateError.commandFailed("hdiutil").hint == L10n.updateRetryHint)
+        #expect(UpdateError.badStatus(403).hint == L10n.updateRetryHint)
+    }
+
     // MARK: - The swap script
 
     /// A folder with `installed/Workbench.app/old` and `temp/staged/Workbench.app/new`.

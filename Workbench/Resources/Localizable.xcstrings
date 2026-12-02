@@ -1505,6 +1505,86 @@
         }
       }
     },
+    "updateErrorCommand" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The %@ command failed."
+          }
+        }
+      }
+    },
+    "updateErrorNoApp" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The DMG has no Workbench.app."
+          }
+        }
+      }
+    },
+    "updateErrorNoDMG" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The release has no DMG."
+          }
+        }
+      }
+    },
+    "updateErrorNotSigned" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The downloaded app is not signed by Tungsten Design AB."
+          }
+        }
+      }
+    },
+    "updateErrorStatus" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub answered with status %lld."
+          }
+        }
+      }
+    },
+    "updateErrorVersion" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The downloaded app is version %1$@, not %2$@."
+          }
+        }
+      }
+    },
+    "updateReleaseHint" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing changed. Check the release on GitHub."
+          }
+        }
+      }
+    },
+    "updateRetryHint" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing changed. Try again later with Check for Updates… in the Workbench menu."
+          }
+        }
+      }
+    },
     "warningAccessible" : {
       "comment" : "The argument is the warning's title.",
       "localizations" : {

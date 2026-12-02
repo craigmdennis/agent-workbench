@@ -1,4 +1,39 @@
 import Foundation
+import Security
+
+/// Why an update could not be checked or installed. Nothing on disk changes.
+enum UpdateError: LocalizedError, Equatable {
+    case noDMG, noApp, notSigned
+    case versionMismatch(found: String, expected: String)
+    case commandFailed(String)
+    case badStatus(Int)
+
+    var errorDescription: String? {
+        switch self {
+        case .noDMG: L10n.updateErrorNoDMG
+        case .noApp: L10n.updateErrorNoApp
+        case .notSigned: L10n.updateErrorNotSigned
+        case .versionMismatch(let found, let expected): L10n.updateErrorVersion(found: found, expected: expected)
+        case .commandFailed(let tool): L10n.updateErrorCommand(tool)
+        case .badStatus(let status): L10n.updateErrorStatus(status)
+        }
+    }
+
+    /// What to do next: a bad release needs a new release, and anything else
+    /// may work on a later try.
+    var hint: String {
+        switch self {
+        case .noDMG, .noApp, .notSigned, .versionMismatch: L10n.updateReleaseHint
+        case .commandFailed, .badStatus: L10n.updateRetryHint
+        }
+    }
+}
+
+/// An app copied out of the DMG and verified, waiting for Workbench to quit.
+struct StagedUpdate {
+    let app: URL
+    let temporaryFolder: URL
+}
 
 /// A release of Workbench on GitHub, as the releases API lists it.
 struct GitHubRelease: Decodable, Equatable {
@@ -49,6 +84,73 @@ enum Updater {
         guard let newest = candidates.max(by: { isNewer($1.version, than: $0.version) }),
               isNewer(newest.version, than: current) else { return nil }
         return newest
+    }
+
+    // MARK: - Download, mount and verify
+
+    /// The requirement every installed app meets: Workbench, signed with
+    /// Tungsten Design AB's Developer ID.
+    static let requirement = #"anchor apple generic and identifier "com.workbench.Workbench" and certificate leaf[subject.OU] = "C56P94M635""#
+
+    /// Workbench can replace itself only from a folder the person can write
+    /// to, and never from a disk image or App Translocation.
+    static func canReplace(appAt url: URL) -> Bool {
+        let path = url.path
+        return !path.hasPrefix("/Volumes/") && !path.contains("/AppTranslocation/")
+            && FileManager.default.isWritableFile(atPath: url.deletingLastPathComponent().path)
+    }
+
+    /// Throws `.notSigned` unless the app meets `requirement`, and
+    /// `.versionMismatch` unless its version is `version`.
+    static func verify(appAt url: URL, version: String) throws {
+        var code: SecStaticCode?
+        var requirementRef: SecRequirement?
+        guard SecStaticCodeCreateWithPath(url as CFURL, [], &code) == errSecSuccess, let code,
+              SecRequirementCreateWithString(requirement as CFString, [], &requirementRef) == errSecSuccess,
+              let requirementRef,
+              SecStaticCodeCheckValidity(code, SecCSFlags(rawValue: kSecCSCheckAllArchitectures), requirementRef) == errSecSuccess
+        else { throw UpdateError.notSigned }
+        let found = Bundle(url: url)?.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+        guard found == version else { throw UpdateError.versionMismatch(found: found, expected: version) }
+    }
+
+    /// Downloads the release's DMG, copies the app out of it and verifies the
+    /// copy. The temporary folder is on the installed app's disk; on any error
+    /// it is deleted and nothing else changes.
+    static func stage(_ release: GitHubRelease, replacing installed: URL) async throws -> StagedUpdate {
+        guard let dmg = release.dmg else { throw UpdateError.noDMG }
+        let fm = FileManager.default
+        let temp = try fm.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: installed, create: true)
+        do {
+            let (download, response) = try await URLSession.shared.download(from: dmg.browserDownloadURL)
+            if let status = (response as? HTTPURLResponse)?.statusCode, status != 200 { throw UpdateError.badStatus(status) }
+            let image = temp.appending(path: dmg.name)
+            try fm.moveItem(at: download, to: image)
+            let mount = temp.appending(path: "mount")
+            let staged = temp.appending(path: "staged/Workbench.app")
+            try run("/usr/bin/hdiutil", ["attach", "-nobrowse", "-readonly", "-mountpoint", mount.path, image.path], tool: "hdiutil")
+            defer { try? run("/usr/bin/hdiutil", ["detach", mount.path, "-force"], tool: "hdiutil") }
+            let mountedApp = mount.appending(path: "Workbench.app")
+            guard fm.fileExists(atPath: mountedApp.path) else { throw UpdateError.noApp }
+            try run("/usr/bin/ditto", [mountedApp.path, staged.path], tool: "ditto")
+            try verify(appAt: staged, version: release.version)
+            return StagedUpdate(app: staged, temporaryFolder: temp)
+        } catch {
+            try? fm.removeItem(at: temp)
+            throw error
+        }
+    }
+
+    /// Runs a command to the end; a non-zero exit throws `.commandFailed(tool)`.
+    private static func run(_ executable: String, _ arguments: [String], tool: String) throws {
+        let process = Process()
+        process.executableURL = URL(filePath: executable)
+        process.arguments = arguments
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        try process.run()
+        process.waitUntilExit()
+        guard process.terminationStatus == 0 else { throw UpdateError.commandFailed(tool) }
     }
 
     // MARK: - Swap and reopen
