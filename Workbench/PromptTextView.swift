@@ -91,8 +91,14 @@ struct PromptTextView: NSViewRepresentable {
     @MainActor
     final class Coordinator: NSObject, NSTextViewDelegate {
         var parent: PromptTextView
+        /// The prompt's own undo history. With the window's undo manager, the
+        /// text view's undo actions stayed on the window after the prompt was
+        /// removed, and Undo then called the freed text view and crashed.
+        private let undoManager = UndoManager()
 
         init(_ parent: PromptTextView) { self.parent = parent }
+
+        func undoManager(for view: NSTextView) -> UndoManager? { undoManager }
 
         func textDidChange(_ notification: Notification) {
             guard let textView = notification.object as? NSTextView else { return }
