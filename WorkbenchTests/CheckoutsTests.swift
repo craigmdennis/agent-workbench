@@ -208,6 +208,18 @@ final class CheckoutsTests: XCTestCase {
         XCTAssertNotNil(model.gitHubNotice(for: feature), "a change in gh's state shows it again")
     }
 
+    @MainActor
+    func testATerminalFolderOutsideTheProjectIsNotReadWithGit() {
+        let repo = makeRepo()
+        let tab = WorkTab(name: "t", folderPath: repo.path, branch: "main", agent: .terminal, kind: .mainCheckout)
+        var initial = AppInitialState(store: ProjectStore(projects: [Project(folderPath: repo.path, tabs: [tab])]))
+        initial.persistsStore = false
+        let model = AppModel(initial: initial)
+        XCTAssertTrue(model.readsGit(repo.path, tab: tab))
+        XCTAssertTrue(model.readsGit(repo.appendingPathComponent(".worktree/idea").path, tab: tab))
+        XCTAssertFalse(model.readsGit(root.appendingPathComponent("elsewhere").path, tab: tab))
+    }
+
     // MARK: Current folder
 
     func testHookMessageCarriesTheCurrentFolder() throws {

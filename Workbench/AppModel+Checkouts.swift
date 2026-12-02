@@ -37,7 +37,16 @@ extension AppModel {
 
     /// Reads the tab's current folder again, and updates its branch and kind.
     func refreshCheckout(forTab tabID: UUID) {
-        guard let folder = store.tab(tabID)?.liveFolderPath else { return }
+        guard let tab = store.tab(tabID), let folder = tab.liveFolderPath else { return }
+        // Any text printed in a terminal can carry OSC 7, and git runs commands
+        // that a repository's own config names. So a terminal tab's folder is
+        // read with git only in its start folder or inside its project's repository.
+        if tab.agent == .terminal, !readsGit(folder, tab: tab) {
+            guard tab.currentBranch != nil || tab.currentKind != .folder else { return }
+            store.updateTab(tabID) { $0.currentBranch = nil; $0.currentKind = .folder }
+            persist()
+            return
+        }
         readCheckout(folder) { [weak self] state, head in
             guard let self, let tab = self.store.tab(tabID) else { return }
             let kind: FolderKind = state?.folderKind ?? .folder
@@ -65,6 +74,16 @@ extension AppModel {
                 self.refreshCheckouts(ofProject: id)
             }
         }
+    }
+
+    /// Whether `folder` is the tab's start folder, or inside its project's
+    /// folder or repository.
+    func readsGit(_ folder: String, tab: WorkTab) -> Bool {
+        let target = WorkTab.resolved(folder)
+        guard target != tab.folderPath.map(WorkTab.resolved) else { return true }
+        guard let project = store.project(containingTab: tab.id) else { return false }
+        let roots = [project.folderPath, repositoryRoots[project.id] ?? ""].filter { !$0.isEmpty }.map(WorkTab.resolved)
+        return roots.contains { target == $0 || target.hasPrefix($0 + "/") }
     }
 
     /// Reads one folder off the main actor. A read already running for the folder is not repeated.
