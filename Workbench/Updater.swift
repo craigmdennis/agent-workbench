@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import Security
 
 /// Why an update could not be checked or installed. Nothing on disk changes.
@@ -186,5 +186,82 @@ enum Updater {
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
         try process.run()
+    }
+}
+
+/// Runs the update check and its alerts. A launch check shows an alert only
+/// for an update; a check from the menu also shows "newest version" and errors.
+@MainActor
+final class UpdateController {
+    private var isChecking = false
+    private var staged: StagedUpdate?
+
+    private var currentVersion: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+    }
+
+    func check(userInitiated: Bool) async {
+        guard !isChecking, staged == nil else { return }
+        isChecking = true
+        defer { isChecking = false }
+        let release: GitHubRelease?
+        do {
+            let (data, response) = try await URLSession.shared.data(from: Updater.releasesURL)
+            if let status = (response as? HTTPURLResponse)?.statusCode, status != 200 { throw UpdateError.badStatus(status) }
+            release = Updater.newestUpdate(in: try JSONDecoder().decode([GitHubRelease].self, from: data), current: currentVersion)
+        } catch {
+            if userInitiated { await show(title: L10n.updateCheckFailed, body: Self.body(for: error)) }
+            return
+        }
+        guard let release else {
+            if userInitiated { await show(title: L10n.updateNewest(currentVersion)) }
+            return
+        }
+        let answer = await show(title: L10n.updateAvailableTitle(release.version),
+                                body: L10n.updateAvailableBody(currentVersion),
+                                buttons: [L10n.updateNow, L10n.updateLater])
+        guard answer == .alertFirstButtonReturn else { return }
+        await update(to: release)
+    }
+
+    private func update(to release: GitHubRelease) async {
+        let installed = Bundle.main.bundleURL
+        guard Updater.canReplace(appAt: installed) else {
+            await show(title: L10n.updateMoveTitle, body: L10n.updateMoveBody)
+            return
+        }
+        do {
+            staged = try await Updater.stage(release, replacing: installed)
+            NSApp.terminate(nil)
+        } catch {
+            await show(title: L10n.updateFailed, body: Self.body(for: error))
+        }
+    }
+
+    /// Called as Workbench quits. With no update staged, it does nothing.
+    func installStagedUpdate() {
+        guard let staged else { return }
+        try? Updater.startSwap(pid: ProcessInfo.processInfo.processIdentifier, installed: Bundle.main.bundleURL,
+                               staged: staged.app, temporaryFolder: staged.temporaryFolder)
+    }
+
+    /// The error, a blank line, then what to do next.
+    private static func body(for error: Error) -> String {
+        let hint = (error as? UpdateError)?.hint ?? L10n.updateRetryHint
+        return error.localizedDescription + "\n\n" + hint
+    }
+
+    /// A sheet on the key window, or a modal alert when no window is visible,
+    /// as the quit confirmation does.
+    @discardableResult
+    private func show(title: String, body: String? = nil, buttons: [String] = [L10n.ok]) async -> NSApplication.ModalResponse {
+        let alert = NSAlert()
+        alert.messageText = title
+        if let body { alert.informativeText = body }
+        buttons.forEach { alert.addButton(withTitle: $0) }
+        guard let window = NSApp.keyWindow ?? NSApp.windows.first(where: { $0.isVisible }) else {
+            return alert.runModal()
+        }
+        return await alert.beginSheetModal(for: window)
     }
 }

@@ -294,6 +294,17 @@ enum L10n {
     static let updateErrorNotSigned = String(localized: "updateErrorNotSigned")
     static let updateRetryHint = String(localized: "updateRetryHint")
     static let updateReleaseHint = String(localized: "updateReleaseHint")
+    static let checkForUpdates = String(localized: "checkForUpdates")
+    static let updateNow = String(localized: "updateNow")
+    static let updateLater = String(localized: "updateLater")
+    static let updateCheckFailed = String(localized: "updateCheckFailed")
+    static let updateFailed = String(localized: "updateFailed")
+    static let updateMoveTitle = String(localized: "updateMoveTitle")
+    static let updateMoveBody = String(localized: "updateMoveBody")
+
+    static func updateAvailableTitle(_ version: String) -> String { format("updateAvailableTitle", version) }
+    static func updateAvailableBody(_ version: String) -> String { format("updateAvailableBody", version) }
+    static func updateNewest(_ version: String) -> String { format("updateNewest", version) }
 
     static func updateErrorVersion(found: String, expected: String) -> String { format("updateErrorVersion", found, expected) }
     static func updateErrorCommand(_ tool: String) -> String { format("updateErrorCommand", tool) }

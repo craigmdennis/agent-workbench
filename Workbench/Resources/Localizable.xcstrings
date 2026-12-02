@@ -126,6 +126,16 @@
         }
       }
     },
+    "checkForUpdates" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check for Updates…"
+          }
+        }
+      }
+    },
     "closeAccessible" : {
       "localizations" : {
         "en" : {
@@ -1505,6 +1515,36 @@
         }
       }
     },
+    "updateAvailableBody" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You have %@. Update installs the new version and reopens Workbench."
+          }
+        }
+      }
+    },
+    "updateAvailableTitle" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Workbench %@ is available"
+          }
+        }
+      }
+    },
+    "updateCheckFailed" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Workbench could not check for updates"
+          }
+        }
+      }
+    },
     "updateErrorCommand" : {
       "localizations" : {
         "en" : {
@@ -1561,6 +1601,66 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The downloaded app is version %1$@, not %2$@."
+          }
+        }
+      }
+    },
+    "updateFailed" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Workbench could not update"
+          }
+        }
+      }
+    },
+    "updateLater" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Later"
+          }
+        }
+      }
+    },
+    "updateMoveBody" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It runs from a disk image or a folder you cannot write to. Move it to Applications, open it from there, then choose Check for Updates…"
+          }
+        }
+      }
+    },
+    "updateMoveTitle" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Workbench cannot update from here"
+          }
+        }
+      }
+    },
+    "updateNewest" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Workbench %@ is the newest version."
+          }
+        }
+      }
+    },
+    "updateNow" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Update"
           }
         }
       }
