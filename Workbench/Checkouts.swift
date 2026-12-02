@@ -220,25 +220,4 @@ struct CheckoutWarningText: Equatable, Sendable {
         case .unknown, .ready: nil
         }
     }
-
-    /// The new-work tab's warning when the main checkout is on a branch other
-    /// than the default branch. With "Create a new worktree" checked, it warns
-    /// only about uncommitted files, which the new worktree leaves behind.
-    /// Without it, the work would start on that branch. No buttons.
-    static func newWork(main state: CheckoutState, createsWorktree: Bool, now: Date = Date()) -> (title: String, body: String)? {
-        guard let branch = state.branch, let base = state.defaultBranch, branch != base else { return nil }
-        let folder = (state.path as NSString).abbreviatingWithTildeInPath
-        let merged = state.merged.map { (number: $0.number, date: mergeDate($0.mergedAt, now: now)) }
-        if createsWorktree {
-            guard state.uncommittedCount > 0 else { return nil }
-            return (L10n.newWorktreeFilesTitle(state.uncommittedCount),
-                    L10n.newWorktreeFilesBody(folder: folder, count: state.uncommittedCount, branch: branch,
-                                              merged: merged, defaultBranch: base))
-        }
-        let body = merged.map {
-            L10n.newWorkMainMerged(pullRequest: $0.number, date: $0.date, folder: folder,
-                                   count: state.uncommittedCount, defaultBranch: base)
-        } ?? L10n.newWorkMainUnmerged(folder: folder, branch: branch, count: state.uncommittedCount, defaultBranch: base)
-        return (L10n.newWorkMainTitle(branch), body)
-    }
 }

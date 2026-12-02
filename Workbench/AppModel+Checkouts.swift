@@ -138,13 +138,6 @@ extension AppModel {
         return CheckoutWarningText(state: state, agent: fixAgent(for: tab)?.name)
     }
 
-    /// The new-work tab's warning about the project's main checkout.
-    func mainCheckoutNotice(for project: Project, createsWorktree: Bool) -> (title: String, body: String)? {
-        let root = repositoryRoots[project.id].flatMap { $0.isEmpty ? nil : $0 } ?? project.folderPath
-        guard let state = checkoutState(for: root), state.isMainCheckout else { return nil }
-        return CheckoutWarningText.newWork(main: state, createsWorktree: createsWorktree)
-    }
-
     /// The new-work tab's notice that no merge can be found: `gh` is missing or signed out.
     var gitHubNotice: (title: String, body: String, logIn: Bool)? { CheckoutWarningText.gitHub(gitHubAccess) }
 

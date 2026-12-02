@@ -140,25 +140,6 @@ final class CheckoutsTests: XCTestCase {
                        "28 November 2025")
     }
 
-    func testNewWorkNotice() throws {
-        let merged = state(count: 5)
-        let date = CheckoutWarningText.mergeDate(merged.merged!.mergedAt, now: merged.merged!.mergedAt)
-        let files = try XCTUnwrap(CheckoutWarningText.newWork(main: state(branch: "perf/homepod-latency", count: 2, merged: nil),
-                                                             createsWorktree: true))
-        XCTAssertEqual(files.title, "A new worktree won't include 2 uncommitted files")
-        XCTAssertEqual(files.body, "The folder /Users/test/Projects/agent-workbench has 2 uncommitted files on perf/homepod-latency, "
-                       + "a branch other than the default branch (main). A new worktree starts from the default branch (main) without them.")
-        let mergedFiles = try XCTUnwrap(CheckoutWarningText.newWork(main: merged, createsWorktree: true, now: merged.merged!.mergedAt))
-        XCTAssertEqual(mergedFiles.body, "The folder /Users/test/Projects/agent-workbench has 5 uncommitted files on developer-id-signing, "
-                       + "a branch that pull request #22 merged on \(date). A new worktree starts from the default branch (main) without them.")
-        // A new worktree leaves nothing behind when the folder has no uncommitted files.
-        XCTAssertNil(CheckoutWarningText.newWork(main: state(branch: "feature-x", merged: nil), createsWorktree: true))
-        // In the main checkout, the work would start on that branch.
-        let inMain = try XCTUnwrap(CheckoutWarningText.newWork(main: state(branch: "feature-x", count: 3, merged: nil), createsWorktree: false))
-        XCTAssertEqual(inMain.title, "Work in the main checkout would start on feature-x")
-        XCTAssertNil(CheckoutWarningText.newWork(main: state(branch: "main", count: 3), createsWorktree: false))
-    }
-
     // MARK: gh
 
     func testParsesMergedPullRequest() throws {

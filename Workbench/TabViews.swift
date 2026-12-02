@@ -345,10 +345,6 @@ struct NewWorkTabView: View {
                     MainCheckoutWarning(otherName: other.name)
                 }
 
-                // Spec "Checkout warnings": the main checkout is on a branch other than the default branch.
-                if isGit, let notice = model.mainCheckoutNotice(for: project, createsWorktree: draft.createWorktree) {
-                    CheckoutWarningView(title: notice.title, message: notice.body)
-                }
                 // `gh` is missing or signed out, so no merge can be found.
                 if isGit, let notice = model.gitHubNotice {
                     CheckoutWarningView(title: notice.title, message: notice.body,
