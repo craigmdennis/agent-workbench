@@ -1101,6 +1101,16 @@
         }
       }
     },
+    "quitAlertUpdateNote" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Workbench %@ installs after it quits, then Workbench reopens."
+          }
+        }
+      }
+    },
     "remove" : {
       "localizations" : {
         "en" : {
@@ -1520,7 +1530,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "You have %@. Update installs the new version and reopens Workbench."
+            "value" : "You have %@. Update downloads the new version, quits Workbench and reopens it."
           }
         }
       }
@@ -1541,6 +1551,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Workbench could not check for updates"
+          }
+        }
+      }
+    },
+    "updateCheckingProgressLabel" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Checking the download"
+          }
+        }
+      }
+    },
+    "updateCheckingTitle" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Checking Workbench %@…"
+          }
+        }
+      }
+    },
+    "updateDownloadProgressLabel" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Download progress"
+          }
+        }
+      }
+    },
+    "updateDownloadingTitle" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloading Workbench %@…"
           }
         }
       }
@@ -1661,6 +1711,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Update"
+          }
+        }
+      }
+    },
+    "updateProgressBody" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Workbench quits and reopens when this finishes. If a terminal is running a process, Workbench asks before it quits."
+          }
+        }
+      }
+    },
+    "updateReadyBody" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You have %@. Update quits Workbench, installs the new version and reopens it."
           }
         }
       }

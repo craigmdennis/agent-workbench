@@ -301,11 +301,18 @@ enum L10n {
     static let updateFailed = String(localized: "updateFailed")
     static let updateMoveTitle = String(localized: "updateMoveTitle")
     static let updateMoveBody = String(localized: "updateMoveBody")
+    static let updateProgressBody = String(localized: "updateProgressBody")
+    static let updateDownloadProgressLabel = String(localized: "updateDownloadProgressLabel")
+    static let updateCheckingProgressLabel = String(localized: "updateCheckingProgressLabel")
 
     static func updateAvailableTitle(_ version: String) -> String { format("updateAvailableTitle", version) }
     static func updateAvailableBody(_ version: String) -> String { format("updateAvailableBody", version) }
     static func updateNewest(_ version: String) -> String { format("updateNewest", version) }
     static func updateReadyTitle(_ version: String) -> String { format("updateReadyTitle", version) }
+    static func updateReadyBody(_ version: String) -> String { format("updateReadyBody", version) }
+    static func updateDownloadingTitle(_ version: String) -> String { format("updateDownloadingTitle", version) }
+    static func updateCheckingTitle(_ version: String) -> String { format("updateCheckingTitle", version) }
+    static func quitAlertUpdateNote(_ version: String) -> String { format("quitAlertUpdateNote", version) }
 
     static func updateErrorVersion(found: String, expected: String) -> String { format("updateErrorVersion", found, expected) }
     static func updateErrorCommand(_ tool: String) -> String { format("updateErrorCommand", tool) }

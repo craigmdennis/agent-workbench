@@ -116,14 +116,16 @@ enum Updater {
     }
 
     /// Downloads the release's DMG, copies the app out of it and verifies the
-    /// copy. The temporary folder is on the installed app's disk; on any error
-    /// it is deleted and nothing else changes.
-    static func stage(_ release: GitHubRelease, replacing installed: URL) async throws -> StagedUpdate {
+    /// copy. `progress` gets the download's fraction done, from 0 to 1, on a
+    /// background queue. The temporary folder is on the installed app's disk;
+    /// on any error, cancellation included, it is deleted and nothing else changes.
+    static func stage(_ release: GitHubRelease, replacing installed: URL,
+                      progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws -> StagedUpdate {
         guard let dmg = release.dmg else { throw UpdateError.noDMG }
         let fm = FileManager.default
         let temp = try fm.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: installed, create: true)
         do {
-            let (download, response) = try await URLSession.shared.download(from: dmg.browserDownloadURL)
+            let (download, response) = try await URLSession.shared.download(from: dmg.browserDownloadURL, delegate: DownloadProgress(progress))
             if let status = (response as? HTTPURLResponse)?.statusCode, status != 200 { throw UpdateError.badStatus(status) }
             let image = temp.appending(path: dmg.name)
             try fm.moveItem(at: download, to: image)
@@ -152,6 +154,12 @@ enum Updater {
         try process.run()
         process.waitUntilExit()
         guard process.terminationStatus == 0 else { throw UpdateError.commandFailed(tool) }
+    }
+
+    /// The quit confirmation's body, with a line for an update waiting to install.
+    static func quitAlertBody(updateVersion: String?) -> String {
+        guard let updateVersion else { return L10n.quitAlertBody }
+        return L10n.quitAlertBody + "\n\n" + L10n.quitAlertUpdateNote(updateVersion)
     }
 
     // MARK: - Swap and reopen
@@ -214,12 +222,30 @@ enum Updater {
     }
 }
 
+/// Passes a download task's fraction done to `report`, as the task's
+/// `Progress` changes.
+private final class DownloadProgress: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    private let report: @Sendable (Double) -> Void
+    private var observation: NSKeyValueObservation?
+
+    init(_ report: @escaping @Sendable (Double) -> Void) { self.report = report }
+
+    func urlSession(_ session: URLSession, didCreateTask task: URLSessionTask) {
+        observation = task.progress.observe(\.fractionCompleted, options: [.new]) { [report] progress, _ in
+            report(progress.fractionCompleted)
+        }
+    }
+}
+
 /// Runs the update check and its alerts. A launch check shows an alert only
 /// for an update; a check from the menu also shows "newest version" and errors.
 @MainActor
 final class UpdateController {
     private var isChecking = false
     private var staged: StagedUpdate?
+
+    /// The version of the update waiting to install as Workbench quits.
+    var stagedVersion: String? { staged?.version }
 
     private var currentVersion: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
@@ -233,7 +259,7 @@ final class UpdateController {
             // The person cancelled the quit confirmation after choosing Update.
             guard userInitiated else { return }
             let answer = await show(title: L10n.updateReadyTitle(staged.version),
-                                    body: L10n.updateAvailableBody(currentVersion),
+                                    body: L10n.updateReadyBody(currentVersion),
                                     buttons: [L10n.updateNow, L10n.updateLater])
             if answer == .alertFirstButtonReturn { NSApp.terminate(nil) }
             return
@@ -264,10 +290,26 @@ final class UpdateController {
             await show(title: L10n.updateMoveTitle, body: L10n.updateMoveBody)
             return
         }
-        do {
-            staged = try await Updater.stage(release, replacing: installed)
+        let sheet = DownloadSheet(version: release.version)
+        let download = Task {
+            try await Updater.stage(release, replacing: installed) { fraction in
+                DispatchQueue.main.async { MainActor.assumeIsolated { sheet.show(fraction) } }
+            }
+        }
+        sheet.onCancel = { download.cancel() }
+        sheet.present()
+        let result = await download.result
+        sheet.close()
+        // Cancel during the copy or the check lets staging finish; its result is discarded.
+        if download.isCancelled {
+            if case .success(let update) = result { try? FileManager.default.removeItem(at: update.temporaryFolder) }
+            return
+        }
+        switch result {
+        case .success(let update):
+            staged = update
             NSApp.terminate(nil)
-        } catch {
+        case .failure(let error):
             await show(title: L10n.updateFailed, body: Self.body(for: error))
         }
     }
@@ -299,5 +341,67 @@ final class UpdateController {
             return alert.runModal()
         }
         return await alert.beginSheetModal(for: window)
+    }
+}
+
+/// The sheet that shows the download, then the copy and the check, with
+/// Cancel. Without a visible window it is a window of its own.
+@MainActor
+private final class DownloadSheet: NSObject {
+    private let alert = NSAlert()
+    private let bar = NSProgressIndicator(frame: NSRect(x: 0, y: 0, width: 300, height: 20))
+    private let version: String
+    private var parent: NSWindow?
+    private var isOpen = false
+    var onCancel: () -> Void = {}
+
+    init(version: String) {
+        self.version = version
+        super.init()
+        alert.messageText = L10n.updateDownloadingTitle(version)
+        alert.informativeText = L10n.updateProgressBody
+        bar.isIndeterminate = false
+        bar.minValue = 0
+        bar.maxValue = 1
+        bar.setAccessibilityLabel(L10n.updateDownloadProgressLabel)
+        alert.accessoryView = bar
+        let cancel = alert.addButton(withTitle: L10n.cancel)
+        cancel.target = self
+        cancel.action = #selector(cancel(_:))
+    }
+
+    func present() {
+        alert.layout()
+        isOpen = true
+        if let window = NSApp.keyWindow ?? NSApp.windows.first(where: { $0.isVisible }) {
+            parent = window
+            window.beginSheet(alert.window)
+        } else {
+            alert.window.center()
+            alert.window.makeKeyAndOrderFront(nil)
+        }
+    }
+
+    /// The download's fraction done; at 1 the sheet moves on to the check.
+    func show(_ fraction: Double) {
+        guard !bar.isIndeterminate else { return }
+        bar.doubleValue = fraction
+        guard fraction >= 1 else { return }
+        alert.messageText = L10n.updateCheckingTitle(version)
+        bar.setAccessibilityLabel(L10n.updateCheckingProgressLabel)
+        bar.isIndeterminate = true
+        bar.startAnimation(nil)
+        alert.layout()
+    }
+
+    func close() {
+        guard isOpen else { return }
+        isOpen = false
+        if let parent { parent.endSheet(alert.window) } else { alert.window.orderOut(nil) }
+    }
+
+    @objc private func cancel(_ sender: Any?) {
+        onCancel()
+        close()
     }
 }

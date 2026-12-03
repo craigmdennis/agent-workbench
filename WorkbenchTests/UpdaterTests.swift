@@ -1,4 +1,5 @@
 import AppKit
+import Synchronization
 import Testing
 @testable import Workbench
 
@@ -60,7 +61,9 @@ struct UpdaterTests {
         }
     }
 
-    @Test func `A DMG whose app fails the check is detached`() async throws {
+    /// A release 9.9.9 whose DMG holds an unsigned Workbench.app, and an
+    /// installed app to replace, in a new folder.
+    private func unsignedRelease() throws -> (release: GitHubRelease, installed: URL) {
         let fm = FileManager.default
         let root = fm.temporaryDirectory.appending(path: "UpdaterTests-\(UUID().uuidString)")
         let source = root.appending(path: "source/Workbench.app/Contents")
@@ -75,9 +78,22 @@ struct UpdaterTests {
 
         let installed = root.appending(path: "installed/Workbench.app")
         try fm.createDirectory(at: installed, withIntermediateDirectories: true)
-
         let release = GitHubRelease(tagName: "v9.9.9", draft: false,
                                     assets: [.init(name: image.lastPathComponent, browserDownloadURL: image)])
+        return (release, installed)
+    }
+
+    @Test func `The download reports its progress up to the whole file`() async throws {
+        let (release, installed) = try unsignedRelease()
+        let fractions = Mutex<[Double]>([])
+        _ = try? await Updater.stage(release, replacing: installed) { fraction in
+            fractions.withLock { $0.append(fraction) }
+        }
+        #expect(fractions.withLock { $0.last } == 1)
+    }
+
+    @Test func `A DMG whose app fails the check is detached`() async throws {
+        let (release, installed) = try unsignedRelease()
         await #expect(throws: UpdateError.notSigned) {
             _ = try await Updater.stage(release, replacing: installed)
         }
@@ -91,6 +107,11 @@ struct UpdaterTests {
         let mounted = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         info.waitUntilExit()
         #expect(!mounted.contains("Workbench-9.9.9.dmg"))
+    }
+
+    @Test func `The quit confirmation names a waiting update`() {
+        #expect(Updater.quitAlertBody(updateVersion: nil) == L10n.quitAlertBody)
+        #expect(Updater.quitAlertBody(updateVersion: "0.6.0") == L10n.quitAlertBody + "\n\n" + L10n.quitAlertUpdateNote("0.6.0"))
     }
 
     @Test func `A bad release asks to check the release, and a failed step asks to try again`() {
