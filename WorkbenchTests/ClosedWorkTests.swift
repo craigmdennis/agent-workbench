@@ -416,6 +416,26 @@ final class ClosedWorkTests {
         (try? ClosedWork.delete(item, root: repo) { (try? FileManager.default.removeItem(at: $0)) != nil }.get()) != nil
     }
 
+    @Test func `Own work with commits the default branch lacks is marked unmerged`() throws {
+        let repo = makeRepo()
+        _ = worktree("unmerged", in: repo, commits: 1)
+        let changed = worktree("changed", in: repo)
+        try "draft".write(toFile: changed + "/notes.txt", atomically: true, encoding: .utf8)
+        branch("approval-copy", in: repo, commits: 1)
+        let gone = worktree("gone", in: repo, commits: 1)
+        try FileManager.default.removeItem(atPath: gone)
+        let detached = WorkNaming.worktreePath(repositoryRoot: repo, name: "detached")
+        git(["worktree", "add", "--detach", detached], in: repo)
+        git(["commit", "--allow-empty", "-m", "loose"], in: detached)
+        let clean = WorkNaming.worktreePath(repositoryRoot: repo, name: "clean")
+        git(["worktree", "add", "--detach", clean], in: repo)
+
+        for name in ["unmerged", "approval-copy", "gone", "detached"] {
+            #expect(row(name, in: repo)?.hasUnmergedCommits == true, "\(name)")
+        }
+        for name in ["changed", "clean"] { #expect(row(name, in: repo)?.hasUnmergedCommits == false, "\(name)") }
+    }
+
     @Test func `Loss counts changed files and commits the default branch lacks`() throws {
         let repo = makeRepo()
         let path = worktree("steer", in: repo, commits: 2)

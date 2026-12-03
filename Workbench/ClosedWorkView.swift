@@ -122,9 +122,10 @@ private struct ClosedWorkRow: View {
 
     // C5: every row. Workbench's own work is deleted from disk; any other row
     // is only hidden (decision 63). A borderless `xmark`, a lower priority
-    // than Resume or Open (decision 67).
+    // than Resume or Open (decision 67); a `trash` when the delete loses
+    // commits the Trash cannot restore.
     private var removeButton: some View {
-        InlineIconButton(symbol: .close, help: removeTooltip, label: removeAccessibilityLabel,
+        InlineIconButton(symbol: item.hasUnmergedCommits ? .delete : .close, help: removeTooltip, label: removeAccessibilityLabel,
                          isTabStop: true) {
             model.remove(item, from: project.id)
         }

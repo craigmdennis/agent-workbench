@@ -43,6 +43,9 @@ struct ClosedWorkItem: Identifiable, Equatable, Sendable {
     /// Workbench's own work: a worktree in the repository's `.worktree`
     /// folder, or a branch row. Its Remove deletes the work from disk.
     var isOwnWork = false
+    /// Own work whose branch, or detached worktree, holds commits the default
+    /// branch lacks: its Remove deletes commits the Trash cannot restore.
+    var hasUnmergedCommits = false
 
     /// Stable across a refresh and a relaunch: the key Remove stores (C5).
     var id: String {
@@ -177,12 +180,15 @@ enum ClosedWork {
             let path = resolved(worktree.path)
             guard !open.contains(where: { $0 == path || $0.hasPrefix(path + "/") }) else { continue }
             let name = (worktree.path as NSString).lastPathComponent
+            let own = isOwnWorktree(worktree.path, root: root)
             if worktree.isMissing {
                 // C9. A missing worktree with no branch has nothing left to open.
                 guard let branch = worktree.branch else { continue }
                 items.append(ClosedWorkItem(kind: .missingWorktree, name: name, worktreePath: worktree.path,
                                             branch: branch, lastCommit: commitDates[branch],
-                                            isOwnWork: isOwnWorktree(worktree.path, root: root)))
+                                            isOwnWork: own,
+                                            hasUnmergedCommits: own && hasUnmergedCommits(branch: branch, folder: nil,
+                                                                                          defaultBranch: defaultBranch, root: root)))
                 continue
             }
             let folder = inside.isEmpty ? worktree.path : (worktree.path as NSString).appendingPathComponent(inside)
@@ -191,7 +197,9 @@ enum ClosedWork {
             // The session's `/rename` title names the row (decision 85).
             items.append(ClosedWorkItem(kind: .worktree, name: session?.customTitle ?? name, folderPath: folder,
                                         worktreePath: worktree.path, branch: worktree.branch, session: session,
-                                        lastCommit: lastCommit, isOwnWork: isOwnWorktree(worktree.path, root: root)))
+                                        lastCommit: lastCommit, isOwnWork: own,
+                                        hasUnmergedCommits: own && hasUnmergedCommits(branch: worktree.branch, folder: worktree.path,
+                                                                                      defaultBranch: defaultBranch, root: root)))
         }
 
         if let base = defaultBranch.flatMap({ baseRef($0, in: root) }) {
@@ -200,7 +208,7 @@ enum ClosedWork {
             for branch in unmerged.output.split(separator: "\n").map(String.init)
             where !checkedOut.contains(branch) && branch != defaultBranch {
                 items.append(ClosedWorkItem(kind: .branch, name: branch, branch: branch, lastCommit: commitDates[branch],
-                                            isOwnWork: true))
+                                            isOwnWork: true, hasUnmergedCommits: true))
             }
         }
         return items
@@ -235,6 +243,22 @@ enum ClosedWork {
     static func isOwnWorktree(_ path: String, root: String) -> Bool {
         let folder = (root as NSString).appendingPathComponent(WorkNaming.worktreeFolder)
         return resolved((path as NSString).deletingLastPathComponent) == resolved(folder)
+    }
+
+    /// Whether the default branch, local or on the remote, contains the branch's tip.
+    static func isMerged(_ branch: String, into base: String, root: String) -> Bool {
+        ["refs/remotes/\(Git.remote)/\(base)", "refs/heads/\(base)"].contains {
+            Git.run(["merge-base", "--is-ancestor", "refs/heads/\(branch)", $0], in: root).succeeded
+        }
+    }
+
+    /// A branch the default branch does not contain, or a detached worktree's
+    /// commits on no branch. Unknown counts as unmerged.
+    private static func hasUnmergedCommits(branch: String?, folder: String?, defaultBranch: String?, root: String) -> Bool {
+        if let branch { return !(defaultBranch.map { isMerged(branch, into: $0, root: root) } ?? false) }
+        guard let folder else { return false }
+        let count = Git.run(["rev-list", "--count", "HEAD", "--not", "--branches", "--remotes"], in: folder)
+        return !(count.succeeded && Int(count.output) == 0)
     }
 
     /// The ref unmerged work is counted against: the local default branch, or
@@ -282,10 +306,7 @@ enum ClosedWork {
               let base = Git.defaultBranch(in: root), base != branch else { return false }
         let status = Git.run(["status", "--porcelain"], in: worktree)
         guard status.succeeded, status.output.isEmpty else { return false }
-        let merged = ["refs/remotes/\(Git.remote)/\(base)", "refs/heads/\(base)"].contains {
-            Git.run(["merge-base", "--is-ancestor", "refs/heads/\(branch)", $0], in: root).succeeded
-        }
-        guard merged, trash(URL(fileURLWithPath: worktree)) else { return false }
+        guard isMerged(branch, into: base, root: root), trash(URL(fileURLWithPath: worktree)) else { return false }
         _ = Git.run(["worktree", "prune"], in: root)
         // -D: the merge check above found its commits on the default branch,
         // which `git branch -d` misses when only the remote's copy has them.
