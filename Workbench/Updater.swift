@@ -135,7 +135,9 @@ enum Updater {
             let staged = temp.appending(path: "staged/Workbench.app")
             // `diskutil image` replaces `hdiutil attach` and `detach`, which macOS 27 deprecates.
             try run("/usr/sbin/diskutil", ["image", "attach", "--readOnly", "--nobrowse", "--mountPoint", mount.path, image.path], tool: "diskutil")
-            defer { try? run("/usr/sbin/diskutil", ["eject", "force", mount.path], tool: "diskutil") }
+            // `diskutil eject` finds the disk only by its real path: /private/var, never /var.
+            let mountPath = (try? mount.resourceValues(forKeys: [.canonicalPathKey]).canonicalPath) ?? mount.path
+            defer { try? run("/usr/sbin/diskutil", ["eject", "force", mountPath], tool: "diskutil") }
             let mountedApp = mount.appending(path: "Workbench.app")
             guard fm.fileExists(atPath: mountedApp.path) else { throw UpdateError.noApp }
             try run("/usr/bin/ditto", [mountedApp.path, staged.path], tool: "ditto")

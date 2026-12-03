@@ -78,13 +78,14 @@ struct UpdaterTests {
     }
 
     /// A release 9.9.9 whose DMG holds an unsigned Workbench.app, and an
-    /// installed app to replace, in a new folder.
+    /// installed app to replace, in a new folder. The DMG's name is unique,
+    /// so a test can find its own image in `hdiutil info`.
     private func unsignedRelease() throws -> (release: GitHubRelease, installed: URL) {
         let fm = FileManager.default
         let root = fm.temporaryDirectory.appending(path: "UpdaterTests-\(UUID().uuidString)")
         let source = root.appending(path: "source/Workbench.app/Contents")
         try fm.createDirectory(at: source, withIntermediateDirectories: true)
-        let image = root.appending(path: "Workbench-9.9.9.dmg")
+        let image = root.appending(path: "Workbench-\(UUID().uuidString).dmg")
         let create = Process()
         create.executableURL = URL(filePath: "/usr/bin/hdiutil")
         create.arguments = ["create", "-quiet", "-fs", "HFS+", "-srcfolder", root.appending(path: "source").path, image.path]
@@ -122,8 +123,7 @@ struct UpdaterTests {
         try info.run()
         let mounted = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         info.waitUntilExit()
-        // The folder name is unique to this test; `hdiutil info` may show /private/var for /var.
-        #expect(!mounted.contains(release.dmg!.browserDownloadURL.deletingLastPathComponent().lastPathComponent))
+        #expect(!mounted.contains(release.dmg!.name))
     }
 
     @Test func `The quit confirmation names a waiting update`() {
