@@ -90,8 +90,10 @@ enum Updater {
     // MARK: - Download, mount and verify
 
     /// The requirement every installed app meets: Workbench, signed with
-    /// Tungsten Design AB's Developer ID.
-    static let requirement = #"anchor apple generic and identifier "com.workbench.Workbench" and certificate leaf[subject.OU] = "C56P94M635""#
+    /// Tungsten Design AB's Developer ID. The two field markers are Apple's
+    /// Developer ID intermediate certificate and Developer ID Application leaf
+    /// certificate, so the team's Apple Development certificates fail.
+    static let requirement = #"anchor apple generic and identifier "com.workbench.Workbench" and certificate 1[field.1.2.840.113635.100.6.2.6] exists and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = "C56P94M635""#
 
     /// Workbench can replace itself only from a folder the person can write
     /// to, and never from a disk image or App Translocation.

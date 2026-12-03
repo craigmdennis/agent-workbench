@@ -61,6 +61,22 @@ struct UpdaterTests {
         }
     }
 
+    /// `Fixtures/AppleDevelopmentSigned.zip` holds a Workbench.app 9.9.9 that
+    /// returns 0, signed with an Apple Development certificate of team C56P94M635.
+    @Test func `An app signed with the team's Apple Development certificate is rejected`() throws {
+        let zip = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "Fixtures/AppleDevelopmentSigned.zip")
+        let folder = FileManager.default.temporaryDirectory.appending(path: "UpdaterTests-\(UUID().uuidString)")
+        let unzip = Process()
+        unzip.executableURL = URL(filePath: "/usr/bin/ditto")
+        unzip.arguments = ["-x", "-k", zip.path, folder.path]
+        try unzip.run()
+        unzip.waitUntilExit()
+        #expect(unzip.terminationStatus == 0)
+        #expect(throws: UpdateError.notSigned) {
+            try Updater.verify(appAt: folder.appending(path: "Workbench.app"), version: "9.9.9")
+        }
+    }
+
     /// A release 9.9.9 whose DMG holds an unsigned Workbench.app, and an
     /// installed app to replace, in a new folder.
     private func unsignedRelease() throws -> (release: GitHubRelease, installed: URL) {
@@ -106,7 +122,8 @@ struct UpdaterTests {
         try info.run()
         let mounted = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         info.waitUntilExit()
-        #expect(!mounted.contains("Workbench-9.9.9.dmg"))
+        // The folder name is unique to this test; `hdiutil info` may show /private/var for /var.
+        #expect(!mounted.contains(release.dmg!.browserDownloadURL.deletingLastPathComponent().lastPathComponent))
     }
 
     @Test func `The quit confirmation names a waiting update`() {
