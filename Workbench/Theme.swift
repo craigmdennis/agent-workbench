@@ -243,6 +243,7 @@ enum Theme {
         case add = "plus"
         case sidebar = "sidebar.left"
         case close = "xmark"
+        case delete = "trash"
         case rename = "pencil"
         case terminal
         case claude = "asterisk"
