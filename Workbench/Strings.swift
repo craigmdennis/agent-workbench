@@ -287,6 +287,37 @@ enum L10n {
         }
     }
 
+    // MARK: - Updates
+
+    static let updateErrorNoDMG = String(localized: "updateErrorNoDMG")
+    static let updateErrorNoApp = String(localized: "updateErrorNoApp")
+    static let updateErrorNotSigned = String(localized: "updateErrorNotSigned")
+    static let updateRetryHint = String(localized: "updateRetryHint")
+    static let updateReleaseHint = String(localized: "updateReleaseHint")
+    static let checkForUpdates = String(localized: "checkForUpdates")
+    static let updateNow = String(localized: "updateNow")
+    static let updateLater = String(localized: "updateLater")
+    static let updateCheckFailed = String(localized: "updateCheckFailed")
+    static let updateFailed = String(localized: "updateFailed")
+    static let updateMoveTitle = String(localized: "updateMoveTitle")
+    static let updateMoveBody = String(localized: "updateMoveBody")
+    static let updateProgressBody = String(localized: "updateProgressBody")
+    static let updateDownloadProgressLabel = String(localized: "updateDownloadProgressLabel")
+    static let updateCheckingProgressLabel = String(localized: "updateCheckingProgressLabel")
+
+    static func updateAvailableTitle(_ version: String) -> String { format("updateAvailableTitle", version) }
+    static func updateAvailableBody(_ version: String) -> String { format("updateAvailableBody", version) }
+    static func updateNewest(_ version: String) -> String { format("updateNewest", version) }
+    static func updateReadyTitle(_ version: String) -> String { format("updateReadyTitle", version) }
+    static func updateReadyBody(_ version: String) -> String { format("updateReadyBody", version) }
+    static func updateDownloadingTitle(_ version: String) -> String { format("updateDownloadingTitle", version) }
+    static func updateCheckingTitle(_ version: String) -> String { format("updateCheckingTitle", version) }
+    static func quitAlertUpdateNote(_ version: String) -> String { format("quitAlertUpdateNote", version) }
+
+    static func updateErrorVersion(found: String, expected: String) -> String { format("updateErrorVersion", found, expected) }
+    static func updateErrorCommand(_ tool: String) -> String { format("updateErrorCommand", tool) }
+    static func updateErrorStatus(_ status: Int) -> String { format("updateErrorStatus", status) }
+
     private static func format(_ key: String, _ arguments: CVarArg...) -> String {
         String(format: NSLocalizedString(key, comment: ""), locale: .current, arguments: arguments)
     }

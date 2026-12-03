@@ -126,6 +126,16 @@
         }
       }
     },
+    "checkForUpdates" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check for Updates…"
+          }
+        }
+      }
+    },
     "closeAccessible" : {
       "localizations" : {
         "en" : {
@@ -1091,6 +1101,16 @@
         }
       }
     },
+    "quitAlertUpdateNote" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Workbench %@ installs after it quits, then Workbench reopens."
+          }
+        }
+      }
+    },
     "remove" : {
       "localizations" : {
         "en" : {
@@ -1501,6 +1521,246 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Try running %@ again"
+          }
+        }
+      }
+    },
+    "updateAvailableBody" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You have %@. Update downloads the new version, quits Workbench and reopens it."
+          }
+        }
+      }
+    },
+    "updateAvailableTitle" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Workbench %@ is available"
+          }
+        }
+      }
+    },
+    "updateCheckFailed" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Workbench could not check for updates"
+          }
+        }
+      }
+    },
+    "updateCheckingProgressLabel" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Checking the download"
+          }
+        }
+      }
+    },
+    "updateCheckingTitle" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Checking Workbench %@…"
+          }
+        }
+      }
+    },
+    "updateDownloadProgressLabel" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Download progress"
+          }
+        }
+      }
+    },
+    "updateDownloadingTitle" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloading Workbench %@…"
+          }
+        }
+      }
+    },
+    "updateErrorCommand" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The %@ command failed."
+          }
+        }
+      }
+    },
+    "updateErrorNoApp" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The DMG has no Workbench.app."
+          }
+        }
+      }
+    },
+    "updateErrorNoDMG" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The release has no DMG."
+          }
+        }
+      }
+    },
+    "updateErrorNotSigned" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The downloaded app is not signed by Tungsten Design AB."
+          }
+        }
+      }
+    },
+    "updateErrorStatus" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub answered with status %lld."
+          }
+        }
+      }
+    },
+    "updateErrorVersion" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The downloaded app is version %1$@, not %2$@."
+          }
+        }
+      }
+    },
+    "updateFailed" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Workbench could not update"
+          }
+        }
+      }
+    },
+    "updateLater" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Later"
+          }
+        }
+      }
+    },
+    "updateMoveBody" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It runs from a disk image or a folder you cannot write to. Move it to Applications, open it from there, then choose Check for Updates…"
+          }
+        }
+      }
+    },
+    "updateMoveTitle" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Workbench cannot update from here"
+          }
+        }
+      }
+    },
+    "updateNewest" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Workbench %@ is the newest version."
+          }
+        }
+      }
+    },
+    "updateNow" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Update"
+          }
+        }
+      }
+    },
+    "updateProgressBody" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Workbench quits and reopens when this finishes. If a terminal is running a process, Workbench asks before it quits."
+          }
+        }
+      }
+    },
+    "updateReadyBody" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You have %@. Update quits Workbench, installs the new version and reopens it."
+          }
+        }
+      }
+    },
+    "updateReadyTitle" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Workbench %@ is ready to install"
+          }
+        }
+      }
+    },
+    "updateReleaseHint" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing changed. Check the release on GitHub."
+          }
+        }
+      }
+    },
+    "updateRetryHint" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing changed. Try again later with Check for Updates… in the Workbench menu."
           }
         }
       }
