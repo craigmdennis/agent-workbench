@@ -253,6 +253,7 @@ enum Theme {
         case warning = "exclamationmark.triangle.fill"
         case failure = "exclamationmark.octagon.fill"
         case returnKey = "return"
+        case loop = "repeat"
     }
 }
 

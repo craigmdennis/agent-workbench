@@ -287,6 +287,7 @@ enum L10n {
     static let statusWorkingTip = String(localized: "statusWorkingTip")
     static let statusYourTurnTip = String(localized: "statusYourTurnTip")
     static let statusNeedsYouTip = String(localized: "statusNeedsYouTip")
+    static let statusLoopTip = String(localized: "statusLoopTip")
     static let hooksOffTitleNoDetail = String(localized: "hooksOffTitleNoDetail")
     static let hooksOffBody = String(localized: "hooksOffBody")
 
