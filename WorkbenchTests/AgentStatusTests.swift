@@ -226,6 +226,49 @@ struct AgentStatusTests {
         #expect(signal(#"{"hook_event_name":"SessionEnd","reason":"clear"}"#) == nil)
     }
 
+    @Test func `Claude's loop tools map to loop changes`() {
+        #expect(signal(#"{"hook_event_name":"PostToolUse","tool_name":"CronCreate","tool_input":{"cron":"*/5 * * * *","prompt":"x"},"tool_response":{"id":"78dec945","recurring":true}}"#)
+                == .toolFinished(requester: nil, loop: .jobCreated("78dec945")))
+        #expect(signal(#"{"hook_event_name":"PostToolUse","tool_name":"CronCreate","tool_response":{"id":"r1","recurring":false}}"#)
+                == .toolFinished(requester: nil))
+        #expect(signal(#"{"hook_event_name":"PostToolUse","tool_name":"CronDelete","tool_input":{"id":"78dec945"}}"#)
+                == .toolFinished(requester: nil, loop: .jobDeleted("78dec945")))
+        #expect(signal(#"{"hook_event_name":"PostToolUse","tool_name":"ScheduleWakeup","tool_input":{"delaySeconds":1200}}"#)
+                == .toolFinished(requester: nil, loop: .wakeupScheduled))
+        #expect(signal(#"{"hook_event_name":"PostToolUse","tool_name":"ScheduleWakeup","tool_input":{"stop":true}}"#)
+                == .toolFinished(requester: nil, loop: .wakeupStopped))
+        #expect(signal(#"{"hook_event_name":"PostToolUseFailure","tool_name":"ScheduleWakeup","tool_input":{}}"#)
+                == .toolFinished(requester: nil))
+    }
+
+    @Test func `A cron loop runs until its job is deleted`() throws {
+        let created = try #require(AgentStatusMachine.apply(.toolFinished(requester: nil, loop: .jobCreated("j")), to: status(.working)).0)
+        let ended = try #require(AgentStatusMachine.apply(.turnEnded(lastMessage: nil), to: created).0)
+        #expect(ended.isLooping)
+        let deleted = try #require(AgentStatusMachine.apply(.toolFinished(requester: nil, loop: .jobDeleted("j")), to: ended).0)
+        #expect(!deleted.isLooping)
+    }
+
+    @Test func `A wakeup loop runs while each turn schedules the next`() throws {
+        var current = status(.working)
+        current = try #require(AgentStatusMachine.apply(.toolFinished(requester: nil, loop: .wakeupScheduled), to: current).0)
+        current = try #require(AgentStatusMachine.apply(.turnEnded(lastMessage: nil), to: current).0)
+        #expect(current.isLooping)
+        // The wakeup fires; the turn works and schedules again.
+        current = try #require(AgentStatusMachine.apply(.promptSubmitted, to: current).0)
+        #expect(current.isLooping)
+        current = try #require(AgentStatusMachine.apply(.toolFinished(requester: nil, loop: .wakeupScheduled), to: current).0)
+        current = try #require(AgentStatusMachine.apply(.turnEnded(lastMessage: nil), to: current).0)
+        #expect(current.isLooping)
+        // A turn that schedules nothing ends the loop.
+        current = try #require(AgentStatusMachine.apply(.turnEnded(lastMessage: nil), to: current).0)
+        #expect(!current.isLooping)
+        // `stop: true` ends it at once.
+        current = try #require(AgentStatusMachine.apply(.toolFinished(requester: nil, loop: .wakeupScheduled), to: current).0)
+        current = try #require(AgentStatusMachine.apply(.toolFinished(requester: nil, loop: .wakeupStopped), to: current).0)
+        #expect(!current.isLooping)
+    }
+
     @Test func `Codex's events map to signals`() {
         #expect(signal(#"{"hook_event_name":"UserPromptSubmit","prompt":"hi"}"#) == .promptSubmitted)
         #expect(signal(#"{"hook_event_name":"PermissionRequest","tool_name":"shell"}"#) == .needsPermission(tool: "shell", requester: nil))

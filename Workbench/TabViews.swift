@@ -208,6 +208,11 @@ private struct TabItemView: View {
             if let status = model.agentStatus[tab.id], let activity = status.activity {
                 StatusIndicator(activity: activity, agent: status.agent, since: status.since, forcesStill: model.stillArcs)
             }
+            if model.agentStatus[tab.id]?.isLooping == true {
+                Icon(.loop, scale: .small)
+                    .help(L10n.statusLoopTip)
+                    .accessibilityLabel(L10n.statusLoopTip)
+            }
             // The field takes the name's place exactly; the buttons stay (decision 49).
             Group {
                 if isRenaming {

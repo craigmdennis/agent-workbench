@@ -1549,6 +1549,17 @@
         }
       }
     },
+    "statusLoopTip" : {
+      "comment" : "Tooltip and VoiceOver label of the loop symbol after a tab’s status: the session runs a /loop.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Running a loop"
+          }
+        }
+      }
+    },
     "statusWorkingTip" : {
       "comment" : "Tooltip of the turning green arc before a tab’s name (A1).",
       "localizations" : {
