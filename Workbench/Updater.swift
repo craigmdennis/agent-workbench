@@ -90,8 +90,10 @@ enum Updater {
     // MARK: - Download, mount and verify
 
     /// The requirement every installed app meets: Workbench, signed with
-    /// Tungsten Design AB's Developer ID.
-    static let requirement = #"anchor apple generic and identifier "com.workbench.Workbench" and certificate leaf[subject.OU] = "C56P94M635""#
+    /// Tungsten Design AB's Developer ID. The two field markers are Apple's
+    /// Developer ID intermediate certificate and Developer ID Application leaf
+    /// certificate, so the team's Apple Development certificates fail.
+    static let requirement = #"anchor apple generic and identifier "com.workbench.Workbench" and certificate 1[field.1.2.840.113635.100.6.2.6] exists and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = "C56P94M635""#
 
     /// Workbench can replace itself only from a folder the person can write
     /// to, and never from a disk image or App Translocation.
@@ -131,8 +133,11 @@ enum Updater {
             try fm.moveItem(at: download, to: image)
             let mount = temp.appending(path: "mount")
             let staged = temp.appending(path: "staged/Workbench.app")
-            try run("/usr/bin/hdiutil", ["attach", "-nobrowse", "-readonly", "-mountpoint", mount.path, image.path], tool: "hdiutil")
-            defer { try? run("/usr/bin/hdiutil", ["detach", mount.path, "-force"], tool: "hdiutil") }
+            // `diskutil image` replaces `hdiutil attach` and `detach`, which macOS 27 deprecates.
+            try run("/usr/sbin/diskutil", ["image", "attach", "--readOnly", "--nobrowse", "--mountPoint", mount.path, image.path], tool: "diskutil")
+            // `diskutil eject` finds the disk only by its real path: /private/var, never /var.
+            let mountPath = (try? mount.resourceValues(forKeys: [.canonicalPathKey]).canonicalPath) ?? mount.path
+            defer { try? run("/usr/sbin/diskutil", ["eject", "force", mountPath], tool: "diskutil") }
             let mountedApp = mount.appending(path: "Workbench.app")
             guard fm.fileExists(atPath: mountedApp.path) else { throw UpdateError.noApp }
             try run("/usr/bin/ditto", [mountedApp.path, staged.path], tool: "ditto")
