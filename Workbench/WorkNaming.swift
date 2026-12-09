@@ -64,16 +64,23 @@ enum WorkNaming {
     /// session ID Workbench chose, when it chose one, and the prompt as its
     /// argument. The prompt itself is in the shell's `promptVariable`: a typed
     /// line over 1,024 bytes loses its end before the shell reads it (MAX_CANON).
-    /// The shell expands the argument first, so the agent and its tools get the
-    /// variable empty, and the shell unsets it when the agent exits.
+    /// zsh and bash expand the argument before the empty assignment, so the
+    /// agent and its tools get the variable empty, and unset it when the agent
+    /// exits. fish assigns first, so it copies the prompt into a variable local
+    /// to a block and erases `promptVariable` before the agent starts.
     /// The shell stays when the agent exits. The only agent with a command is
     /// Claude, which starts in auto mode (issue 5).
-    static func commandLine(command: String, prompt: String, sessionID: String? = nil) -> String {
+    static func commandLine(command: String, prompt: String, sessionID: String? = nil,
+                            shell: String = ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh") -> String {
         let trimmed = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         let auto = "\(command) \(autoMode)"
         let start = sessionID.map { "\(auto) --session-id \($0)" } ?? auto
         let v = promptVariable
-        return trimmed.isEmpty ? "\(start)\n" : "\(v)= \(start) \"$\(v)\"; unset \(v)\n"
+        if trimmed.isEmpty { return "\(start)\n" }
+        if (shell as NSString).lastPathComponent == "fish" {
+            return "begin; set -l workbench_prompt $\(v); set -e \(v); \(start) \"$workbench_prompt\"; end\n"
+        }
+        return "\(v)= \(start) \"$\(v)\"; unset \(v)\n"
     }
 
     /// The line typed into the login shell to resume a Claude session. The
