@@ -117,7 +117,8 @@ final class GhosttyRuntime {
             return
         }
         self.app = newApp
-        ghostty_app_set_focus(newApp, NSApp.isActive)
+        // On macOS 26 the App struct builds AppModel before NSApplication exists, so NSApp is nil here.
+        ghostty_app_set_focus(newApp, NSApp?.isActive ?? false)
         readiness = .ready
     }
 
