@@ -5,7 +5,7 @@ import AppKit
 @MainActor
 enum LinkConfirmation {
     static func perform(_ action: GhosttyRuntime.LinkAction, confirm: Bool, window: NSWindow?) {
-        guard case let .some(alert, run) = prepare(action) else { return }
+        guard case let (alert, run)? = prepare(action) else { return }
         guard confirm else { return run() }
         // With no window, or another sheet already showing, the click does nothing.
         guard let window, window.attachedSheet == nil else { return }
