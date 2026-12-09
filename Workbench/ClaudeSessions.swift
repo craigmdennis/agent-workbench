@@ -1,12 +1,15 @@
 import Foundation
 
 /// One Claude Code session: its ID, when it last ran, the first prompt typed
-/// into it, and the name the user last gave it with `/rename` (decision 85).
+/// into it, the name the user last gave it with `/rename` (decision 85), and
+/// Claude's latest recap of the work. Each `/clear` starts a new session.
 struct ClaudeSession: Equatable, Sendable {
     let id: String
     let lastRun: Date
     let firstPrompt: String?
     var customTitle: String? = nil
+    /// Claude's latest recap (`away_summary`), when no prompt comes after it.
+    var recap: String? = nil
 }
 
 /// Claude Code's session files: one folder per working directory under
@@ -82,11 +85,16 @@ struct ClaudeSessions: Sendable {
     /// The session with `id` in `folder`, or nil when its file is gone.
     func session(id: String, in folder: String) -> ClaudeSession? {
         guard let file = file(id: id, in: folder), let date = modificationDate(file) else { return nil }
-        return ClaudeSession(
+        return Self.session(id: id, file: file, lastRun: date)
+    }
+
+    private static func session(id: String, file: URL, lastRun: Date) -> ClaudeSession {
+        ClaudeSession(
             id: id,
-            lastRun: date,
-            firstPrompt: Self.firstPrompt(in: file),
-            customTitle: Self.latestCustomTitle(in: file)
+            lastRun: lastRun,
+            firstPrompt: firstPrompt(in: file),
+            customTitle: latestCustomTitle(in: file),
+            recap: latestRecap(in: file)
         )
     }
 
@@ -102,7 +110,8 @@ struct ClaudeSessions: Sendable {
             .first { FileManager.default.fileExists(atPath: $0.path) }
     }
 
-    /// The session that ran last in `folder`, if any.
+    /// The session that ran last in `folder` with a prompt in it, if any. A
+    /// session with none, such as the one `/clear` leaves, holds no work.
     func newest(in folder: String) -> ClaudeSession? {
         let files = directories(for: folder).flatMap { directory in
             (try? FileManager.default.contentsOfDirectory(
@@ -117,14 +126,9 @@ struct ClaudeSessions: Sendable {
                 $0.pathExtension == "jsonl" && UUID(uuidString: $0.deletingPathExtension().lastPathComponent) != nil
             }
             .compactMap { file in modificationDate(file).map { (file, $0) } }
-            .max { $0.1 < $1.1 }
-        guard let (file, date) = newest else { return nil }
-        return ClaudeSession(
-            id: file.deletingPathExtension().lastPathComponent,
-            lastRun: date,
-            firstPrompt: Self.firstPrompt(in: file),
-            customTitle: Self.latestCustomTitle(in: file)
-        )
+            .sorted { $0.1 > $1.1 }
+            .lazy.map { Self.session(id: $0.0.deletingPathExtension().lastPathComponent, file: $0.0, lastRun: $0.1) }
+        return newest.first { $0.firstPrompt != nil }
     }
 
     private func modificationDate(_ file: URL) -> Date? {
@@ -164,6 +168,40 @@ struct ClaudeSessions: Sendable {
     /// lines are Claude's own guesses and do not count.
     // ponytail: reads back at most 16 MB; a title only earlier than that is missed.
     static func latestCustomTitle(in file: URL, limit: Int = 16 << 20) -> String? {
+        lastLine(in: file, limit: limit, where: customTitle(inLine:))
+    }
+
+    /// Claude's latest recap, when no prompt comes after it: a prompt after
+    /// the recap means the recap no longer covers the work.
+    // ponytail: reads back at most 16 MB, like `latestCustomTitle`.
+    static func latestRecap(in file: URL, limit: Int = 16 << 20) -> String? {
+        if case .recap(let text) = lastLine(in: file, limit: limit, where: mark(inLine:)) { text } else { nil }
+    }
+
+    private enum Mark {
+        case recap(String)
+        case prompt
+    }
+
+    private static func mark(inLine line: Data) -> Mark? {
+        guard line.count > 2,
+            line.range(of: Data("away_summary".utf8)) != nil || line.range(of: Data(#""type":"user""#.utf8)) != nil,
+            let object = try? JSONSerialization.jsonObject(with: line) as? [String: Any]
+        else { return nil }
+        if object["type"] as? String == "system", object["subtype"] as? String == "away_summary",
+            let content = object["content"] as? String
+        {
+            // Claude ends every recap with how to turn recaps off.
+            let text = content.replacingOccurrences(of: "(turn off recaps in /config)", with: "")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            return text.isEmpty ? nil : .recap(text)
+        }
+        return prompt(in: object) == nil ? nil : .prompt
+    }
+
+    /// The first value `match` finds, reading the file's lines from the end
+    /// back, so a match near the end costs one chunk.
+    private static func lastLine<T>(in file: URL, limit: Int, where match: (Data) -> T?) -> T? {
         guard let handle = try? FileHandle(forReadingFrom: file),
             var position = try? handle.seekToEnd()
         else { return nil }
@@ -182,7 +220,7 @@ struct ClaudeSessions: Sendable {
             var lines = tail.split(separator: 0x0A, omittingEmptySubsequences: false)
             let head = position > 0 ? lines.removeFirst() : Data()
             for line in lines.reversed() {
-                if let title = customTitle(inLine: Data(line)) { return title }
+                if let found = match(Data(line)) { return found }
             }
             tail = Data(head)
         }
@@ -202,8 +240,13 @@ struct ClaudeSessions: Sendable {
 
     static func prompt(inLine line: Data) -> String? {
         guard line.count > 2,
-            let object = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
-            object["type"] as? String == "user",
+            let object = try? JSONSerialization.jsonObject(with: line) as? [String: Any]
+        else { return nil }
+        return prompt(in: object)
+    }
+
+    private static func prompt(in object: [String: Any]) -> String? {
+        guard object["type"] as? String == "user",
             object["isMeta"] as? Bool != true,
             let message = object["message"] as? [String: Any],
             let content = message["content"] as? String
