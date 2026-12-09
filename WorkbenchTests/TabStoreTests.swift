@@ -73,6 +73,14 @@ final class TabStoreTests: XCTestCase {
         XCTAssertEqual(store.projects[0].tabs.count, 3)
     }
 
+    func testAddingAnUnselectedTabKeepsTheSelection() {
+        var (store, id) = storeWithTabs(["a", "b"])
+        let selected = store.projects[0].selectedTabID
+        let tab = store.addNewWorkTab(to: id, select: false)!
+        XCTAssertEqual(store.projects[0].tabs.map(\.id).last, tab.id)
+        XCTAssertEqual(store.projects[0].selectedTabID, selected)
+    }
+
     func testClosingSelectedTabSelectsTheOneToItsLeft() {
         var (store, _) = storeWithTabs(["a", "b", "c"])
         let b = store.projects[0].tabs[1].id

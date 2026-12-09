@@ -570,6 +570,25 @@ final class AppModel: GhosttyRuntimeDelegate {
         }
     }
 
+    /// An agent's open-tab request: a tab beside the asking tab, in its
+    /// project, that starts Claude with the handoff text. The selection stays.
+    /// Returns nil when the tab starts launching, or the reason it did not.
+    func openTab(_ request: OpenTabRequest) -> String? {
+        guard let project = store.project(containingTab: request.tabID) else {
+            return "The tab that asked is no longer open in Workbench."
+        }
+        guard !request.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return "The handoff text is empty."
+        }
+        guard let tab = store.addNewWorkTab(to: project.id, select: false) else {
+            return "The tab that asked is no longer open in Workbench."
+        }
+        drafts[tab.id] = NewWorkDraft(prompt: request.text, createWorktree: true)
+        persist()
+        launch(tabID: tab.id, agent: .claude)
+        return nil
+    }
+
     /// S15 "Try Again": the same command with the same prompt.
     func retryAgent(tabID: UUID) {
         startAgent(tabID: tabID)
@@ -1066,7 +1085,8 @@ final class AppModel: GhosttyRuntimeDelegate {
         }
         let codexHooksURL = codexHooksURL
         Task.detached(priority: .utility) { CodexHooks.install(at: codexHooksURL) }
-        switch HookServer.start(path: hookSocketPath, onMessage: { [weak self] in self?.receiveHook($0) }) {
+        switch HookServer.start(path: hookSocketPath, onMessage: { [weak self] in self?.receiveHook($0) },
+                                onOpenTab: { [weak self] in self?.openTab($0) ?? "Workbench is closing." }) {
         case .success(let server): hookServer = server
         case .failure(let error): hooksOffError = hooksOffError ?? error
         }
