@@ -10,8 +10,8 @@ permissions:
 
 jobs:
   checks:
-    # shortcut: no xcode-27 runner picked up the job on this repository, so this uses Xcode 26; move to xcode-27 when it does.
-    runs-on: macos-26
+    # shortcut: GitHub's Apple Silicon runners (xcode-27, macos-26) cancelled jobs for lack of capacity, so this is Intel with Xcode 26; move to xcode-27 when it has capacity.
+    runs-on: macos-26-intel
     steps:
       - uses: actions/checkout@v7
 
