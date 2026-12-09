@@ -337,7 +337,7 @@ struct AddAgentSheet: View {
                 .disabled(checking)
                 .onChange(of: command) { result = nil }
                 if let message {
-                    MessageLabel(tone: .error, accessibilityLabel: message) { Text(message) }
+                    Notice(tone: .error, title: message)
                 }
             }
             // The copy icon sits 8 points after the variable, with no frame around either.

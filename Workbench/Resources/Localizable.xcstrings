@@ -35,6 +35,26 @@
         }
       }
     },
+    "agentFilesRequest" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Before you start: this checkout is on %1$@, %2$@, and has %3$@. List each file and propose what to do with it, and wait for my answer before you change anything."
+          }
+        }
+      }
+    },
+    "agentFilesRequestThenTask" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Before you start my task: this checkout is on %1$@, %2$@, and has %3$@. Deal with these files first. List each file, propose what to do with it, and wait for my answer. Do not start, plan or research my task until the files are dealt with. When they are, start this task: %4$@"
+          }
+        }
+      }
+    },
     "agentTerminal" : {
       "localizations" : {
         "en" : {
@@ -51,6 +71,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Agent: %@"
+          }
+        }
+      }
+    },
+    "agentWorktreeNote" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Note: the main checkout at %1$@ has %2$@ on %3$@, which this worktree does not have."
           }
         }
       }
@@ -106,6 +136,36 @@
         }
       }
     },
+    "branchMerged" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "a branch that pull request #%1$lld merged on %2$@"
+          }
+        }
+      }
+    },
+    "branchMergedForAgent" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "a branch that pull request #%lld merged"
+          }
+        }
+      }
+    },
+    "branchOther" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "a branch other than the default branch (%@)"
+          }
+        }
+      }
+    },
     "branchTooltip" : {
       "localizations" : {
         "en" : {
@@ -132,6 +192,106 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Check for Updates…"
+          }
+        }
+      }
+    },
+    "checkoutFileActionHere" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Before you commit or switch branches here, put it on a new branch, or discard it if the default branch (%@) already has the change."
+          }
+        }
+      }
+    },
+    "checkoutFilesActionHere" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Before you commit or switch branches here, put them on a new branch, or discard them if the default branch (%@) already has the changes."
+          }
+        }
+      }
+    },
+    "checkoutFilesCause" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The folder %1$@ has %2$@ on %3$@, a branch that pull request #%4$lld merged on %5$@."
+          }
+        }
+      }
+    },
+    "checkoutFilesTitle" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ could be lost"
+          }
+        }
+      }
+    },
+    "checkoutMergedAsk" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ask an agent to propose a move to a new worktree from the default branch (%@)."
+          }
+        }
+      }
+    },
+    "checkoutMergedCause" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pull request #%1$lld merged it on %2$@, so commits made in %3$@ only reach the default branch (%4$@) through a new pull request."
+          }
+        }
+      }
+    },
+    "checkoutMergedFix" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fix with %1$@ pastes a prompt that asks %1$@ to propose a move to a new worktree from the default branch (%2$@)."
+          }
+        }
+      }
+    },
+    "checkoutMergedTitle" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ has already merged"
+          }
+        }
+      }
+    },
+    "checkoutPromptFiles" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This checkout is on %1$@, which pull request #%2$lld merged, and has %3$@. List each file and whether the default branch (%4$@) already has that change. Propose what to do with each one, and wait for my answer before you change anything."
+          }
+        }
+      }
+    },
+    "checkoutPromptMerged" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This checkout is on %1$@, which pull request #%2$lld merged. Propose how to move this session’s work to a new worktree from the default branch (%3$@/%4$@), and wait for my answer before you change anything."
           }
         }
       }
@@ -479,6 +639,36 @@
         }
       }
     },
+    "dismissWarning" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dismiss"
+          }
+        }
+      }
+    },
+    "dismissWarningAccessible" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dismiss warning for %@"
+          }
+        }
+      }
+    },
+    "dismissWarningTooltip" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hides this warning until the folder changes"
+          }
+        }
+      }
+    },
     "duplicateBody" : {
       "localizations" : {
         "en" : {
@@ -590,6 +780,56 @@
         }
       }
     },
+    "fixAccessible" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fix with %1$@, %2$@"
+          }
+        }
+      }
+    },
+    "fixNeedsYou" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ needs you first. Pasted text would go into your reply."
+          }
+        }
+      }
+    },
+    "fixPasted" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pasted into %@"
+          }
+        }
+      }
+    },
+    "fixTooltip" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pastes into %1$@’s input, without sending: %2$@"
+          }
+        }
+      }
+    },
+    "fixWith" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fix with %@"
+          }
+        }
+      }
+    },
     "focusProjects" : {
       "localizations" : {
         "en" : {
@@ -606,6 +846,66 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Open Folder?"
+          }
+        }
+      }
+    },
+    "gitHubLogIn" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Log in to GitHub"
+          }
+        }
+      }
+    },
+    "gitHubLogInTab" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub login"
+          }
+        }
+      }
+    },
+    "gitHubLogInTooltip" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opens a terminal tab in %@ and pastes gh auth login. Press Return to run it."
+          }
+        }
+      }
+    },
+    "gitHubNotInstalled" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Workbench uses the GitHub command line tool (gh) to see which pull request merged each branch, and couldn't find it. Install gh, then log in to GitHub with it."
+          }
+        }
+      }
+    },
+    "gitHubNoticeTitle" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Workbench can't warn about merged branches"
+          }
+        }
+      }
+    },
+    "gitHubSignedOut" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Workbench uses the GitHub command line tool (gh) to see which pull request merged each branch, and gh needs you to log in to GitHub. Log in to GitHub opens a terminal tab and pastes gh auth login into it."
           }
         }
       }
@@ -815,23 +1115,12 @@
         }
       }
     },
-    "missingWorktreeBody" : {
-      "comment" : "The argument is the branch.",
+    "movedFrom" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The branch %@ is still here. Open it in a new worktree, or remove it from Closed work."
-          }
-        }
-      }
-    },
-    "missingWorktreeTitle" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This worktree was removed outside Workbench"
+            "value" : "Moved from %@"
           }
         }
       }
@@ -852,6 +1141,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "New tab"
+          }
+        }
+      }
+    },
+    "newWorkAgentFilesBody" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The folder %1$@ has %2$@ on %3$@, %4$@. Before your prompt, Claude is asked to propose what to do with each file and to wait for your answer."
+          }
+        }
+      }
+    },
+    "newWorkAgentFilesTitle" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Claude will start with %@"
+          }
+        }
+      }
+    },
+    "newWorktreeKeepsFile" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ keeps %2$@ on %3$@. The new worktree starts from the default branch (%4$@) without it."
+          }
+        }
+      }
+    },
+    "newWorktreeKeepsFiles" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ keeps %2$@ on %3$@. The new worktree starts from the default branch (%4$@) without them."
           }
         }
       }
@@ -1032,27 +1361,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Open Configuration"
-          }
-        }
-      }
-    },
-    "openInNewWorktree" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Open in New Worktree"
-          }
-        }
-      }
-    },
-    "openInNewWorktreeAccessible" : {
-      "comment" : "The argument is the branch.",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Open %@ in a new worktree"
           }
         }
       }
@@ -1526,6 +1834,17 @@
         }
       }
     },
+    "statusLoopTip" : {
+      "comment" : "Tooltip and VoiceOver label of the loop symbol after a tab’s status: the session runs a /loop.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Running a loop"
+          }
+        }
+      }
+    },
     "statusNeedsYouLabel" : {
       "comment" : "VoiceOver label of the needs-you dot. The argument is the agent.",
       "localizations" : {
@@ -1555,17 +1874,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ is working"
-          }
-        }
-      }
-    },
-    "statusLoopTip" : {
-      "comment" : "Tooltip and VoiceOver label of the loop symbol after a tab’s status: the session runs a /loop.",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Running a loop"
           }
         }
       }
@@ -1679,6 +1987,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Try running %@ again"
+          }
+        }
+      }
+    },
+    "uncommittedFilesOne" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 uncommitted file"
+          }
+        }
+      }
+    },
+    "uncommittedFilesOther" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld uncommitted files"
           }
         }
       }

@@ -10,6 +10,9 @@ struct ClosedTab: Codable, Equatable, Hashable, Sendable {
     var sessionID: String
     /// The session's last `/rename` title the tab had taken (decision 85).
     var claudeTitle: String?
+    /// Where the agent last worked, when it moved from `folderPath`: Resume
+    /// opens it. The session's file stays under `folderPath`.
+    var lastFolderPath: String?
 }
 
 /// One Closed work row (C2).
@@ -40,6 +43,9 @@ struct ClosedWorkItem: Identifiable, Equatable, Sendable {
     /// Where the stored row's tab ran. A worktree's session that a new
     /// session replaced is stored too (issue 15), and opens as a worktree tab.
     var storedKind: FolderKind?
+    /// Where the session's file is, when the row opens in another folder: the
+    /// folder the tab started in. `claude --resume` finds a session from any folder.
+    var sessionFolder: String?
     /// Workbench's own work: a worktree in the repository's `.worktree`
     /// folder, or a branch row. Its Remove deletes the work from disk.
     var isOwnWork = false
@@ -152,14 +158,16 @@ enum ClosedWork {
             // A `/rename` after the tab closed names the row (decision 85).
             let name = ClaudeTitle.resolve(latest: session?.customTitle, seen: stored.claudeTitle, name: stored.name)
                 .name
+            // Resume opens the folder the agent last worked in (spec "Current folder and branch").
             return ClosedWorkItem(
                 kind: stored.kind == .folder ? .folder : .mainCheckout,
                 name: name,
-                folderPath: stored.folderPath,
+                folderPath: stored.lastFolderPath ?? stored.folderPath,
                 branch: stored.branch,
                 session: session,
                 storedSessionID: stored.sessionID,
-                storedKind: stored.kind
+                storedKind: stored.kind,
+                sessionFolder: stored.folderPath
             )
         }
         if let root = Git.repositoryRoot(of: context.projectFolder) {
