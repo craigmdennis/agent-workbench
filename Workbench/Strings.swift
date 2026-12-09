@@ -154,6 +154,16 @@ enum L10n {
     static let resume = String(localized: "resume")
     static let resumeTooltip = String(localized: "resumeTooltip")
     static let open = String(localized: "open")
+    static let linkOpenTitle = String(localized: "linkOpenTitle")
+    static let fileOpenTitle = String(localized: "fileOpenTitle")
+    static let folderOpenTitle = String(localized: "folderOpenTitle")
+    static let fileRevealTitle = String(localized: "fileRevealTitle")
+    static func linkOpensIn(_ app: String) -> String { format("linkOpensIn", app) }
+    static let fileRevealBody = String(localized: "fileRevealBody")
+    static let fileNoAppBody = String(localized: "fileNoAppBody")
+    static let linkNoAppBody = String(localized: "linkNoAppBody")
+    static let showInFinder = String(localized: "showInFinder")
+    static let ok = String(localized: "ok")
     static let openTooltipWorktree = String(localized: "openTooltipWorktree")
     static let openTooltipBranch = String(localized: "openTooltipBranch")
     static let openTooltipMain = String(localized: "openTooltipMain")
@@ -162,6 +172,11 @@ enum L10n {
     static let removeTooltip = String(localized: "removeTooltip")
     static let removeTooltipBranch = String(localized: "removeTooltipBranch")
     static let removeTooltipFolder = String(localized: "removeTooltipFolder")
+    static let removeTooltipDelete = String(localized: "removeTooltipDelete")
+    static let removeTooltipDeleteBranch = String(localized: "removeTooltipDeleteBranch")
+    static let delete = String(localized: "delete")
+    static let deleteErrorEmpty = String(localized: "deleteErrorEmpty")
+    static let deleteErrorBody = String(localized: "deleteErrorBody")
     static let resumeErrorBody = String(localized: "resumeErrorBody")
     static let missingWorktreeTitle = String(localized: "missingWorktreeTitle")
     static let openInNewWorktree = String(localized: "openInNewWorktree")
@@ -215,6 +230,33 @@ enum L10n {
         String.localizedStringWithFormat(NSLocalizedString("removeAccessible", comment: ""), a0)
     }
 
+    static func deleteAccessible(_ a0: String) -> String {
+        String.localizedStringWithFormat(NSLocalizedString("deleteAccessible", comment: ""), a0)
+    }
+
+    static func deleteConfirmTitle(_ a0: String) -> String {
+        String.localizedStringWithFormat(NSLocalizedString("deleteConfirmTitle", comment: ""), a0)
+    }
+
+    static func deleteError(_ a0: String) -> String {
+        String.localizedStringWithFormat(NSLocalizedString("deleteError", comment: ""), a0)
+    }
+
+    /// The confirmation's detail: the non-zero parts of what a delete loses.
+    static func deleteConfirmBody(_ loss: ClosedWork.Loss) -> String {
+        var parts: [String] = []
+        if loss.changedFiles > 0 {
+            parts.append(String.localizedStringWithFormat(NSLocalizedString("deleteConfirmChanges", comment: ""), loss.changedFiles))
+        }
+        if loss.isUnreadable {
+            parts.append(String(localized: "deleteConfirmUnreadable"))
+        }
+        if loss.unmergedCommits > 0 {
+            parts.append(String.localizedStringWithFormat(NSLocalizedString("deleteConfirmCommits", comment: ""), loss.unmergedCommits))
+        }
+        return parts.joined(separator: " ")
+    }
+
     static func warningAccessible(_ a0: String) -> String {
         String.localizedStringWithFormat(NSLocalizedString("warningAccessible", comment: ""), a0)
     }
@@ -245,6 +287,7 @@ enum L10n {
     static let statusWorkingTip = String(localized: "statusWorkingTip")
     static let statusYourTurnTip = String(localized: "statusYourTurnTip")
     static let statusNeedsYouTip = String(localized: "statusNeedsYouTip")
+    static let statusLoopTip = String(localized: "statusLoopTip")
     static let hooksOffTitleNoDetail = String(localized: "hooksOffTitleNoDetail")
     static let hooksOffBody = String(localized: "hooksOffBody")
 
@@ -303,6 +346,37 @@ enum L10n {
     static func feedbackSentFrom(_ details: AppDetails) -> String {
         format("feedbackSentFrom", details.version, details.build, details.macOS)
     }
+
+    // MARK: - Updates
+
+    static let updateErrorNoDMG = String(localized: "updateErrorNoDMG")
+    static let updateErrorNoApp = String(localized: "updateErrorNoApp")
+    static let updateErrorNotSigned = String(localized: "updateErrorNotSigned")
+    static let updateRetryHint = String(localized: "updateRetryHint")
+    static let updateReleaseHint = String(localized: "updateReleaseHint")
+    static let checkForUpdates = String(localized: "checkForUpdates")
+    static let updateNow = String(localized: "updateNow")
+    static let updateLater = String(localized: "updateLater")
+    static let updateCheckFailed = String(localized: "updateCheckFailed")
+    static let updateFailed = String(localized: "updateFailed")
+    static let updateMoveTitle = String(localized: "updateMoveTitle")
+    static let updateMoveBody = String(localized: "updateMoveBody")
+    static let updateProgressBody = String(localized: "updateProgressBody")
+    static let updateDownloadProgressLabel = String(localized: "updateDownloadProgressLabel")
+    static let updateCheckingProgressLabel = String(localized: "updateCheckingProgressLabel")
+
+    static func updateAvailableTitle(_ version: String) -> String { format("updateAvailableTitle", version) }
+    static func updateAvailableBody(_ version: String) -> String { format("updateAvailableBody", version) }
+    static func updateNewest(_ version: String) -> String { format("updateNewest", version) }
+    static func updateReadyTitle(_ version: String) -> String { format("updateReadyTitle", version) }
+    static func updateReadyBody(_ version: String) -> String { format("updateReadyBody", version) }
+    static func updateDownloadingTitle(_ version: String) -> String { format("updateDownloadingTitle", version) }
+    static func updateCheckingTitle(_ version: String) -> String { format("updateCheckingTitle", version) }
+    static func quitAlertUpdateNote(_ version: String) -> String { format("quitAlertUpdateNote", version) }
+
+    static func updateErrorVersion(found: String, expected: String) -> String { format("updateErrorVersion", found, expected) }
+    static func updateErrorCommand(_ tool: String) -> String { format("updateErrorCommand", tool) }
+    static func updateErrorStatus(_ status: Int) -> String { format("updateErrorStatus", status) }
 
     private static func format(_ key: String, _ arguments: CVarArg...) -> String {
         String(format: NSLocalizedString(key, comment: ""), locale: .current, arguments: arguments)

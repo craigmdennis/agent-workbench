@@ -11,6 +11,7 @@ enum AgentHooks {
         ("PreToolUse", AgentHookEvent.questionTools.sorted().joined(separator: "|")),
         ("PostToolUse", nil), ("PostToolUseFailure", nil),
         ("Notification", "elicitation_dialog|elicitation_url_dialog"),
+        ("SubagentStart", nil), ("SubagentStop", nil),
         ("Stop", nil), ("StopFailure", nil), ("SessionEnd", nil),
     ]
 

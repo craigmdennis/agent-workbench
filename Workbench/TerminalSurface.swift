@@ -77,8 +77,11 @@ final class TerminalSurface: NSView, ObservableObject {
 
     /// Sets the surface's visibility. libghostty's `ghostty_surface_set_occlusion`
     /// takes a *visible* flag: `true` renders, `false` pauses the hidden surface.
+    /// A hidden surface is also `isHidden`: SwiftUI's opacity and hit testing
+    /// do not stop AppKit sending a drop to a transparent surface in another tab.
     func setVisible(_ visible: Bool) {
         shown = visible
+        isHidden = !visible
         guard let surface = ghosttySurface else { return }
         ghostty_surface_set_occlusion(surface, visible)
     }

@@ -12,7 +12,8 @@ enum AgentHookEvent {
         let tool = json["tool_name"] as? String
         // A subagent's events carry its ID (Claude).
         let requester = json["agent_id"] as? String
-        switch json["hook_event_name"] as? String {
+        let event = json["hook_event_name"] as? String
+        switch event {
         case "SessionStart":
             return .sessionStarted
         case "UserPromptSubmit":
@@ -23,10 +24,15 @@ enum AgentHookEvent {
             guard let tool, questionTools.contains(tool) else { return nil }
             return .needsAnswer(message: firstQuestion(json["tool_input"]), requester: requester)
         case "PostToolUse", "PostToolUseFailure":
-            return .toolFinished(requester: requester)
+            let loop = event == "PostToolUse" ? loopChange(tool: tool, input: json["tool_input"], response: json["tool_response"]) : nil
+            return .toolFinished(requester: requester, loop: loop)
         case "Notification":
             guard let type = json["notification_type"] as? String, inputNotifications.contains(type) else { return nil }
             return .needsAnswer(message: json["message"] as? String, requester: requester)
+        case "SubagentStart":
+            return requester.map(AgentSignal.subagentStarted)
+        case "SubagentStop":
+            return requester.map(AgentSignal.subagentStopped)
         case "Stop", "StopFailure":
             // `StopFailure` puts the API error's text in the last message.
             return .turnEnded(lastMessage: json["last_assistant_message"] as? String)
@@ -36,7 +42,25 @@ enum AgentHookEvent {
             // `/clear` ends one session and starts the next in the same agent.
             return json["reason"] as? String == "clear" ? nil : .sessionEnded
         default:
-            // `SubagentStop` never ends the parent's turn.
+            return nil
+        }
+    }
+
+    /// A `/loop` starting or stopping: a recurring `CronCreate` job (a loop
+    /// with an interval), its `CronDelete`, or a `ScheduleWakeup` (a loop
+    /// without one). A one-shot `CronCreate` is a reminder, not a loop.
+    private static func loopChange(tool: String?, input: Any?, response: Any?) -> LoopChange? {
+        let input = input as? [String: Any]
+        let response = response as? [String: Any]
+        switch tool {
+        case "ScheduleWakeup":
+            return input?["stop"] as? Bool == true ? .wakeupStopped : .wakeupScheduled
+        case "CronCreate":
+            guard response?["recurring"] as? Bool == true, let id = response?["id"] as? String else { return nil }
+            return .jobCreated(id)
+        case "CronDelete":
+            return (input?["id"] as? String).map(LoopChange.jobDeleted)
+        default:
             return nil
         }
     }

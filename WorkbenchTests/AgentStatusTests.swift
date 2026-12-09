@@ -137,6 +137,40 @@ struct AgentStatusTests {
         #expect(AgentStatusMachine.apply(.turnEnded(lastMessage: nil), to: working).1 == .turnEnded(lastMessage: nil))
     }
 
+    @Test func `A Stop while subagents run works on until the last one stops, then notifies`() throws {
+        var running = status(.working)
+        running.subagents = ["a1", "a2"]
+        let (stopped, notice) = AgentStatusMachine.apply(.turnEnded(lastMessage: "Done."), to: running, now: later)
+        #expect(stopped?.activity == .working)
+        #expect(notice == nil)
+        // The progress report clears as the agent idles: its subagents still work.
+        let (cleared, _) = AgentStatusMachine.apply(.progressCleared, to: try #require(stopped), now: later)
+        #expect(cleared?.activity == .working)
+        let (one, _) = AgentStatusMachine.apply(.subagentStopped("a1"), to: try #require(cleared), now: later)
+        #expect(one?.activity == .working)
+        let (last, ended) = AgentStatusMachine.apply(.subagentStopped("a2"), to: try #require(one), now: later)
+        #expect(last?.activity == .yourTurn)
+        #expect(ended == .turnEnded(lastMessage: "Done."))
+    }
+
+    @Test func `A subagent that stops during the turn leaves it working`() throws {
+        let (started, _) = AgentStatusMachine.apply(.subagentStarted("a1"), to: status(.working), now: later)
+        let (stopped, notice) = AgentStatusMachine.apply(.subagentStopped("a1"), to: try #require(started), now: later)
+        #expect(stopped?.activity == .working)
+        #expect(stopped?.subagents.isEmpty == true)
+        #expect(notice == nil)
+    }
+
+    @Test func `A prompt while subagents run drops the waiting Stop`() throws {
+        var waiting = status(.working)
+        waiting.subagents = ["a1"]
+        waiting.deferredStop = .turnEnded(lastMessage: nil)
+        let (prompted, _) = AgentStatusMachine.apply(.promptSubmitted, to: waiting, now: later)
+        let (stopped, notice) = AgentStatusMachine.apply(.subagentStopped("a1"), to: try #require(prompted), now: later)
+        #expect(stopped?.activity == .working)
+        #expect(notice == nil)
+    }
+
     // MARK: - Agents with no hooks
 
     @Test func `A fallback bell ends each turn and notifies each time`() {
@@ -185,9 +219,54 @@ struct AgentStatusTests {
         #expect(signal(#"{"hook_event_name":"Stop","last_assistant_message":"Done."}"#) == .turnEnded(lastMessage: "Done."))
         #expect(signal(#"{"hook_event_name":"StopFailure","error":"rate_limit","last_assistant_message":"Rate limited"}"#)
                 == .turnEnded(lastMessage: "Rate limited"))
+        #expect(signal(#"{"hook_event_name":"SubagentStart","agent_id":"a1","agent_type":"Explore"}"#) == .subagentStarted("a1"))
+        #expect(signal(#"{"hook_event_name":"SubagentStop","agent_id":"a1"}"#) == .subagentStopped("a1"))
         #expect(signal(#"{"hook_event_name":"SubagentStop"}"#) == nil)
         #expect(signal(#"{"hook_event_name":"SessionEnd","reason":"prompt_input_exit"}"#) == .sessionEnded)
         #expect(signal(#"{"hook_event_name":"SessionEnd","reason":"clear"}"#) == nil)
+    }
+
+    @Test func `Claude's loop tools map to loop changes`() {
+        #expect(signal(#"{"hook_event_name":"PostToolUse","tool_name":"CronCreate","tool_input":{"cron":"*/5 * * * *","prompt":"x"},"tool_response":{"id":"78dec945","recurring":true}}"#)
+                == .toolFinished(requester: nil, loop: .jobCreated("78dec945")))
+        #expect(signal(#"{"hook_event_name":"PostToolUse","tool_name":"CronCreate","tool_response":{"id":"r1","recurring":false}}"#)
+                == .toolFinished(requester: nil))
+        #expect(signal(#"{"hook_event_name":"PostToolUse","tool_name":"CronDelete","tool_input":{"id":"78dec945"}}"#)
+                == .toolFinished(requester: nil, loop: .jobDeleted("78dec945")))
+        #expect(signal(#"{"hook_event_name":"PostToolUse","tool_name":"ScheduleWakeup","tool_input":{"delaySeconds":1200}}"#)
+                == .toolFinished(requester: nil, loop: .wakeupScheduled))
+        #expect(signal(#"{"hook_event_name":"PostToolUse","tool_name":"ScheduleWakeup","tool_input":{"stop":true}}"#)
+                == .toolFinished(requester: nil, loop: .wakeupStopped))
+        #expect(signal(#"{"hook_event_name":"PostToolUseFailure","tool_name":"ScheduleWakeup","tool_input":{}}"#)
+                == .toolFinished(requester: nil))
+    }
+
+    @Test func `A cron loop runs until its job is deleted`() throws {
+        let created = try #require(AgentStatusMachine.apply(.toolFinished(requester: nil, loop: .jobCreated("j")), to: status(.working)).0)
+        let ended = try #require(AgentStatusMachine.apply(.turnEnded(lastMessage: nil), to: created).0)
+        #expect(ended.isLooping)
+        let deleted = try #require(AgentStatusMachine.apply(.toolFinished(requester: nil, loop: .jobDeleted("j")), to: ended).0)
+        #expect(!deleted.isLooping)
+    }
+
+    @Test func `A wakeup loop runs while each turn schedules the next`() throws {
+        var current = status(.working)
+        current = try #require(AgentStatusMachine.apply(.toolFinished(requester: nil, loop: .wakeupScheduled), to: current).0)
+        current = try #require(AgentStatusMachine.apply(.turnEnded(lastMessage: nil), to: current).0)
+        #expect(current.isLooping)
+        // The wakeup fires; the turn works and schedules again.
+        current = try #require(AgentStatusMachine.apply(.promptSubmitted, to: current).0)
+        #expect(current.isLooping)
+        current = try #require(AgentStatusMachine.apply(.toolFinished(requester: nil, loop: .wakeupScheduled), to: current).0)
+        current = try #require(AgentStatusMachine.apply(.turnEnded(lastMessage: nil), to: current).0)
+        #expect(current.isLooping)
+        // A turn that schedules nothing ends the loop.
+        current = try #require(AgentStatusMachine.apply(.turnEnded(lastMessage: nil), to: current).0)
+        #expect(!current.isLooping)
+        // `stop: true` ends it at once.
+        current = try #require(AgentStatusMachine.apply(.toolFinished(requester: nil, loop: .wakeupScheduled), to: current).0)
+        current = try #require(AgentStatusMachine.apply(.toolFinished(requester: nil, loop: .wakeupStopped), to: current).0)
+        #expect(!current.isLooping)
     }
 
     @Test func `Codex's events map to signals`() {

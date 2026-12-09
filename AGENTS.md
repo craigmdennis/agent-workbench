@@ -53,11 +53,28 @@ Make a release only on request.
    ```
 
 5. Check that the built app reports the version: `/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" .build-release/Build/Products/Release/Workbench.app/Contents/Info.plist`.
-6. Compress the app with `ditto -c -k --keepParent .build-release/Build/Products/Release/Workbench.app Workbench-X.Y.Z.zip`. `ditto` keeps the bundle's symbolic links and extended attributes, which `zip` loses.
-7. Create the release from the existing tag and upload the archive: `gh release create vX.Y.Z Workbench-X.Y.Z.zip --verify-tag --title "Workbench X.Y.Z" --notes-file <notes>`.
+6. Notarize the app, then staple the notarization ticket to it:
 
-Release notes list the changes since the previous release as a bulleted list, link each pull request, and end with the install note below. A version before 1.0.0 is marked with `--prerelease`.
+   ```sh
+   ditto -c -k --keepParent .build-release/Build/Products/Release/Workbench.app Workbench-notarize.zip
+   xcrun notarytool submit Workbench-notarize.zip --keychain-profile workbench-notary --wait
+   xcrun stapler staple .build-release/Build/Products/Release/Workbench.app
+   ```
 
-The app is signed ad hoc and is not notarized. The install note states that macOS blocks the first launch, and that the first launch needs Control-click, then Open, on `Workbench.app`.
+   If the status is `Invalid`, read the reasons with `xcrun notarytool log <submission ID> --keychain-profile workbench-notary`. Delete `Workbench-notarize.zip` after stapling.
+7. Check that Gatekeeper accepts the app: `spctl -a -vvv -t exec .build-release/Build/Products/Release/Workbench.app` reports `accepted` and `source=Notarized Developer ID`.
+8. Make the signed DMG from the stapled app: `sh Packaging/make-dmg.sh .build-release/Build/Products/Release/Workbench.app Workbench-X.Y.Z.dmg`. The script renders the window background, installs `dmgbuild` and its dependencies at the versions and hashes in `Packaging/dmgbuild-requirements.txt`, builds the DMG, and signs it. Open the DMG and check the window in light and dark mode.
+9. Notarize the DMG, then staple the ticket to it:
+
+   ```sh
+   xcrun notarytool submit Workbench-X.Y.Z.dmg --keychain-profile workbench-notary --wait
+   xcrun stapler staple Workbench-X.Y.Z.dmg
+   ```
+
+10. Create the release from the existing tag and upload the DMG: `gh release create vX.Y.Z Workbench-X.Y.Z.dmg --verify-tag --title "Workbench X.Y.Z" --notes-file <notes>`.
+
+Release notes list the changes since the previous release as a bulleted list and link each pull request. A version before 1.0.0 is marked with `--prerelease`.
+
+The Release configuration signs with the Developer ID Application certificate of Tungsten Design AB (team `C56P94M635`), with hardened runtime and a secure timestamp. The certificate and its private key are in the login keychain of the Mac that makes the release. The keychain profile `workbench-notary` holds the notarization credentials of the team's Account Holder. Only the Account Holder can create a Developer ID certificate, on developer.apple.com: Xcode 27.2 shows the Account Holder as Admin and refuses.
 
 A tag is never moved, deleted or reused. A defect in a release is fixed in a new `PATCH` release.

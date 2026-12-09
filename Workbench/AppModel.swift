@@ -55,6 +55,7 @@ struct AppInitialState {
     var presentPicker: Bool = false
     var duplicateToPresent: DuplicateAlert? = nil
     var persistsStore = true                           // fixtures never overwrite the user's store
+    var removesMergedWork = true                       // a unit test run never deletes the user's worktrees
     var sessions = ClaudeSessions.standard             // fixtures: a temporary session folder
     var closedWorkMessages: [String: ClosedWorkMessage] = [:]   // C4, C6 to C8 fixtures
     var agentStatus: [UUID: AgentStatus] = [:]          // A1 to A6, N1 to N4 fixtures
@@ -74,6 +75,7 @@ struct AppInitialState {
         if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
             initial.codexHooksURL = FileManager.default.temporaryDirectory.appendingPathComponent("WorkbenchTestCodex/hooks.json")
             initial.asksNotificationPermission = false
+            initial.removesMergedWork = false
         } else if !UserDefaults.standard.bool(forKey: WorktreeMigration.doneKey) {
             // Once, before any terminal starts. Each build has its own defaults and its own store.
             let loaded = initial.store
@@ -194,6 +196,7 @@ final class AppModel: GhosttyRuntimeDelegate {
     private let feedbackOnStart: FeedbackDraft?
     private let renameOnStart: UUID?
     private let persistsStore: Bool
+    private let removesMergedWork: Bool
     @ObservationIgnored private var didStart = false
 
     init(initial: AppInitialState) {
@@ -211,6 +214,7 @@ final class AppModel: GhosttyRuntimeDelegate {
         self.feedbackOnStart = initial.feedback
         self.renameOnStart = initial.renamingTab
         self.persistsStore = initial.persistsStore
+        self.removesMergedWork = initial.removesMergedWork
         self.sessions = initial.sessions
         self.closedWorkMessages = initial.closedWorkMessages
         self.agentStatus = initial.agentStatus
@@ -701,15 +705,8 @@ final class AppModel: GhosttyRuntimeDelegate {
             store.addClosedTab(ClosedTab(name: tab.name, folderPath: folder, branch: tab.branch, kind: kind,
                                          sessionID: sessionID, claudeTitle: tab.claudeTitle), to: project.id)
         }
-        var finished: (folder: String, branch: String, root: String)?
         if let tab = store.tab(tabID), tab.kind == .worktree, let branch = tab.branch {
             store.restoreClosedWork(branch: branch, in: project.id)
-            // A Closed work row for a session in the folder keeps the folder (issue 15).
-            if let folder = tab.folderPath, let root = repositoryRoots[project.id], !root.isEmpty,
-               !store.allTabs.contains(where: { $0.id != tabID && $0.branch == branch }),
-               !project.closedTabs.contains(where: { $0.folderPath == folder }) {
-                finished = (folder, branch, root)
-            }
         }
         closeAlert = nil
         if renamingTabID == tabID { renamingTabID = nil }
@@ -722,18 +719,10 @@ final class AppModel: GhosttyRuntimeDelegate {
         resumeOffers.removeValue(forKey: tabID)
         unnamedTabs.removeValue(forKey: tabID)
         store.closeTab(tabID)
+        // Issue 10: the refresh moves a merged worktree with no changes to the Trash.
         refreshClosedWork(of: project.id)
         applySelection()
         persist()
-        // Issue 10: a merged worktree with no changes goes to the Trash.
-        if let finished {
-            Task { [weak self] in
-                let removed = await Task.detached {
-                    ClosedWork.removeIfMerged(folder: finished.folder, branch: finished.branch, root: finished.root)
-                }.value
-                if removed { self?.refreshClosedWork(of: project.id) }
-            }
-        }
     }
 
     // MARK: - S2 / adding a project
@@ -805,8 +794,9 @@ final class AppModel: GhosttyRuntimeDelegate {
 
     // MARK: - Closed work (C1 to C5, C8, C9)
 
-    /// Lists the project's Closed work again, off the main actor. The list may
-    /// fill in after the tab shows; only the latest answer is kept.
+    /// Removes merged worktrees, then lists the project's Closed work again,
+    /// off the main actor. The list may fill in after the tab shows; only the
+    /// latest answer is kept.
     func refreshClosedWork(of projectID: UUID) {
         guard let project = store.projects.first(where: { $0.id == projectID }) else { return }
         let context = ClosedWork.Context(projectFolder: project.folderPath,
@@ -815,8 +805,18 @@ final class AppModel: GhosttyRuntimeDelegate {
                                          sessions: sessions)
         let generation = closedWorkGeneration[projectID, default: 0] + 1
         closedWorkGeneration[projectID] = generation
+        let removesMerged = removesMergedWork
+        let kept = store.projects.flatMap { [$0.folderPath] + $0.closedTabs.map(\.folderPath) }
         Task { [weak self] in
-            let items = await Task.detached { ClosedWork.list(context) }.value
+            let items = await Task.detached {
+                if removesMerged {
+                    // Workbench and Workbench Beta keep separate stores: the other build's tabs count too.
+                    var cleanup = context
+                    cleanup.keptFolders = kept + ProjectPersistence.folders(inStoreAt: ProjectPersistence.otherBuildProjectsURL)
+                    ClosedWork.removeMergedWorktrees(cleanup)
+                }
+                return ClosedWork.list(context)
+            }.value
             guard let self, self.closedWorkGeneration[projectID] == generation else { return }
             self.closedWork[projectID] = items
         }
@@ -894,13 +894,52 @@ final class AppModel: GhosttyRuntimeDelegate {
         refreshClosedWork(of: project.id)
     }
 
-    /// C5 Remove: the row leaves the list and stays off it after a relaunch.
-    /// No folder, worktree or branch is touched (decision 63).
+    /// C5 Remove. Workbench's own work is deleted from disk, after a
+    /// confirmation when changes or unmerged commits would be lost. Any other
+    /// row leaves the list and stays off it after a relaunch, and nothing on
+    /// disk changes (decision 63).
     func remove(_ item: ClosedWorkItem, from projectID: UUID) {
-        store.removeClosedWork(item, from: projectID)
+        guard item.isOwnWork, let folder = store.projects.first(where: { $0.id == projectID })?.folderPath else {
+            store.removeClosedWork(item, from: projectID)
+            closedWorkMessages[item.id] = nil
+            persist()
+            refreshClosedWork(of: projectID)
+            return
+        }
+        closedWorkMessages[item.id] = .busy
+        Task { [weak self] in
+            let loss = await Task.detached { Git.repositoryRoot(of: folder).map { ClosedWork.loss(of: item, root: $0) } }.value
+            guard let self else { return }
+            if loss?.isEmpty ?? true {
+                self.confirmDelete(item, from: projectID)
+            } else if let loss {
+                self.closedWorkMessages[item.id] = .confirmDelete(loss)
+            }
+        }
+    }
+
+    /// Deletes the row's work: the worktree folder to the Trash, then the branch.
+    func confirmDelete(_ item: ClosedWorkItem, from projectID: UUID) {
+        guard let folder = store.projects.first(where: { $0.id == projectID })?.folderPath else { return }
+        closedWorkMessages[item.id] = .busy
+        Task { [weak self] in
+            let result = await Task.detached { () -> Result<Void, GitFailure> in
+                guard let root = Git.repositoryRoot(of: folder) else { return .failure(GitFailure(message: "")) }
+                return ClosedWork.delete(item, root: root)
+            }.value
+            guard let self else { return }
+            switch result {
+            case .success:
+                self.closedWorkMessages[item.id] = nil
+                self.refreshClosedWork(of: projectID)
+            case .failure(let failure):
+                self.closedWorkMessages[item.id] = .deleteFailed(failure.message)
+            }
+        }
+    }
+
+    func cancelDelete(_ item: ClosedWorkItem) {
         closedWorkMessages[item.id] = nil
-        persist()
-        refreshClosedWork(of: projectID)
     }
 
     // MARK: - C10 / relaunched Claude tabs

@@ -1,5 +1,6 @@
 import Foundation
 import AppKit
+import UniformTypeIdentifiers
 import GhosttyKit
 
 @MainActor
@@ -213,11 +214,84 @@ final class GhosttyRuntime {
         case GHOSTTY_ACTION_PROGRESS_REPORT:
             return forward(.progress(active: action.action.progress_report.state != GHOSTTY_PROGRESS_STATE_REMOVE), from: target)
 
+        case GHOSTTY_ACTION_OPEN_URL:
+            // The string is only valid during this call, so copy it before the hop to the main actor.
+            let link = action.action.open_url
+            guard let text = String(bytes: UnsafeRawBufferPointer(start: link.url, count: Int(link.len)), encoding: .utf8)
+            else { return false }
+            let action = linkAction(text)
+            let confirm = linkNeedsConfirmation(action, osc8: link.kind == GHOSTTY_ACTION_OPEN_URL_KIND_OSC8)
+            let surface = target.tag == GHOSTTY_TARGET_SURFACE ? target.target.surface : nil
+            Task { @MainActor in
+                let window = surface.flatMap { surfaceView(from: ghostty_surface_userdata($0))?.window }
+                LinkConfirmation.perform(action, confirm: confirm, window: window ?? NSApp.keyWindow)
+            }
+            return true
+
         case GHOSTTY_ACTION_SET_TITLE:
             return false
 
         default:
             return false
+        }
+    }
+
+    /// The URL a clicked link opens. A link with no scheme is a file path, as in Ghostty's app.
+    nonisolated static func linkURL(_ text: String) -> URL {
+        URL(string: text).flatMap { $0.scheme == nil ? nil : $0 }
+            ?? URL(fileURLWithPath: NSString(string: text).standardizingPath)
+    }
+
+    enum LinkAction: Equatable { case open(URL), reveal(URL), ignore }
+
+    /// File types a click opens. A file of any other type is revealed in Finder.
+    nonisolated private static let openableTypes: [UTType] = [.text, .image, .pdf, .audiovisualContent]
+    /// Types that run code, or open an app that acts on the file, though they conform to an
+    /// openable type. Any app can declare an XML type, such as a profile or a Java app.
+    nonisolated private static let launchingTypes: [UTType] = [
+        .script, .executable, .html, .application, .xml, .contact, .calendarEvent,
+    ]
+    /// Extensions that launch something, checked as well, since an installed app sets an extension's type.
+    nonisolated private static let launchingExtensions: Set<String> = [
+        "command", "tool", "terminal", "webloc", "inetloc", "fileloc", "url", "rdp", "vnc", "ovpn",
+        "mobileconfig", "jnlp", "ics", "vcf", "m3u", "m3u8", "pls",
+    ]
+
+    /// What a click on a link does. Terminal output sets a link's target, and an OSC 8 link
+    /// can show text that differs from its target, so a link never launches anything:
+    /// web and mail links open, a folder or a text, image, PDF or media file opens, any
+    /// other file is revealed in Finder, and any other scheme is ignored.
+    nonisolated static func linkAction(_ text: String) -> LinkAction {
+        let url = linkURL(text)
+        switch url.scheme?.lowercased() {
+        case "http", "https", "mailto":
+            return .open(url)
+        case "file":
+            let file = url.resolvingSymlinksInPath()
+            let values = try? file.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey, .isExecutableKey])
+            if values?.isDirectory == true {
+                return values?.isPackage == true ? .reveal(file) : .open(file)
+            }
+            guard values?.isExecutable != true,
+                  !launchingExtensions.contains(file.pathExtension.lowercased()),
+                  let type = UTType(filenameExtension: file.pathExtension),
+                  openableTypes.contains(where: type.conforms(to:)),
+                  !launchingTypes.contains(where: type.conforms(to:))
+            else { return .reveal(file) }
+            return .open(file)
+        default:
+            return .ignore
+        }
+    }
+
+    /// Whether a click asks first. A web link Ghostty found in the visible text opens at once.
+    /// An OSC 8 link asks, since terminal output sets its target and Workbench cannot read
+    /// its visible text, and so does every link that is not an http or https link.
+    nonisolated static func linkNeedsConfirmation(_ action: LinkAction, osc8: Bool) -> Bool {
+        switch action {
+        case .ignore: return false
+        case .reveal: return true
+        case .open(let url): return osc8 || !["http", "https"].contains(url.scheme?.lowercased() ?? "")
         }
     }
 

@@ -44,7 +44,11 @@ enum AgentSignal: Equatable, Sendable {
     /// A question, a plan to approve or an MCP server's input request.
     case needsAnswer(message: String?, requester: String?)
     /// A tool ended: the agent works again after a permission or a question.
-    case toolFinished(requester: String?)
+    /// `loop` is set when the tool started or stopped a `/loop`.
+    case toolFinished(requester: String?, loop: LoopChange? = nil)
+    /// A subagent started or stopped (Claude's `SubagentStart`, `SubagentStop`).
+    case subagentStarted(String)
+    case subagentStopped(String)
     /// `Stop`, `StopFailure`, or a fallback agent's bell or desktop notification.
     case turnEnded(lastMessage: String?)
     /// The user interrupted the turn (Codex's `Interrupt`).
@@ -54,6 +58,14 @@ enum AgentSignal: Equatable, Sendable {
     /// The terminal's progress report (OSC 9;4) started or cleared.
     case progressStarted
     case progressCleared
+}
+
+/// A `/loop` starting or stopping, read from the tool that did it.
+enum LoopChange: Equatable, Sendable {
+    case jobCreated(String)
+    case jobDeleted(String)
+    case wakeupScheduled
+    case wakeupStopped
 }
 
 /// What a transition asks the user to hear about, before the rule for when
@@ -80,6 +92,20 @@ struct AgentStatus: Equatable, Sendable {
     /// Whether this turn's end has notified: a `Stop` that arrives after the
     /// progress report cleared still notifies, and only once.
     var turnNotified = false
+    /// The subagents that started and have not stopped.
+    var subagents: Set<String> = []
+    /// The agent's `Stop` while subagents ran: the tab works on, and the
+    /// turn ends when the last subagent stops.
+    var deferredStop: AgentSignal?
+    /// The recurring `CronCreate` jobs no `CronDelete` removed: `/loop` with an interval.
+    var loopJobs: Set<String> = []
+    /// `/loop` without an interval: the last turn scheduled its next wakeup.
+    var wakeupScheduled = false
+    /// The turn in progress called `ScheduleWakeup`.
+    var wakeupThisTurn = false
+
+    /// A loop runs in the session: the tab shows it.
+    var isLooping: Bool { !loopJobs.isEmpty || wakeupScheduled }
 
     init(agent: AgentIdentity, pid: pid_t, hasHooks: Bool, activity: AgentActivity? = nil, since: Date = .now,
          requester: String? = nil) {
@@ -104,8 +130,19 @@ enum AgentStatusMachine {
             return (next, nil)
 
         case .promptSubmitted:
+            next.deferredStop = nil
             next.becomeWorking(now)
             return (next, nil)
+
+        case .subagentStarted(let id):
+            next.subagents.insert(id)
+            return (next, nil)
+
+        case .subagentStopped(let id):
+            next.subagents.remove(id)
+            guard next.subagents.isEmpty, let stop = next.deferredStop else { return (next, nil) }
+            next.deferredStop = nil
+            return apply(stop, to: next, now: now)
 
         case .needsPermission(let tool, let requester):
             next.activity = .needsYou
@@ -117,7 +154,8 @@ enum AgentStatusMachine {
             next.requester = requester
             return (next, before == .needsYou ? nil : .needsYou(message: message, tool: nil))
 
-        case .toolFinished(let requester):
+        case .toolFinished(let requester, let loop):
+            if let loop { next.apply(loop) }
             // Only the tool that asked ends needs you: another subagent's
             // tools run on while the question stays on screen.
             guard before == .needsYou, requester == status.requester else { return (next, nil) }
@@ -125,8 +163,18 @@ enum AgentStatusMachine {
             return (next, nil)
 
         case .turnEnded(let lastMessage):
-            // A turn that ends while background subagents run is your turn (decision 97).
+            // A turn that ends while subagents run works on until the last
+            // one stops. A subagent that needs you stays needs you.
+            guard status.subagents.isEmpty else {
+                next.deferredStop = signal
+                if before != .needsYou { next.becomeWorking(now) }
+                return (next, nil)
+            }
             next.activity = .yourTurn
+            // A dynamic loop goes on only while each turn schedules the next wakeup.
+            // shortcut: a turn the user prompts mid-loop clears the glyph though its wakeup may still fire; read the wakeup's fire time if that matters.
+            next.wakeupScheduled = status.wakeupThisTurn
+            next.wakeupThisTurn = false
             // An agent with no hooks sends nothing between turns, so each of
             // its bells ends a turn; repeats replace one notification.
             guard !status.turnNotified || !status.hasHooks else { return (next, nil) }
@@ -156,8 +204,9 @@ enum AgentStatusMachine {
             // permission fire no `Stop` (feasibility 2), but Claude sets its
             // progress report again for a moment and clears it, which ends the
             // turn here, from working. The user ended it, so it does not
-            // notify. An agent with no hooks has ended its turn.
-            guard before == .working else { return (next, nil) }
+            // notify. An agent with no hooks has ended its turn. While the
+            // agent waits on its subagents, they still work.
+            guard before == .working, status.deferredStop == nil else { return (next, nil) }
             next.activity = .yourTurn
             guard !status.hasHooks, !status.turnNotified else { return (next, nil) }
             next.turnNotified = true
@@ -167,6 +216,15 @@ enum AgentStatusMachine {
 }
 
 private extension AgentStatus {
+    mutating func apply(_ loop: LoopChange) {
+        switch loop {
+        case .jobCreated(let id): loopJobs.insert(id)
+        case .jobDeleted(let id): loopJobs.remove(id)
+        case .wakeupScheduled: wakeupScheduled = true; wakeupThisTurn = true
+        case .wakeupStopped: wakeupScheduled = false; wakeupThisTurn = false
+        }
+    }
+
     mutating func becomeWorking(_ now: Date) {
         if activity != .working {
             since = now

@@ -228,10 +228,12 @@ enum FixtureFactory {
             initial.store = store(project(repo, tabs: [tab]))
 
         case .a6:
-            // Two arcs out of step, a ring, the selected tab's blue dot over the accent line, and a terminal.
+            // Two arcs out of step, a ring with the loop symbol, the selected tab's blue dot over the accent line, and a terminal.
             let one = agentTab("add-steer-button", .claude, .working, since: 0.2, repo: repo, into: &initial)
             let two = agentTab("fix-sidebar", .codex, .working, since: 0.55, repo: repo, into: &initial)
             let three = agentTab("release-notes", .claude, .yourTurn, repo: repo, into: &initial)
+            // Between a loop's runs: the ring and the loop symbol.
+            initial.agentStatus[three.id]?.loopJobs = ["fixture"]
             let four = agentTab("approval-copy", .claude, .needsYou, repo: repo, into: &initial)
             let five = worktreeTab("terminal", agent: .terminal, repo: repo)
             initial.store = store(project(repo, tabs: [one, two, three, four, five], selected: four.id))
