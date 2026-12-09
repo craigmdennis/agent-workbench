@@ -75,6 +75,11 @@ enum Git {
         return result.succeeded && !result.output.isEmpty ? result.output : nil
     }
 
+    /// Whether the repository has a commit: a worktree needs one to start from.
+    static func hasCommits(in folder: String) -> Bool {
+        run(["rev-parse", "--verify", "--quiet", "HEAD^{commit}"], in: folder).succeeded
+    }
+
     /// `folder` relative to `root`, with no leading slash; empty when they are the same folder.
     static func relativePath(of folder: String, in root: String) -> String {
         let folder = URL(fileURLWithPath: folder).resolvingSymlinksInPath().path
@@ -159,6 +164,10 @@ enum Git {
                 warning = FetchWarning(remote: remote, defaultBranch: base)
             }
         }
+        // A new repository's branch has no commit yet, and git's "invalid reference" does not say so.
+        guard run(["rev-parse", "--verify", "--quiet", "\(start)^{commit}"], in: projectFolder).succeeded else {
+            return .failure(GitFailure(message: "", noCommits: true))
+        }
         let path = WorkNaming.worktreePath(repositoryRoot: projectFolder, name: name)
         excludeWorktreeFolder(in: projectFolder)
         // --no-track: the new branch must not pull from, or push to, the default branch.
@@ -171,6 +180,8 @@ enum Git {
 struct GitFailure: Error, Equatable, Sendable {
     /// git's message; empty when git returned none.
     let message: String
+    /// The repository has no commit for a worktree to start from.
+    var noCommits = false
 }
 
 /// Finds an agent's command the way the user's own shell does (S15).

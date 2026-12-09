@@ -63,11 +63,11 @@ private struct ClosedWorkRow: View {
                             KindBadge(kind: badgeKind, branch: item.branch)
                                 .fixedSize()
                         }
-                        if let prompt = item.session?.firstPrompt {
-                            Text(prompt)
+                        if let text = item.session?.recap ?? item.session?.firstPrompt {
+                            Text(text)
                                 .foregroundStyle(Theme.Palette.text)
-                                .lineLimit(1)
-                                .help(prompt)
+                                .lineLimit(2)
+                                .help(text)
                         }
                         RowMeta(item: item)
                     }
@@ -87,7 +87,8 @@ private struct ClosedWorkRow: View {
         switch item.kind {
         case .worktree: .worktree
         case .branch, .missingWorktree: .branch
-        case .mainCheckout: .mainCheckout
+        // A worktree's earlier session, replaced by `/clear` or a new session, is a stored row (issue 15).
+        case .mainCheckout: item.storedKind == .worktree ? .worktree : .mainCheckout
         case .folder: .folder
         }
     }
@@ -213,9 +214,9 @@ private struct ClosedWorkRow: View {
     }
 }
 
-/// The height of a row with all three lines: the name with a badge, the first
-/// prompt and the meta line, in the row's own fonts and spacing. Hidden; it
-/// only sets the height.
+/// The height of a row with all three lines: the name with a badge, two lines
+/// of Claude's recap or the first prompt, and the meta line, in the row's own fonts and spacing. Hidden;
+/// it only sets the height.
 private struct RowHeight: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.rowLines) {
@@ -223,7 +224,7 @@ private struct RowHeight: View {
                 Text(verbatim: " ").font(Theme.Typography.rowTitle)
                 KindBadge(kind: .folder, branch: nil)
             }
-            Text(verbatim: " ")
+            Text(verbatim: " ").lineLimit(2, reservesSpace: true)
             Text(verbatim: " ").font(Theme.Typography.path)
         }
         .hidden()

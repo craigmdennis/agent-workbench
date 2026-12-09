@@ -108,3 +108,20 @@ struct HookMessage: Sendable, Equatable {
         return cwd
     }
 }
+
+/// An agent's request for a new tab, sent by `workbench.sh open-tab`: a first
+/// line with the asking tab and `open-tab`, then the handoff text unchanged.
+struct OpenTabRequest: Sendable, Equatable {
+    let tabID: UUID
+    let text: String
+
+    init?(_ data: Data) {
+        guard let newline = data.firstIndex(of: UInt8(ascii: "\n")) else { return nil }
+        let fields = String(decoding: data[..<newline], as: UTF8.self).split(separator: " ")
+        guard fields.count == 2, fields[1] == "open-tab", let tabID = UUID(uuidString: String(fields[0])) else {
+            return nil
+        }
+        self.tabID = tabID
+        self.text = String(decoding: data[data.index(after: newline)...], as: UTF8.self)
+    }
+}

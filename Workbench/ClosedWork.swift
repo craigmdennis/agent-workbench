@@ -151,8 +151,10 @@ enum ClosedWork {
     /// worktree that the default branch lacks, and the stored rows. The
     /// default branch, the main checkout and removed rows are never listed.
     static func list(_ context: Context) -> [ClosedWorkItem] {
-        var items = context.stored.map { stored in
+        var items: [ClosedWorkItem] = context.stored.compactMap { stored in
             let session = context.sessions.session(id: stored.sessionID, in: stored.folderPath)
+            // A session with no prompt, such as the one `/clear` leaves, holds no work.
+            if let session, session.firstPrompt == nil { return nil }
             // A `/rename` after the tab closed names the row (decision 85).
             let name = ClaudeTitle.resolve(latest: session?.customTitle, seen: stored.claudeTitle, name: stored.name)
                 .name
@@ -169,7 +171,10 @@ enum ClosedWork {
             )
         }
         if let root = Git.repositoryRoot(of: context.projectFolder) {
-            items += gitItems(root: root, context: context).filter { !context.removed.contains($0.id) }
+            let gitRows = gitItems(root: root, context: context).filter { !context.removed.contains($0.id) }
+            // A worktree row with the same session lists it once, as the worktree row.
+            let gitSessions = Set(gitRows.compactMap(\.session?.id))
+            items = items.filter { $0.session.map { !gitSessions.contains($0.id) } ?? true } + gitRows
         }
         // Newest first; rows with no date last, in listing order.
         return items.enumerated().sorted { a, b in
