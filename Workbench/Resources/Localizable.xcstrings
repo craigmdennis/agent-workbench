@@ -856,6 +856,16 @@
         }
       }
     },
+    "noCommitsLine" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This repository has no commits yet, so work runs in the main checkout. Make a first commit to work in new worktrees."
+          }
+        }
+      }
+    },
     "noGitLine" : {
       "localizations" : {
         "en" : {

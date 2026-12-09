@@ -322,6 +322,8 @@ struct NewWorkTabView: View {
     private static let agents: [TabAgent] = [.claude, .terminal]
 
     private var isGit: Bool { model.isRepository(project) }
+    /// A repository with no commits has no branch for a worktree to start from.
+    private var canCreateWorktree: Bool { model.canCreateWorktree(project) }
     private var draft: NewWorkDraft { model.draft(for: tab.id) }
     private var launching: LaunchProgress? {
         if case .launching(let progress) = model.phase(of: tab) { return progress }
@@ -373,7 +375,7 @@ struct NewWorkTabView: View {
     // warning in its place, sits beside the checkbox.
     @ViewBuilder
     private var location: some View {
-        if isGit {
+        if canCreateWorktree {
             HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.ml) {
                 Toggle(L10n.createWorktree, isOn: worktreeBinding)
                     .toggleStyle(.checkbox)
@@ -388,6 +390,8 @@ struct NewWorkTabView: View {
                     Hint(draft.createWorktree ? L10n.hintWorktree : L10n.hintMainCheckout)
                 }
             }
+        } else if isGit {
+            Hint(L10n.noCommitsLine)
         } else {
             Hint(L10n.noGitLine)
         }
@@ -410,7 +414,7 @@ struct NewWorkTabView: View {
     }
 
     private func tooltip(for agent: TabAgent) -> String {
-        switch (agent, isGit ? (draft.createWorktree ? 0 : 1) : 2) {
+        switch (agent, isGit ? (canCreateWorktree && draft.createWorktree ? 0 : 1) : 2) {
         case (.terminal, 0): L10n.tipTerminalWorktree
         case (.claude, 0): L10n.tipClaudeWorktree
         case (.terminal, 1): L10n.tipTerminalMain

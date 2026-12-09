@@ -72,6 +72,11 @@ enum Git {
         return result.succeeded && !result.output.isEmpty ? result.output : nil
     }
 
+    /// Whether the repository has a commit: a worktree needs one to start from.
+    static func hasCommits(in folder: String) -> Bool {
+        run(["rev-parse", "--verify", "--quiet", "HEAD^{commit}"], in: folder).succeeded
+    }
+
     /// `folder` relative to `root`, with no leading slash; empty when they are the same folder.
     static func relativePath(of folder: String, in root: String) -> String {
         let folder = URL(fileURLWithPath: folder).resolvingSymlinksInPath().path
