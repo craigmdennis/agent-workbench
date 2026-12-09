@@ -146,7 +146,7 @@ enum Theme {
         static let errorBackground = Color.red.opacity(0.12)
         /// Concept `--warn-soft`: behind a warning in a row.
         static let warningBackground = Color.yellow.opacity(0.18)
-        /// Green: an agent session, the working arc and the your-turn ring (A1, A2).
+        /// Green: an agent session and the working arc (A1).
         static let agentColor = NSColor.systemGreen
         static let agent = Color(nsColor: agentColor)
         /// The system blue, never the user's accent: an agent that needs you (A3, rule 14).
@@ -186,11 +186,17 @@ enum Theme {
         static let line = color(light: 0xD9DEE6, dark: 0x272C36)
 
         private static func color(light: Int, dark: Int) -> Color {
-            Color(nsColor: NSColor(name: nil) { appearance in
-                let hex = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light
-                return NSColor(srgbRed: CGFloat(hex >> 16 & 0xFF) / 255, green: CGFloat(hex >> 8 & 0xFF) / 255,
-                               blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
-            })
+            Color(
+                nsColor: NSColor(name: nil) { appearance in
+                    let hex = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light
+                    return NSColor(
+                        srgbRed: CGFloat(hex >> 16 & 0xFF) / 255,
+                        green: CGFloat(hex >> 8 & 0xFF) / 255,
+                        blue: CGFloat(hex & 0xFF) / 255,
+                        alpha: 1
+                    )
+                }
+            )
         }
     }
 
@@ -243,6 +249,7 @@ enum Theme {
         case add = "plus"
         case sidebar = "sidebar.left"
         case close = "xmark"
+        case delete = "trash"
         case rename = "pencil"
         case terminal
         case claude = "asterisk"
@@ -252,6 +259,7 @@ enum Theme {
         case warning = "exclamationmark.triangle.fill"
         case failure = "exclamationmark.octagon.fill"
         case returnKey = "return"
+        case loop = "repeat"
     }
 }
 

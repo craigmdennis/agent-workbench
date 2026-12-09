@@ -1,5 +1,5 @@
-import SwiftUI
 import AppKit
+import SwiftUI
 
 // MARK: - Tab bar (S1, S8, S9, S10, S11)
 
@@ -40,6 +40,38 @@ enum TabBarLayout {
         return min(max(from + Int((translation / step).rounded()), 0), count - 1)
     }
 
+    /// The index a row dragged from `from` by `translation` lands at, for rows
+    /// of different heights with `gap` between them. The row passes a
+    /// neighbour when it has moved past half of that neighbour.
+    static func dropIndex(from: Int, translation: CGFloat, heights: [CGFloat], gap: CGFloat) -> Int {
+        var to = from
+        var passed: CGFloat = 0
+        while translation > 0, to + 1 < heights.count, translation > passed + (heights[to + 1] + gap) / 2 {
+            passed += heights[to + 1] + gap
+            to += 1
+        }
+        while translation < 0, to > 0, -translation > passed + (heights[to - 1] + gap) / 2 {
+            passed += heights[to - 1] + gap
+            to -= 1
+        }
+        return to
+    }
+
+    /// How far a list scrolls in one frame while a dragged row's pointer is at
+    /// `pointerY`: within `zone` of the `top` or `bottom` edge, faster nearer
+    /// the edge, up to `maxStep`. Past the edge it scrolls at `maxStep`.
+    static func autoScrollStep(
+        pointerY: CGFloat,
+        top: CGFloat,
+        bottom: CGFloat,
+        zone: CGFloat,
+        maxStep: CGFloat
+    ) -> CGFloat {
+        if pointerY < top + zone { return -maxStep * min(1, (top + zone - pointerY) / zone) }
+        if pointerY > bottom - zone { return maxStep * min(1, (pointerY - (bottom - zone)) / zone) }
+        return 0
+    }
+
     /// How far the tab at `index` slides aside while another tab is dragged
     /// from `from` to `to`: one step toward the gap the dragged tab left.
     static func slide(index: Int, from: Int, to: Int, step: CGFloat) -> CGFloat {
@@ -76,7 +108,10 @@ struct TabBarView: View {
     /// The dragged tab's start and landing indexes.
     private func dragIndexes(step: CGFloat) -> (from: Int, to: Int)? {
         guard let drag, let from = project.tabs.firstIndex(where: { $0.id == drag.id }) else { return nil }
-        return (from, TabBarLayout.dropIndex(from: from, translation: drag.translation, step: step, count: project.tabs.count))
+        return (
+            from,
+            TabBarLayout.dropIndex(from: from, translation: drag.translation, step: step, count: project.tabs.count)
+        )
     }
 
     /// Chrome's reorder: the dragged tab follows the pointer, the tabs it
@@ -96,26 +131,34 @@ struct TabBarView: View {
     private func tabItem(_ tab: WorkTab, index: Int, width: CGFloat) -> some View {
         let step = width + TabBarLayout.spacing
         let dragged = tab.id == drag?.id
-        let slide: CGFloat = dragIndexes(step: step).map {
-            TabBarLayout.slide(index: index, from: $0.from, to: $0.to, step: step)
-        } ?? 0
+        let slide: CGFloat =
+            dragIndexes(step: step).map {
+                TabBarLayout.slide(index: index, from: $0.from, to: $0.to, step: step)
+            } ?? 0
         let offset: CGFloat = dragged ? (drag?.translation ?? 0) : slide
         let canDrag = project.tabs.count > 1
-        return TabItemView(tab: tab, selected: tab.id == activeTabID, model: model,
-                           width: width, canDrag: canDrag, isDragging: drag != nil, focusedTab: $focusedTab)
-            // The dragged tab covers the tabs it passes.
-            .background { if dragged { Rectangle().fill(Theme.Palette.content) } }
-            .offset(x: offset)
-            .animation(dragged ? nil : Self.motion, value: slide)
-            // The only z-index on a tab: a second one inside `TabItemView` set
-            // the order instead, so a tab dragged right went under the tabs after it.
-            .zIndex(dragged ? 2 : focusedTab == tab.id ? 1 : 0)
-            // A lone tab has nowhere to go: a drag on it moves the window (issue 12).
-            .simultaneousGesture(reorderGesture(tab, step: step), including: canDrag ? .all : .subviews)
-            .probeFrame("tab-\(tab.id.uuidString.prefix(4))")
+        return TabItemView(
+            tab: tab,
+            selected: tab.id == activeTabID,
+            model: model,
+            width: width,
+            canDrag: canDrag,
+            isDragging: drag != nil,
+            focusedTab: $focusedTab
+        )
+        // The dragged tab covers the tabs it passes.
+        .background { if dragged { Rectangle().fill(Theme.Palette.content) } }
+        .offset(x: offset)
+        .animation(dragged ? nil : Self.motion, value: slide)
+        // The only z-index on a tab: a second one inside `TabItemView` set
+        // the order instead, so a tab dragged right went under the tabs after it.
+        .zIndex(dragged ? 2 : focusedTab == tab.id ? 1 : 0)
+        // A lone tab has nowhere to go: a drag on it moves the window (issue 12).
+        .simultaneousGesture(reorderGesture(tab, step: step), including: canDrag ? .all : .subviews)
+        .probeFrame("tab-\(tab.id.uuidString.prefix(4))")
     }
 
-    private static var motion: Animation? {
+    static var motion: Animation? {
         NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? nil : Theme.Motion.tabSlide
     }
 
@@ -127,11 +170,16 @@ struct TabBarView: View {
                 ForEach(Array(project.tabs.enumerated()), id: \.element.id) { index, tab in
                     tabItem(tab, index: index, width: width)
                 }
-                IconButton(symbol: .add, width: TabBarLayout.plusWidth, height: TabBarLayout.plusHeight,
-                           help: L10n.newTab, label: L10n.newTab) { model.addTab() }
-                    .keyboardFocusable(RoundedRectangle(cornerRadius: Theme.Radius.control)) { model.addTab() }
-                    .onTab(model.focusTerminal)
-                    .probeFrame("plus")
+                IconButton(
+                    symbol: .add,
+                    width: TabBarLayout.plusWidth,
+                    height: TabBarLayout.plusHeight,
+                    help: L10n.newTab,
+                    label: L10n.newTab
+                ) { model.addTab() }
+                .keyboardFocusable(RoundedRectangle(cornerRadius: Theme.Radius.control)) { model.addTab() }
+                .onTab(model.focusTerminal)
+                .probeFrame("plus")
             }
             .padding(.leading, TabBarLayout.edge + inset)
             .padding(.trailing, TabBarLayout.edge)
@@ -206,7 +254,17 @@ private struct TabItemView: View {
         HStack(spacing: Theme.Spacing.m) {
             // The agent's status leads the name (spec "Tab status").
             if let status = model.agentStatus[tab.id], let activity = status.activity {
-                StatusIndicator(activity: activity, agent: status.agent, since: status.since, forcesStill: model.stillArcs)
+                StatusIndicator(
+                    activity: activity,
+                    agent: status.agent,
+                    since: status.since,
+                    forcesStill: model.stillArcs
+                )
+            }
+            if model.agentStatus[tab.id]?.isLooping == true {
+                Icon(.loop, scale: .small)
+                    .help(L10n.statusLoopTip)
+                    .accessibilityLabel(L10n.statusLoopTip)
             }
             // The field takes the name's place exactly; the buttons stay (decision 49).
             Group {
@@ -271,8 +329,10 @@ private struct TabItemView: View {
         // Delete closes it, asking first when S11 does.
         // The tab fills the title bar row, so its ring draws just inside the
         // tab's frame, where neither the row nor a neighbour can cut it (decision 48).
-        .focusRing(RoundedRectangle(cornerRadius: Theme.Radius.control).inset(by: Theme.Focus.outset),
-                   isFocusable: !isRenaming)
+        .focusRing(
+            RoundedRectangle(cornerRadius: Theme.Radius.control).inset(by: Theme.Focus.outset),
+            isFocusable: !isRenaming
+        )
         .focused(focusedTab, equals: tab.id)
         // While the name is edited, these keys belong to the field.
         .onKeyPress(.return) {
@@ -317,6 +377,8 @@ struct NewWorkTabView: View {
     private static let agents: [TabAgent] = [.claude, .terminal]
 
     private var isGit: Bool { model.isRepository(project) }
+    /// A repository with no commits has no branch for a worktree to start from.
+    private var canCreateWorktree: Bool { model.canCreateWorktree(project) }
     private var draft: NewWorkDraft { model.draft(for: tab.id) }
     private var launching: LaunchProgress? {
         if case .launching(let progress) = model.phase(of: tab) { return progress }
@@ -336,7 +398,7 @@ struct NewWorkTabView: View {
                 PromptField(text: promptBinding, isEditing: $promptEditing) {
                     model.launch(tabID: tab.id, agent: Self.agents[0])
                 }
-                    .probeFrame("prompt")
+                .probeFrame("prompt")
 
                 location
 
@@ -361,14 +423,17 @@ struct NewWorkTabView: View {
     }
 
     private var worktreeBinding: Binding<Bool> {
-        Binding(get: { draft.createWorktree }, set: { model.drafts[tab.id, default: NewWorkDraft()].createWorktree = $0 })
+        Binding(
+            get: { draft.createWorktree },
+            set: { model.drafts[tab.id, default: NewWorkDraft()].createWorktree = $0 }
+        )
     }
 
     // S2, S3, S4: where the work runs. Concept `.row`: the hint, or the
     // warning in its place, sits beside the checkbox.
     @ViewBuilder
     private var location: some View {
-        if isGit {
+        if canCreateWorktree {
             HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.ml) {
                 Toggle(L10n.createWorktree, isOn: worktreeBinding)
                     .toggleStyle(.checkbox)
@@ -383,6 +448,8 @@ struct NewWorkTabView: View {
                     Hint(draft.createWorktree ? L10n.hintWorktree : L10n.hintMainCheckout)
                 }
             }
+        } else if isGit {
+            Hint(L10n.noCommitsLine)
         } else {
             Hint(L10n.noGitLine)
         }
@@ -405,7 +472,7 @@ struct NewWorkTabView: View {
     }
 
     private func tooltip(for agent: TabAgent) -> String {
-        switch (agent, isGit ? (draft.createWorktree ? 0 : 1) : 2) {
+        switch (agent, isGit ? (canCreateWorktree && draft.createWorktree ? 0 : 1) : 2) {
         case (.terminal, 0): L10n.tipTerminalWorktree
         case (.claude, 0): L10n.tipClaudeWorktree
         case (.terminal, 1): L10n.tipTerminalMain
@@ -419,26 +486,41 @@ struct NewWorkTabView: View {
     @ViewBuilder
     private var status: some View {
         if let launching {
-            HStack(spacing: Theme.Spacing.m) {
-                ProgressView().controlSize(.small)
-                switch launching {
-                case .worktree(let remote):
-                    Text(L10n.progressWorktree(remote))
-                        .accessibilityLabel(L10n.progressWorktreeAccessible)
-                case .starting(let agent):
-                    Text(L10n.progressStarting(agent))
-                }
-            }
-            .font(Theme.Typography.hint)
-            .foregroundStyle(Theme.Palette.muted)
-        } else if let error = model.launchErrors[tab.id] {
+            LaunchProgressLine(progress: launching)
+        } else if let failure = model.launchErrors[tab.id] {
             VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
-                Text(error.isEmpty ? L10n.worktreeErrorEmpty : L10n.worktreeError(error))
+                Text(failure.noCommits ? L10n.worktreeNoCommits : L10n.worktreeErrorTitle)
                     .foregroundStyle(Theme.Palette.error)
-                    .textSelection(.enabled)
-                Hint(L10n.worktreeErrorBody)
+                if !failure.message.isEmpty {
+                    Text(failure.message)
+                        .font(Theme.Typography.hint)
+                        .foregroundStyle(Theme.Palette.muted)
+                        .textSelection(.enabled)
+                }
+                Hint(failure.noCommits ? L10n.worktreeNoCommitsBody : L10n.worktreeErrorBody)
             }
         }
+    }
+}
+
+/// S5 progress: a spinner and the launch's current step. A tab an agent
+/// opened shows this line alone while it launches.
+struct LaunchProgressLine: View {
+    let progress: LaunchProgress
+
+    var body: some View {
+        HStack(spacing: Theme.Spacing.m) {
+            ProgressView().controlSize(.small)
+            switch progress {
+            case .worktree(let remote):
+                Text(L10n.progressWorktree(remote))
+                    .accessibilityLabel(L10n.progressWorktreeAccessible)
+            case .starting(let agent):
+                Text(L10n.progressStarting(agent))
+            }
+        }
+        .font(Theme.Typography.hint)
+        .foregroundStyle(Theme.Palette.muted)
     }
 }
 
@@ -454,27 +536,36 @@ private struct PromptField: View {
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: Theme.Radius.field) }
 
     var body: some View {
-        PromptTextView(text: $text, isEditing: $isEditing,
-                       accessibilityLabel: L10n.promptLabel, placeholder: L10n.promptPlaceholder,
-                       onSubmit: onSubmit)
-            .overlay(alignment: .topLeading) {
-                if text.isEmpty {
-                    Text(L10n.promptPlaceholder)
-                        .font(Theme.Typography.prompt)
-                        .foregroundStyle(Theme.Palette.muted)
-                        .padding(Theme.Spacing.prompt)
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
-                }
+        PromptTextView(
+            text: $text,
+            isEditing: $isEditing,
+            accessibilityLabel: L10n.promptLabel,
+            placeholder: L10n.promptPlaceholder,
+            onSubmit: onSubmit
+        )
+        .overlay(alignment: .topLeading) {
+            if text.isEmpty {
+                Text(L10n.promptPlaceholder)
+                    .font(Theme.Typography.prompt)
+                    .foregroundStyle(Theme.Palette.muted)
+                    .padding(Theme.Spacing.prompt)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
             }
-            .frame(maxWidth: .infinity)
-            .background(shape.fill(Theme.Palette.panel))
-            .clipShape(shape)
-            // The accent border shows the focus; there is no focus ring.
-            .overlay(shape.strokeBorder(isEditing ? AnyShapeStyle(Theme.Palette.accent)
-                                                  : AnyShapeStyle(Theme.Palette.line),
-                                        lineWidth: Theme.Spacing.hairline))
-            .keepsEditingOnClick()
+        }
+        .frame(maxWidth: .infinity)
+        .background(shape.fill(Theme.Palette.panel))
+        .clipShape(shape)
+        // The accent border shows the focus; there is no focus ring.
+        .overlay(
+            shape.strokeBorder(
+                isEditing
+                    ? AnyShapeStyle(Theme.Palette.accent)
+                    : AnyShapeStyle(Theme.Palette.line),
+                lineWidth: Theme.Spacing.hairline
+            )
+        )
+        .keepsEditingOnClick()
     }
 }
 
@@ -492,12 +583,20 @@ struct TabHeaderView: View {
             HStack(spacing: Theme.Spacing.ml) {
                 KindBadge(kind: KindBadge.Kind(tab.kind), branch: tab.branch)
                 if tab.kind != .mainCheckout, let branch = tab.branch {
-                    Pill(symbol: .branch, text: branch, help: L10n.branchTooltip(branch),
-                         accessibilityLabel: L10n.branchTooltip(branch))
+                    Pill(
+                        symbol: .branch,
+                        text: branch,
+                        help: L10n.branchTooltip(branch),
+                        accessibilityLabel: L10n.branchTooltip(branch)
+                    )
                 }
                 if tab.agent == .claude {
-                    Pill(symbol: .claude, text: L10n.agentClaude, help: L10n.agentTooltip(L10n.agentClaude),
-                         accessibilityLabel: L10n.agentTooltip(L10n.agentClaude))
+                    Pill(
+                        symbol: .claude,
+                        text: L10n.agentClaude,
+                        help: L10n.agentTooltip(L10n.agentClaude),
+                        accessibilityLabel: L10n.agentTooltip(L10n.agentClaude)
+                    )
                 }
             }
             Text((path as NSString).abbreviatingWithTildeInPath)
@@ -541,8 +640,10 @@ struct MissingTabFolderView: View {
     let model: AppModel
 
     var body: some View {
-        MessagePanel(title: L10n.missingTitle(folder: tab.folderName, parent: tab.folderParentPath),
-                     message: L10n.missingTabBody) {
+        MessagePanel(
+            title: L10n.missingTitle(folder: tab.folderName, parent: tab.folderParentPath),
+            message: L10n.missingTabBody
+        ) {
             FocusableButton(L10n.closeTabButton) { model.closeTab(tabID: tab.id) }
                 .accessibilityLabel(L10n.closeAccessible(tab.name))
         }

@@ -11,8 +11,9 @@ extension NSPasteboard {
     func terminalString() -> String? {
         let strings = (pasteboardItems ?? []).compactMap { item in
             if let plist = item.propertyList(forType: .fileURL),
-               let url = NSURL(pasteboardPropertyList: plist, ofType: .fileURL) as URL?,
-               url.isFileURL {
+                let url = NSURL(pasteboardPropertyList: plist, ofType: .fileURL) as URL?,
+                url.isFileURL
+            {
                 return TerminalPasteboard.escape(url.path)
             }
             return item.string(forType: .string)
@@ -23,8 +24,9 @@ extension NSPasteboard {
     private var fileURLs: [URL] {
         (pasteboardItems ?? []).compactMap { item in
             guard let plist = item.propertyList(forType: .fileURL),
-                  let url = NSURL(pasteboardPropertyList: plist, ofType: .fileURL) as URL?,
-                  url.isFileURL else { return nil }
+                let url = NSURL(pasteboardPropertyList: plist, ofType: .fileURL) as URL?,
+                url.isFileURL
+            else { return nil }
             return url
         }
     }
@@ -39,7 +41,8 @@ extension NSPasteboard {
             let urls = fileURLs
             return urls.isEmpty ? nil : Data(urls.map { $0.absoluteString + "\r\n" }.joined().utf8)
         default:
-            let type = UTType(mimeType: mime).map { NSPasteboard.PasteboardType($0.identifier) }
+            let type =
+                UTType(mimeType: mime).map { NSPasteboard.PasteboardType($0.identifier) }
                 ?? NSPasteboard.PasteboardType(mime)
             return data(forType: type)
         }
@@ -72,8 +75,9 @@ extension NSPasteboard {
     /// The pasteboard's image as PNG data.
     private var imagePNG: Data? {
         guard let image = NSImage(pasteboard: self),
-              let tiff = image.tiffRepresentation,
-              let bitmap = NSBitmapImageRep(data: tiff) else { return nil }
+            let tiff = image.tiffRepresentation,
+            let bitmap = NSBitmapImageRep(data: tiff)
+        else { return nil }
         return bitmap.representation(using: .png, properties: [:])
     }
 

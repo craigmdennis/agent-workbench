@@ -35,13 +35,15 @@ enum Git {
         environment["GIT_TERMINAL_PROMPT"] = "0"
         if environment["GIT_SSH_COMMAND"] == nil { environment["GIT_SSH_COMMAND"] = "ssh -o BatchMode=yes" }
         process.environment = environment
-        let out = Pipe(), err = Pipe()
+        let out = Pipe()
+        let err = Pipe()
         process.standardOutput = out
         process.standardError = err
         do { try process.run() } catch {
             return GitResult(status: -1, output: "", error: error.localizedDescription)
         }
-        let errBox = Box(), group = DispatchGroup()
+        let errBox = Box()
+        let group = DispatchGroup()
         group.enter()
         // A thread of its own: with many git calls blocking at once (Closed
         // work, the tests), a global-queue block could wait for a thread that
@@ -62,7 +64,8 @@ enum Git {
         return GitResult(
             status: process.terminationStatus,
             output: String(decoding: outData, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines),
-            error: String(decoding: errBox.data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines))
+            error: String(decoding: errBox.data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        )
     }
 
     /// The root of the repository that contains `folder` (S3): the folder itself
@@ -70,6 +73,11 @@ enum Git {
     static func repositoryRoot(of folder: String) -> String? {
         let result = run(["rev-parse", "--show-toplevel"], in: folder)
         return result.succeeded && !result.output.isEmpty ? result.output : nil
+    }
+
+    /// Whether the repository has a commit: a worktree needs one to start from.
+    static func hasCommits(in folder: String) -> Bool {
+        run(["rev-parse", "--verify", "--quiet", "HEAD^{commit}"], in: folder).succeeded
     }
 
     /// `folder` relative to `root`, with no leading slash; empty when they are the same folder.
@@ -106,13 +114,44 @@ enum Git {
         return currentBranch(in: folder)
     }
 
-    /// `git worktree add -b <name> <repo parent>/<repo>-worktrees/<name>` from
+    /// Adds `/.worktree/` to the repository's `info/exclude`, which every
+    /// worktree shares and no commit carries. Returns whether the line is there.
+    @discardableResult
+    static func excludeWorktreeFolder(in root: String) -> Bool {
+        let common = run(["rev-parse", "--path-format=absolute", "--git-common-dir"], in: root)
+        guard common.succeeded, !common.output.isEmpty else { return false }
+        let info = URL(fileURLWithPath: common.output).appendingPathComponent("info", isDirectory: true)
+        let exclude = info.appendingPathComponent("exclude")
+        let line = "/\(WorkNaming.worktreeFolder)/"
+        let existing = (try? String(contentsOf: exclude, encoding: .utf8)) ?? ""
+        if existing.split(separator: "\n").contains(where: { $0.trimmingCharacters(in: .whitespaces) == line }) {
+            return true
+        }
+        try? FileManager.default.createDirectory(at: info, withIntermediateDirectories: true)
+        let text = existing + (existing.isEmpty || existing.hasSuffix("\n") ? "" : "\n") + line + "\n"
+        return (try? text.write(to: exclude, atomically: true, encoding: .utf8)) != nil
+    }
+
+    /// nil when `<root>/.worktree` can hold worktrees: absent, or a real folder
+    /// git does not track. Otherwise the refusal: a link there, which a
+    /// repository can commit, would put worktrees wherever it points.
+    static func worktreeFolderRefusal(in root: String) -> GitFailure? {
+        let folder = (root as NSString).appendingPathComponent(WorkNaming.worktreeFolder)
+        var info = stat()
+        let isOther = lstat(folder, &info) == 0 && (info.st_mode & S_IFMT) != S_IFDIR
+        let tracked = run(["ls-files", "--", WorkNaming.worktreeFolder], in: root)
+        guard isOther || !tracked.succeeded || !tracked.output.isEmpty else { return nil }
+        return GitFailure(message: L10n.worktreeFolderUnsafe(folder))
+    }
+
+    /// `git worktree add -b <name> <repository root>/.worktree/<name>` from
     /// `origin/<default>` after a fetch, or from the local default branch when
     /// the fetch fails. Failure returns git's own message (S13).
     static func createWorktree(name: String, projectFolder: String) -> Result<CreatedWorktree, GitFailure> {
         guard let base = defaultBranch(in: projectFolder) else {
             return .failure(GitFailure(message: ""))
         }
+        if let refusal = worktreeFolderRefusal(in: projectFolder) { return .failure(refusal) }
         var start = base
         var warning: FetchWarning?
         if hasRemote(in: projectFolder) {
@@ -125,7 +164,12 @@ enum Git {
                 warning = FetchWarning(remote: remote, defaultBranch: base)
             }
         }
-        let path = WorkNaming.worktreePath(projectFolder: projectFolder, name: name)
+        // A new repository's branch has no commit yet, and git's "invalid reference" does not say so.
+        guard run(["rev-parse", "--verify", "--quiet", "\(start)^{commit}"], in: projectFolder).succeeded else {
+            return .failure(GitFailure(message: "", noCommits: true))
+        }
+        let path = WorkNaming.worktreePath(repositoryRoot: projectFolder, name: name)
+        excludeWorktreeFolder(in: projectFolder)
         // --no-track: the new branch must not pull from, or push to, the default branch.
         let result = run(["worktree", "add", "--no-track", "-b", name, path, start], in: projectFolder)
         guard result.succeeded else { return .failure(GitFailure(message: result.error)) }
@@ -136,6 +180,8 @@ enum Git {
 struct GitFailure: Error, Equatable, Sendable {
     /// git's message; empty when git returned none.
     let message: String
+    /// The repository has no commit for a worktree to start from.
+    var noCommits = false
 }
 
 /// Finds an agent's command the way the user's own shell does (S15).
@@ -149,8 +195,11 @@ enum AgentCommand {
     /// Whether the user's login shell finds `command`: it reads the PATH the
     /// user's profile sets (`claude` lives in `~/.local/bin`), and an alias or
     /// function counts as found, as it does when typed.
-    static func check(_ command: String, shell: String = ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh",
-                      timeout: TimeInterval = 10) -> Availability {
+    static func check(
+        _ command: String,
+        shell: String = ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh",
+        timeout: TimeInterval = 10
+    ) -> Availability {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: shell)
         process.arguments = ["-l", "-i", "-c", "command -v \(command)"]
@@ -160,7 +209,10 @@ enum AgentCommand {
         do { try process.run() } catch { return .missing }
         let timedOut = Box()
         DispatchQueue.global().asyncAfter(deadline: .now() + timeout) {
-            if process.isRunning { timedOut.value = true; process.terminate() }
+            if process.isRunning {
+                timedOut.value = true
+                process.terminate()
+            }
         }
         process.waitUntilExit()
         if timedOut.value { return .timedOut }

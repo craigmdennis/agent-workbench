@@ -1,5 +1,5 @@
-import SwiftUI
 import AppKit
+import SwiftUI
 
 /// The prompt's text area (concept `textarea.prompt`): a system text view that
 /// fills its box, the padding included, so the pointer is the I-beam anywhere in
@@ -80,7 +80,9 @@ struct PromptTextView: NSViewRepresentable {
         let textWidth = max(1, width - 2 * inset.width)
         var height = (text as NSString).boundingRect(
             with: NSSize(width: textWidth, height: .greatestFiniteMagnitude),
-            options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: [.font: font]).height
+            options: [.usesLineFragmentOrigin, .usesFontLeading],
+            attributes: [.font: font]
+        ).height
         // A trailing newline starts a line the measurement leaves out; an empty text is one line.
         if text.isEmpty || text.hasSuffix("\n") { height += lineHeight }
         let fitted = ceil(height) + 2 * inset.height
@@ -91,8 +93,14 @@ struct PromptTextView: NSViewRepresentable {
     @MainActor
     final class Coordinator: NSObject, NSTextViewDelegate {
         var parent: PromptTextView
+        /// The prompt's own undo history. With the window's undo manager, the
+        /// text view's undo actions stayed on the window after the prompt was
+        /// removed, and Undo then called the freed text view and crashed.
+        private let undoManager = UndoManager()
 
         init(_ parent: PromptTextView) { self.parent = parent }
+
+        func undoManager(for view: NSTextView) -> UndoManager? { undoManager }
 
         func textDidChange(_ notification: Notification) {
             guard let textView = notification.object as? NSTextView else { return }
@@ -109,7 +117,8 @@ struct PromptTextView: NSViewRepresentable {
         func textView(_ textView: NSTextView, doCommandBy selector: Selector) -> Bool {
             switch selector {
             // Shift-Return also arrives as `insertNewline:`; it inserts a line.
-            case #selector(NSResponder.insertNewline(_:)) where NSApp.currentEvent?.modifierFlags.contains(.shift) != true:
+            case #selector(NSResponder.insertNewline(_:))
+            where NSApp.currentEvent?.modifierFlags.contains(.shift) != true:
                 parent.onSubmit()
                 return true
             case #selector(NSResponder.insertTab(_:)):

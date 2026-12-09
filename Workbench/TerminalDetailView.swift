@@ -1,5 +1,5 @@
-import SwiftUI
 import AppKit
+import SwiftUI
 
 /// The content column: the title bar row, with the selected project's tabs,
 /// over the selected tab's content.
@@ -70,10 +70,17 @@ struct WindowConfigurator: NSViewRepresentable {
                     guard let layer = window.contentView?.superview?.layer else { return }
                     let scale = window.backingScaleFactor
                     let size = layer.bounds.size
-                    guard let context = CGContext(data: nil, width: Int(size.width * scale), height: Int(size.height * scale),
-                                                  bitsPerComponent: 8, bytesPerRow: 0,
-                                                  space: CGColorSpace(name: CGColorSpace.sRGB)!,
-                                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
+                    guard
+                        let context = CGContext(
+                            data: nil,
+                            width: Int(size.width * scale),
+                            height: Int(size.height * scale),
+                            bitsPerComponent: 8,
+                            bytesPerRow: 0,
+                            space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+                        )
+                    else { return }
                     context.scaleBy(x: scale, y: scale)
                     layer.render(in: context)
                     guard let image = context.makeImage() else { return }
@@ -99,7 +106,11 @@ struct EmptyStateView: View {
     var body: some View {
         PanelScrollView {
             ContentUnavailableView {
-                Label { Text(L10n.noProjectsTitle) } icon: { Icon(.terminal) }
+                Label {
+                    Text(L10n.noProjectsTitle)
+                } icon: {
+                    Icon(.terminal)
+                }
             } description: {
                 Text(L10n.noProjectsBody)
             } actions: {
@@ -126,6 +137,9 @@ struct TabContentView: View {
             }
             if let error = model.hooksOffError {
                 HooksOffBanner(error: error)
+            }
+            if !model.worktreeSkips.isEmpty {
+                WorktreeSkipsBanner(skips: model.worktreeSkips)
             }
             if let tab, showsHeader(tab) {
                 TabHeaderView(tab: tab, model: model)
@@ -157,6 +171,10 @@ struct TabContentView: View {
     @ViewBuilder
     private func panel(for tab: WorkTab) -> some View {
         switch model.phase(of: tab) {
+        case .launching(let progress) where model.agentOpenedTabs.contains(tab.id):
+            PanelScrollView(alignment: .topLeading) {
+                LaunchProgressLine(progress: progress).padding(Theme.Spacing.page)
+            }
         case .newWork, .launching:
             NewWorkTabView(project: project, tab: tab, model: model).id(tab.id)
         case .missingFolder:
@@ -221,6 +239,20 @@ struct HooksOffBanner: View {
     }
 }
 
+// MARK: - Worktrees left in their old folder
+
+/// At the launch that ran `WorktreeMigration`, when it left a worktree beside
+/// the repository: each one and why. Text only; the migration does not run again.
+struct WorktreeSkipsBanner: View {
+    let skips: [WorktreeMigration.Skip]
+
+    var body: some View {
+        ErrorBanner(title: L10n.worktreeSkipsTitle, lines: skips.map(L10n.worktreeSkip) + [L10n.worktreeSkipsFix]) {
+            EmptyView()
+        }
+    }
+}
+
 /// A red banner above the tab's content (rule 5): a title, the lines that
 /// explain it, and any actions at the end.
 private struct ErrorBanner<Actions: View>: View {
@@ -270,22 +302,33 @@ struct RestartShellBar: View {
 
 // MARK: - C10 resume a relaunched Claude tab
 
-/// Above a relaunched Claude tab's terminal: Resume types `claude --resume`
-/// into its shell, and the bar goes (decision 60).
+/// Above a relaunched Claude tab's terminal: Claude's latest recap of the
+/// session, and Resume, which types `claude --resume` into its shell, and the
+/// bar goes (decision 60).
 struct ResumeSessionBar: View {
     let tab: WorkTab
     let model: AppModel
 
     var body: some View {
         HStack(spacing: Theme.Spacing.m) {
-            Text(L10n.resumeBarText)
-                .foregroundStyle(Theme.Palette.muted)
+            VStack(alignment: .leading, spacing: Theme.Spacing.rowLines) {
+                Text(L10n.resumeBarText)
+                    .foregroundStyle(Theme.Palette.muted)
+                if let recap = model.resumeOffers[tab.id]?.recap {
+                    Text(recap)
+                        .foregroundStyle(Theme.Palette.text)
+                        .lineLimit(2)
+                        .help(recap)
+                }
+            }
             Spacer()
-            FocusableButton { model.resumeSession(tabID: tab.id) } label: {
+            FocusableButton {
+                model.resumeSession(tabID: tab.id)
+            } label: {
                 AgentLabel(agent: .claude, title: L10n.resume)
             }
-                .help(L10n.resumeBarTooltip)
-                .accessibilityLabel(L10n.resumeBarAccessible(tab.name))
+            .help(L10n.resumeBarTooltip)
+            .accessibilityLabel(L10n.resumeBarAccessible(tab.name))
         }
         .padding(.horizontal, Theme.Spacing.header.leading)
         .padding(.vertical, Theme.Spacing.m)
@@ -301,8 +344,10 @@ struct MissingFolderView: View {
     let model: AppModel
 
     var body: some View {
-        MessagePanel(title: L10n.missingTitle(folder: project.folderName, parent: project.parentPath),
-                     message: L10n.missingBody) {
+        MessagePanel(
+            title: L10n.missingTitle(folder: project.folderName, parent: project.parentPath),
+            message: L10n.missingBody
+        ) {
             HStack(spacing: Theme.Spacing.l) {
                 FocusableButton(L10n.locateFolder) { model.locateFolder(projectID: project.id) }
                 FocusableButton(L10n.removeProject) { model.removeProject(id: project.id) }

@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import Workbench
 
 final class ProjectStoreTests: XCTestCase {
@@ -9,6 +10,17 @@ final class ProjectStoreTests: XCTestCase {
         XCTAssertEqual(store.projects.count, 1)
         XCTAssertEqual(store.selectedProjectID, project.id)
         XCTAssertEqual(project.name, "alpha")
+    }
+
+    func testMovingAProjectPutsItAtTheIndex() {
+        var store = ProjectStore()
+        let ids = ["a", "b", "c"].map { store.addProject(folderPath: "/tmp/\($0)").id }
+        store.moveProject(ids[0], to: 2)
+        XCTAssertEqual(store.projects.map(\.name), ["b", "c", "a"])
+        store.moveProject(ids[0], to: -5)  // before the start: first
+        XCTAssertEqual(store.projects.map(\.name), ["a", "b", "c"])
+        store.moveProject(UUID(), to: 0)  // an unknown project changes nothing
+        XCTAssertEqual(store.projects.map(\.name), ["a", "b", "c"])
     }
 
     func testOrderPreservedAcrossAdds() {

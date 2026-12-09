@@ -1,9 +1,9 @@
-import SwiftUI
 import AppKit
 import QuartzCore
+import SwiftUI
 
 /// A tab's agent status, before its name (spec "Tab status"): a turning
-/// green arc (A1), a solid green ring (A2) or a solid blue dot (A3), each
+/// green arc (A1), a solid grey ring (A2) or a solid blue dot (A3), each
 /// filling one 10 pt box, the arc and the ring with one line width. The
 /// shapes are drawn, not icons (feasibility 6). With Reduce Motion the arc
 /// stays still (A5), a partial ring that still differs from the full ring.
@@ -30,7 +30,8 @@ struct StatusIndicator: View {
         case .working:
             WorkingArc(since: since, turns: !(reduceMotion || forcesStill))
         case .yourTurn:
-            Circle().strokeBorder(Theme.Palette.agent, lineWidth: Theme.Size.statusLine)
+            // Grey: green means only working.
+            Circle().strokeBorder(Theme.Palette.muted, lineWidth: Theme.Size.statusLine)
         case .needsYou:
             Circle().fill(Theme.Palette.needsYou)
         }
@@ -117,8 +118,13 @@ private final class ArcView: NSView {
         track.path = CGPath(ellipseIn: rect, transform: nil)
         // The top quarter, as the concept's `border-top`, centred on twelve o'clock.
         let arcPath = CGMutablePath()
-        arcPath.addArc(center: CGPoint(x: bounds.midX, y: bounds.midY), radius: rect.width / 2,
-                       startAngle: .pi * 3 / 4, endAngle: .pi / 4, clockwise: true)
+        arcPath.addArc(
+            center: CGPoint(x: bounds.midX, y: bounds.midY),
+            radius: rect.width / 2,
+            startAngle: .pi * 3 / 4,
+            endAngle: .pi / 4,
+            clockwise: true
+        )
         arc.path = arcPath
     }
 

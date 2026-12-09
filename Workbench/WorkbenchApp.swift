@@ -1,24 +1,22 @@
-import SwiftUI
 import AppKit
+import SwiftUI
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     weak static var model: AppModel?
+    let updates = UpdateController()
 
     /// S18: ask before quitting when a terminal runs a process. A logout, restart or
     /// shutdown is never blocked, as in Ghostty.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard let model = Self.model, model.needsConfirmQuit else { return .terminateNow }
-        if let event = NSAppleEventManager.shared().currentAppleEvent,
-           event.eventID == AEEventID(kAEQuitApplication),
-           let reason = event.attributeDescriptor(forKeyword: AEKeyword(kAEQuitReason))?.enumCodeValue,
-           [kAEShutDown, kAERestart, kAEReallyLogOut].contains(reason) {
+        if Updater.isSessionEnding(NSAppleEventManager.shared().currentAppleEvent) {
             return .terminateNow
         }
         let alert = NSAlert()
         alert.messageText = L10n.quitAlertTitle
-        alert.informativeText = L10n.quitAlertBody
-        alert.addButton(withTitle: L10n.quitAlertQuit)   // default
+        alert.informativeText = Updater.quitAlertBody(updateVersion: updates.stagedVersion)
+        alert.addButton(withTitle: L10n.quitAlertQuit)  // default
         alert.addButton(withTitle: L10n.cancel)
         let answer: (NSApplication.ModalResponse) -> Void = { response in
             NSApp.reply(toApplicationShouldTerminate: response == .alertFirstButtonReturn)
@@ -34,6 +32,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// The hook socket's file and folder go with the app.
     func applicationWillTerminate(_ notification: Notification) {
         Self.model?.stopAgentHooks()
+        updates.installStagedUpdate()
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        #if !DEBUG
+        Task { await updates.check(userInitiated: false) }
+        #endif
     }
 
     func applicationWillFinishLaunching(_ notification: Notification) {
@@ -75,6 +80,11 @@ struct WorkbenchApp: App {
         // The concept's title bar row is 42 pt; the compact toolbar is the nearest system height.
         .windowToolbarStyle(.unifiedCompact)
         .commands {
+            #if !DEBUG
+            CommandGroup(after: .appInfo) {
+                Button(L10n.checkForUpdates) { Task { await appDelegate.updates.check(userInitiated: true) } }
+            }
+            #endif
             // Replaces the system's Control-Command-S item (decision 32).
             CommandGroup(before: .sidebar) {
                 Button(model.sidebarVisible ? L10n.hideSidebar : L10n.showSidebar) { model.toggleSidebar() }

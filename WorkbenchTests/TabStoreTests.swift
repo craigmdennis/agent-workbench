@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import Workbench
 
 final class TabStoreTests: XCTestCase {
@@ -6,7 +7,9 @@ final class TabStoreTests: XCTestCase {
     private func storeWithTabs(_ names: [String]) -> (ProjectStore, UUID) {
         var store = ProjectStore()
         let project = store.addProject(folderPath: "/tmp/alpha")
-        store.projects[0].tabs = names.map { WorkTab(name: $0, folderPath: "/tmp/\($0)", agent: .terminal, kind: .worktree) }
+        store.projects[0].tabs = names.map {
+            WorkTab(name: $0, folderPath: "/tmp/\($0)", agent: .terminal, kind: .worktree)
+        }
         store.projects[0].selectedTabID = store.projects[0].tabs.last?.id
         return (store, project.id)
     }
@@ -20,9 +23,9 @@ final class TabStoreTests: XCTestCase {
         XCTAssertEqual(store.projects[0].tabs.map(\.name), ["b", "c", "a", "d"])
         store.moveTab(ids[3], to: 0)
         XCTAssertEqual(store.projects[0].tabs.map(\.name), ["d", "b", "c", "a"])
-        store.moveTab(ids[3], to: 99)   // past the end: last
+        store.moveTab(ids[3], to: 99)  // past the end: last
         XCTAssertEqual(store.projects[0].tabs.map(\.name), ["b", "c", "a", "d"])
-        store.moveTab(UUID(), to: 0)    // a tab in no project changes nothing
+        store.moveTab(UUID(), to: 0)  // a tab in no project changes nothing
         XCTAssertEqual(store.projects[0].tabs.map(\.name), ["b", "c", "a", "d"])
     }
 
@@ -136,7 +139,11 @@ final class TabStoreTests: XCTestCase {
 
     func testTabsRoundTripThroughJSONInOrderWithSelection() throws {
         var (store, _) = storeWithTabs(["a", "b", "c"])
-        store.updateTab(store.projects[0].tabs[1].id) { $0.agent = .claude; $0.branch = "b"; $0.kind = .mainCheckout }
+        store.updateTab(store.projects[0].tabs[1].id) {
+            $0.agent = .claude
+            $0.branch = "b"
+            $0.kind = .mainCheckout
+        }
         store.selectTab(store.projects[0].tabs[1].id, in: store.projects[0].id)
         let decoded = try JSONDecoder().decode(ProjectStore.self, from: JSONEncoder().encode(store))
         XCTAssertEqual(decoded, store)
@@ -146,7 +153,8 @@ final class TabStoreTests: XCTestCase {
 
     func testSliceOneStoreDecodesWithNoTabs() throws {
         let id = UUID()
-        let json = #"{"projects":[{"id":"\#(id.uuidString)","folderPath":"/tmp/alpha"}],"selectedProjectID":"\#(id.uuidString)"}"#
+        let json =
+            #"{"projects":[{"id":"\#(id.uuidString)","folderPath":"/tmp/alpha"}],"selectedProjectID":"\#(id.uuidString)"}"#
         var store = try JSONDecoder().decode(ProjectStore.self, from: Data(json.utf8))
         XCTAssertTrue(store.projects[0].tabs.isEmpty)
         store.ensureTabs()

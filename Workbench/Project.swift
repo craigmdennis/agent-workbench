@@ -49,8 +49,16 @@ struct WorkTab: Identifiable, Codable, Equatable, Hashable, Sendable {
     /// The session's last `/rename` title the tab has taken (decision 85).
     var claudeTitle: String?
 
-    init(id: UUID = UUID(), name: String = "", folderPath: String? = nil, branch: String? = nil,
-         agent: TabAgent = .terminal, kind: FolderKind? = nil, sessionID: String? = nil, claudeTitle: String? = nil) {
+    init(
+        id: UUID = UUID(),
+        name: String = "",
+        folderPath: String? = nil,
+        branch: String? = nil,
+        agent: TabAgent = .terminal,
+        kind: FolderKind? = nil,
+        sessionID: String? = nil,
+        claudeTitle: String? = nil
+    ) {
         self.id = id
         self.name = name
         self.folderPath = folderPath
@@ -80,12 +88,19 @@ struct Project: Identifiable, Codable, Equatable, Hashable, Sendable {
     /// Claude tabs closed in the main checkout or a plain folder, newest
     /// first: their Closed work rows (decision 59).
     var closedTabs: [ClosedTab]
-    /// The IDs of Closed work rows the user removed, so they stay off the
-    /// list after a relaunch (C5, decision 63). Nothing on disk changes.
+    /// The IDs of Closed work rows the user hid with Remove, so they stay off
+    /// the list after a relaunch (C5, decision 63). Nothing on disk changes.
     var removedWork: [String]
 
-    init(id: UUID = UUID(), folderPath: String, tabs: [WorkTab] = [], selectedTabID: UUID? = nil,
-         customName: String? = nil, closedTabs: [ClosedTab] = [], removedWork: [String] = []) {
+    init(
+        id: UUID = UUID(),
+        folderPath: String,
+        tabs: [WorkTab] = [],
+        selectedTabID: UUID? = nil,
+        customName: String? = nil,
+        closedTabs: [ClosedTab] = [],
+        removedWork: [String] = []
+    ) {
         self.id = id
         self.folderPath = folderPath
         self.tabs = tabs
@@ -267,7 +282,8 @@ extension ProjectStore {
 
     mutating func selectTab(_ tabID: UUID, in projectID: UUID) {
         guard let index = projectIndex(projectID),
-              projects[index].tabs.contains(where: { $0.id == tabID }) else { return }
+            projects[index].tabs.contains(where: { $0.id == tabID })
+        else { return }
         projects[index].selectedTabID = tabID
     }
 
@@ -288,14 +304,25 @@ extension ProjectStore {
         guard let tab = tab(tabID) else { return false }
         let next = ClaudeTitle.resolve(latest: title, seen: tab.claudeTitle, name: tab.name)
         guard next.name != tab.name || next.seen != tab.claudeTitle else { return false }
-        updateTab(tabID) { $0.name = next.name; $0.claudeTitle = next.seen }
+        updateTab(tabID) {
+            $0.name = next.name
+            $0.claudeTitle = next.seen
+        }
         return true
+    }
+
+    /// Moves the project to `index` in the sidebar, clamped to the ends.
+    mutating func moveProject(_ projectID: UUID, to index: Int) {
+        guard let from = projects.firstIndex(where: { $0.id == projectID }) else { return }
+        let project = projects.remove(at: from)
+        projects.insert(project, at: min(max(index, 0), projects.count))
     }
 
     /// Moves the tab to `index` among its project's tabs, clamped to the ends (issue 3).
     mutating func moveTab(_ tabID: UUID, to index: Int) {
         guard let p = projects.firstIndex(where: { $0.tabs.contains { $0.id == tabID } }),
-              let from = projects[p].tabs.firstIndex(where: { $0.id == tabID }) else { return }
+            let from = projects[p].tabs.firstIndex(where: { $0.id == tabID })
+        else { return }
         let tab = projects[p].tabs.remove(at: from)
         projects[p].tabs.insert(tab, at: min(max(index, 0), projects[p].tabs.count))
     }
@@ -304,7 +331,8 @@ extension ProjectStore {
     /// it was the first; a project left with no tab gets a new-work tab (S11).
     mutating func closeTab(_ tabID: UUID) {
         guard let p = projects.firstIndex(where: { $0.tabs.contains { $0.id == tabID } }),
-              let t = projects[p].tabs.firstIndex(where: { $0.id == tabID }) else { return }
+            let t = projects[p].tabs.firstIndex(where: { $0.id == tabID })
+        else { return }
         projects[p].tabs.remove(at: t)
         if projects[p].tabs.isEmpty {
             ensureTabs()
@@ -358,7 +386,8 @@ extension ProjectStore {
 enum ClaudeTitle {
     static func resolve(latest: String?, seen: String?, name: String) -> (name: String, seen: String?) {
         guard let latest = latest?.trimmingCharacters(in: .whitespacesAndNewlines), !latest.isEmpty,
-              latest != seen else { return (name, seen) }
+            latest != seen
+        else { return (name, seen) }
         return (latest, latest)
     }
 }
