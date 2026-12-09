@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import Workbench
 
 final class WorkNamingTests: XCTestCase {
@@ -23,7 +24,9 @@ final class WorkNamingTests: XCTestCase {
     }
 
     func testNameWithPromptGetsNumberWhenTaken() {
-        let name = WorkNaming.name(prompt: "Add steer button", agent: .claude) { ["add-steer-button", "add-steer-button-2"].contains($0) }
+        let name = WorkNaming.name(prompt: "Add steer button", agent: .claude) {
+            ["add-steer-button", "add-steer-button-2"].contains($0)
+        }
         XCTAssertEqual(name, "add-steer-button-3")
         XCTAssertEqual(WorkNaming.name(prompt: "Add steer button", agent: .claude) { _ in false }, "add-steer-button")
     }
@@ -31,21 +34,32 @@ final class WorkNamingTests: XCTestCase {
     func testNameWithoutPromptUsesAgentAndNumber() {
         XCTAssertEqual(WorkNaming.name(prompt: "", agent: .claude) { _ in false }, "claude-1")
         XCTAssertEqual(WorkNaming.name(prompt: "", agent: .terminal) { $0 == "terminal-1" }, "terminal-2")
-        XCTAssertEqual(WorkNaming.name(prompt: "?!", agent: .claude) { ["claude-1", "claude-2"].contains($0) }, "claude-3")
+        XCTAssertEqual(
+            WorkNaming.name(prompt: "?!", agent: .claude) { ["claude-1", "claude-2"].contains($0) },
+            "claude-3"
+        )
     }
 
     func testWorktreePathIsInRepositoryWorktreeFolder() {
-        XCTAssertEqual(WorkNaming.worktreePath(repositoryRoot: "/Users/a/Projects/agent-workbench", name: "add-steer-button"),
-                       "/Users/a/Projects/agent-workbench/.worktree/add-steer-button")
-        XCTAssertEqual(WorkNaming.worktreePath(repositoryRoot: "/Users/a/Projects/app/", name: "x"),
-                       "/Users/a/Projects/app/.worktree/x")
+        XCTAssertEqual(
+            WorkNaming.worktreePath(repositoryRoot: "/Users/a/Projects/agent-workbench", name: "add-steer-button"),
+            "/Users/a/Projects/agent-workbench/.worktree/add-steer-button"
+        )
+        XCTAssertEqual(
+            WorkNaming.worktreePath(repositoryRoot: "/Users/a/Projects/app/", name: "x"),
+            "/Users/a/Projects/app/.worktree/x"
+        )
     }
 
     func testLegacyWorktreeFolderIsSiblingFolder() {
-        XCTAssertEqual(WorkNaming.legacyWorktreeFolder(repositoryRoot: "/Users/a/Projects/agent-workbench"),
-                       "/Users/a/Projects/agent-workbench-worktrees")
-        XCTAssertEqual(WorkNaming.legacyWorktreeFolder(repositoryRoot: "/Users/a/Projects/app/"),
-                       "/Users/a/Projects/app-worktrees")
+        XCTAssertEqual(
+            WorkNaming.legacyWorktreeFolder(repositoryRoot: "/Users/a/Projects/agent-workbench"),
+            "/Users/a/Projects/agent-workbench-worktrees"
+        )
+        XCTAssertEqual(
+            WorkNaming.legacyWorktreeFolder(repositoryRoot: "/Users/a/Projects/app/"),
+            "/Users/a/Projects/app-worktrees"
+        )
     }
 
     func testShellQuoteEscapesSingleQuotes() {
@@ -57,7 +71,10 @@ final class WorkNamingTests: XCTestCase {
     }
 
     func testCommandLine() {
-        XCTAssertEqual(WorkNaming.commandLine(command: "claude", prompt: "  Add it's done "), "claude --permission-mode auto 'Add it'\\''s done'\n")
+        XCTAssertEqual(
+            WorkNaming.commandLine(command: "claude", prompt: "  Add it's done "),
+            "claude --permission-mode auto 'Add it'\\''s done'\n"
+        )
         XCTAssertEqual(WorkNaming.commandLine(command: "claude", prompt: "  \n "), "claude --permission-mode auto\n")
     }
 
@@ -87,4 +104,3 @@ final class WorkNamingTests: XCTestCase {
         XCTAssertEqual(WorkNaming.slug(from: "Image paste fix"), "image-paste-fix")
     }
 }
-

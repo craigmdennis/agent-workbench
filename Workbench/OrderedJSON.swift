@@ -60,9 +60,15 @@ indirect enum OrderedJSON: Equatable {
             case UInt8(ascii: "{"): return try object()
             case UInt8(ascii: "["): return try array()
             case UInt8(ascii: "\""): return .string(try string())
-            case UInt8(ascii: "t"): try literal("true"); return .bool(true)
-            case UInt8(ascii: "f"): try literal("false"); return .bool(false)
-            case UInt8(ascii: "n"): try literal("null"); return .null
+            case UInt8(ascii: "t"):
+                try literal("true")
+                return .bool(true)
+            case UInt8(ascii: "f"):
+                try literal("false")
+                return .bool(false)
+            case UInt8(ascii: "n"):
+                try literal("null")
+                return .null
             default: return .number(try number())
             }
         }
@@ -71,7 +77,10 @@ indirect enum OrderedJSON: Equatable {
             try expect(UInt8(ascii: "{"))
             var members: [Member] = []
             skipWhitespace()
-            if index < bytes.count, bytes[index] == UInt8(ascii: "}") { index += 1; return .object(members) }
+            if index < bytes.count, bytes[index] == UInt8(ascii: "}") {
+                index += 1
+                return .object(members)
+            }
             while true {
                 skipWhitespace()
                 let key = try string()
@@ -89,7 +98,10 @@ indirect enum OrderedJSON: Equatable {
             try expect(UInt8(ascii: "["))
             var items: [OrderedJSON] = []
             skipWhitespace()
-            if index < bytes.count, bytes[index] == UInt8(ascii: "]") { index += 1; return .array(items) }
+            if index < bytes.count, bytes[index] == UInt8(ascii: "]") {
+                index += 1
+                return .array(items)
+            }
             while true {
                 items.append(try value())
                 skipWhitespace()
@@ -112,8 +124,10 @@ indirect enum OrderedJSON: Equatable {
             guard index < bytes.count, bytes[index] == UInt8(ascii: "\"") else { throw ParseError() }
             index += 1
             var scalars = String.UnicodeScalarView()
-            var run = index   // the start of unescaped bytes not yet copied
-            func flush(_ end: Int) { scalars.append(contentsOf: String(decoding: bytes[run..<end], as: UTF8.self).unicodeScalars) }
+            var run = index  // the start of unescaped bytes not yet copied
+            func flush(_ end: Int) {
+                scalars.append(contentsOf: String(decoding: bytes[run..<end], as: UTF8.self).unicodeScalars)
+            }
             while index < bytes.count {
                 let byte = bytes[index]
                 if byte == UInt8(ascii: "\"") {
@@ -122,7 +136,10 @@ indirect enum OrderedJSON: Equatable {
                     return String(scalars)
                 }
                 guard byte >= 0x20 else { throw ParseError() }
-                guard byte == UInt8(ascii: "\\") else { index += 1; continue }
+                guard byte == UInt8(ascii: "\\") else {
+                    index += 1
+                    continue
+                }
                 flush(index)
                 index += 1
                 guard index < bytes.count else { throw ParseError() }
@@ -156,7 +173,8 @@ indirect enum OrderedJSON: Equatable {
 
         mutating func hex4() throws -> UInt32 {
             guard index + 4 <= bytes.count,
-                  let code = UInt32(String(decoding: bytes[index..<index + 4], as: UTF8.self), radix: 16) else { throw ParseError() }
+                let code = UInt32(String(decoding: bytes[index..<index + 4], as: UTF8.self), radix: 16)
+            else { throw ParseError() }
             index += 4
             return code
         }
@@ -172,10 +190,14 @@ indirect enum OrderedJSON: Equatable {
     }
 
     private func write(to text: inout String, indent: Int) {
-        let pad = String(repeating: "  ", count: indent + 1), end = String(repeating: "  ", count: indent)
+        let pad = String(repeating: "  ", count: indent + 1)
+        let end = String(repeating: "  ", count: indent)
         switch self {
         case .object(let members):
-            guard !members.isEmpty else { text += "{}"; return }
+            guard !members.isEmpty else {
+                text += "{}"
+                return
+            }
             text += "{\n"
             for (offset, member) in members.enumerated() {
                 text += pad + Self.quoted(member.key) + ": "
@@ -184,7 +206,10 @@ indirect enum OrderedJSON: Equatable {
             }
             text += end + "}"
         case .array(let items):
-            guard !items.isEmpty else { text += "[]"; return }
+            guard !items.isEmpty else {
+                text += "[]"
+                return
+            }
             text += "[\n"
             for (offset, item) in items.enumerated() {
                 text += pad

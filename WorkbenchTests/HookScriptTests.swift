@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import Workbench
 
 /// The hook script never slows or breaks an agent: it exits 0 within a
@@ -10,7 +11,9 @@ final class HookScriptTests {
 
     init() throws {
         // Short: a socket path is at most 104 bytes.
-        folder = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("wbh-\(UUID().uuidString.prefix(8))")
+        folder = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(
+            "wbh-\(UUID().uuidString.prefix(8))"
+        )
         try AgentHooks.install(in: folder)
     }
 
@@ -24,12 +27,17 @@ final class HookScriptTests {
         let output: String
     }
 
-    private func run(_ arguments: [String], environment: [String: String], input: String = #"{"hook_event_name":"Stop"}"#) throws -> Run {
+    private func run(
+        _ arguments: [String],
+        environment: [String: String],
+        input: String = #"{"hook_event_name":"Stop"}"#
+    ) throws -> Run {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/sh")
         process.arguments = [AgentHooks.scriptURL(in: folder).path] + arguments
         process.environment = ["PATH": "/usr/bin:/bin"].merging(environment) { $1 }
-        let stdin = Pipe(), stdout = Pipe()
+        let stdin = Pipe()
+        let stdout = Pipe()
         process.standardInput = stdin
         process.standardOutput = stdout
         let start = Date.now
@@ -49,8 +57,13 @@ final class HookScriptTests {
     }
 
     @Test func `With no socket it exits 0 within a second`() throws {
-        let result = try run(["claude"], environment: ["WORKBENCH_TAB": UUID().uuidString,
-                                                      "WORKBENCH_SOCKET": folder.appendingPathComponent("gone.sock").path])
+        let result = try run(
+            ["claude"],
+            environment: [
+                "WORKBENCH_TAB": UUID().uuidString,
+                "WORKBENCH_SOCKET": folder.appendingPathComponent("gone.sock").path,
+            ]
+        )
         #expect(result.status == 0)
         #expect(result.seconds < 1)
     }
@@ -67,15 +80,24 @@ final class HookScriptTests {
         let server = try HookServer.start(path: socket) { continuation.yield($0) }.get()
         defer { server.stop() }
 
-        let result = try run(["claude"], environment: ["WORKBENCH_TAB": tab.uuidString, "WORKBENCH_SOCKET": socket],
-                             input: #"{"hook_event_name":"PermissionRequest","tool_name":"Bash"}"#)
+        let result = try run(
+            ["claude"],
+            environment: ["WORKBENCH_TAB": tab.uuidString, "WORKBENCH_SOCKET": socket],
+            input: #"{"hook_event_name":"PermissionRequest","tool_name":"Bash"}"#
+        )
         #expect(result.status == 0)
         #expect(result.seconds < 1)
 
-        let timeout = Task { try? await Task.sleep(for: .seconds(3)); continuation.finish() }
+        let timeout = Task {
+            try? await Task.sleep(for: .seconds(3))
+            continuation.finish()
+        }
         defer { timeout.cancel() }
         var received: HookMessage?
-        for await message in messages { received = message; break }
+        for await message in messages {
+            received = message
+            break
+        }
         let message = try #require(received)
         #expect(message.tabID == tab)
         #expect(message.agent == .claude)

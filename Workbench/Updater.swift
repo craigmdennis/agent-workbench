@@ -69,7 +69,9 @@ struct GitHubRelease: Decodable, Equatable {
 enum Updater {
     /// Every Workbench release is a pre-release, so the update comes from the
     /// list; GitHub's "latest release" skips pre-releases.
-    static let releasesURL = URL(string: "https://api.github.com/repos/craigmdennis/agent-workbench/releases?per_page=10")!
+    static let releasesURL = URL(
+        string: "https://api.github.com/repos/craigmdennis/agent-workbench/releases?per_page=10"
+    )!
 
     /// Compares each run of digits as a number, so 0.10.0 is newer than 0.9.0.
     static func isNewer(_ version: String, than current: String) -> Bool {
@@ -83,7 +85,8 @@ enum Updater {
             !$0.draft && $0.dmg != nil && $0.version.wholeMatch(of: /\d+(\.\d+)*/) != nil
         }
         guard let newest = candidates.max(by: { isNewer($1.version, than: $0.version) }),
-              isNewer(newest.version, than: current) else { return nil }
+            isNewer(newest.version, than: current)
+        else { return nil }
         return newest
     }
 
@@ -93,7 +96,8 @@ enum Updater {
     /// Tungsten Design AB's Developer ID. The two field markers are Apple's
     /// Developer ID intermediate certificate and Developer ID Application leaf
     /// certificate, so the team's Apple Development certificates fail.
-    static let requirement = #"anchor apple generic and identifier "com.workbench.Workbench" and certificate 1[field.1.2.840.113635.100.6.2.6] exists and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = "C56P94M635""#
+    static let requirement =
+        #"anchor apple generic and identifier "com.workbench.Workbench" and certificate 1[field.1.2.840.113635.100.6.2.6] exists and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = "C56P94M635""#
 
     /// Workbench can replace itself only from a folder the person can write
     /// to, and never from a disk image or App Translocation.
@@ -109,9 +113,13 @@ enum Updater {
         var code: SecStaticCode?
         var requirementRef: SecRequirement?
         guard SecStaticCodeCreateWithPath(url as CFURL, [], &code) == errSecSuccess, let code,
-              SecRequirementCreateWithString(requirement as CFString, [], &requirementRef) == errSecSuccess,
-              let requirementRef,
-              SecStaticCodeCheckValidity(code, SecCSFlags(rawValue: kSecCSCheckAllArchitectures | kSecCSCheckNestedCode | kSecCSStrictValidate), requirementRef) == errSecSuccess
+            SecRequirementCreateWithString(requirement as CFString, [], &requirementRef) == errSecSuccess,
+            let requirementRef,
+            SecStaticCodeCheckValidity(
+                code,
+                SecCSFlags(rawValue: kSecCSCheckAllArchitectures | kSecCSCheckNestedCode | kSecCSStrictValidate),
+                requirementRef
+            ) == errSecSuccess
         else { throw UpdateError.notSigned }
         let found = Bundle(url: url)?.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
         guard found == version else { throw UpdateError.versionMismatch(found: found, expected: version) }
@@ -121,20 +129,37 @@ enum Updater {
     /// copy. `progress` gets the download's fraction done, from 0 to 1, on a
     /// background queue. The temporary folder is on the installed app's disk;
     /// on any error, cancellation included, it is deleted and nothing else changes.
-    static func stage(_ release: GitHubRelease, replacing installed: URL,
-                      progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws -> StagedUpdate {
+    static func stage(
+        _ release: GitHubRelease,
+        replacing installed: URL,
+        progress: @escaping @Sendable (Double) -> Void = { _ in }
+    ) async throws -> StagedUpdate {
         guard let dmg = release.dmg else { throw UpdateError.noDMG }
         let fm = FileManager.default
-        let temp = try fm.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: installed, create: true)
+        let temp = try fm.url(
+            for: .itemReplacementDirectory,
+            in: .userDomainMask,
+            appropriateFor: installed,
+            create: true
+        )
         do {
-            let (download, response) = try await URLSession.shared.download(from: dmg.browserDownloadURL, delegate: DownloadProgress(progress))
-            if let status = (response as? HTTPURLResponse)?.statusCode, status != 200 { throw UpdateError.badStatus(status) }
+            let (download, response) = try await URLSession.shared.download(
+                from: dmg.browserDownloadURL,
+                delegate: DownloadProgress(progress)
+            )
+            if let status = (response as? HTTPURLResponse)?.statusCode, status != 200 {
+                throw UpdateError.badStatus(status)
+            }
             let image = temp.appending(path: dmg.name)
             try fm.moveItem(at: download, to: image)
             let mount = temp.appending(path: "mount")
             let staged = temp.appending(path: "staged/Workbench.app")
             // `diskutil image` replaces `hdiutil attach` and `detach`, which macOS 27 deprecates.
-            try run("/usr/sbin/diskutil", ["image", "attach", "--readOnly", "--nobrowse", "--mountPoint", mount.path, image.path], tool: "diskutil")
+            try run(
+                "/usr/sbin/diskutil",
+                ["image", "attach", "--readOnly", "--nobrowse", "--mountPoint", mount.path, image.path],
+                tool: "diskutil"
+            )
             // `diskutil eject` finds the disk only by its real path: /private/var, never /var.
             let mountPath = (try? mount.resourceValues(forKeys: [.canonicalPathKey]).canonicalPath) ?? mount.path
             defer { try? run("/usr/sbin/diskutil", ["eject", "force", mountPath], tool: "diskutil") }
@@ -215,7 +240,7 @@ enum Updater {
     /// and during which no update installs.
     static func isSessionEnding(_ quitEvent: NSAppleEventDescriptor?) -> Bool {
         guard let quitEvent, quitEvent.eventID == AEEventID(kAEQuitApplication),
-              let reason = quitEvent.attributeDescriptor(forKeyword: AEKeyword(kAEQuitReason))?.enumCodeValue
+            let reason = quitEvent.attributeDescriptor(forKeyword: AEKeyword(kAEQuitReason))?.enumCodeValue
         else { return false }
         return [kAEShutDown, kAERestart, kAEReallyLogOut].contains(reason)
     }
@@ -263,17 +288,24 @@ final class UpdateController {
         if let staged {
             // The person cancelled the quit confirmation after choosing Update.
             guard userInitiated else { return }
-            let answer = await show(title: L10n.updateReadyTitle(staged.version),
-                                    body: L10n.updateReadyBody(currentVersion),
-                                    buttons: [L10n.updateNow, L10n.updateLater])
+            let answer = await show(
+                title: L10n.updateReadyTitle(staged.version),
+                body: L10n.updateReadyBody(currentVersion),
+                buttons: [L10n.updateNow, L10n.updateLater]
+            )
             if answer == .alertFirstButtonReturn { NSApp.terminate(nil) }
             return
         }
         let release: GitHubRelease?
         do {
             let (data, response) = try await URLSession.shared.data(from: Updater.releasesURL)
-            if let status = (response as? HTTPURLResponse)?.statusCode, status != 200 { throw UpdateError.badStatus(status) }
-            release = Updater.newestUpdate(in: try JSONDecoder().decode([GitHubRelease].self, from: data), current: currentVersion)
+            if let status = (response as? HTTPURLResponse)?.statusCode, status != 200 {
+                throw UpdateError.badStatus(status)
+            }
+            release = Updater.newestUpdate(
+                in: try JSONDecoder().decode([GitHubRelease].self, from: data),
+                current: currentVersion
+            )
         } catch {
             if userInitiated { await show(title: L10n.updateCheckFailed, body: Self.body(for: error)) }
             return
@@ -282,9 +314,11 @@ final class UpdateController {
             if userInitiated { await show(title: L10n.updateNewest(currentVersion)) }
             return
         }
-        let answer = await show(title: L10n.updateAvailableTitle(release.version),
-                                body: L10n.updateAvailableBody(currentVersion),
-                                buttons: [L10n.updateNow, L10n.updateLater])
+        let answer = await show(
+            title: L10n.updateAvailableTitle(release.version),
+            body: L10n.updateAvailableBody(currentVersion),
+            buttons: [L10n.updateNow, L10n.updateLater]
+        )
         guard answer == .alertFirstButtonReturn else { return }
         await update(to: release)
     }
@@ -322,10 +356,17 @@ final class UpdateController {
     /// Called as Workbench quits. With no update staged, it does nothing.
     func installStagedUpdate() {
         guard let staged,
-              Updater.shouldInstall(staged, sessionEnding: Updater.isSessionEnding(NSAppleEventManager.shared().currentAppleEvent))
+            Updater.shouldInstall(
+                staged,
+                sessionEnding: Updater.isSessionEnding(NSAppleEventManager.shared().currentAppleEvent)
+            )
         else { return }
-        try? Updater.startSwap(pid: ProcessInfo.processInfo.processIdentifier, installed: Bundle.main.bundleURL,
-                               staged: staged.app, temporaryFolder: staged.temporaryFolder)
+        try? Updater.startSwap(
+            pid: ProcessInfo.processInfo.processIdentifier,
+            installed: Bundle.main.bundleURL,
+            staged: staged.app,
+            temporaryFolder: staged.temporaryFolder
+        )
     }
 
     /// The error, a blank line, then what to do next.
@@ -337,11 +378,15 @@ final class UpdateController {
     /// A sheet on the key window, or a modal alert when no window is visible,
     /// as the quit confirmation does.
     @discardableResult
-    private func show(title: String, body: String? = nil, buttons: [String] = [L10n.ok]) async -> NSApplication.ModalResponse {
+    private func show(
+        title: String,
+        body: String? = nil,
+        buttons: [String] = [L10n.ok]
+    ) async -> NSApplication.ModalResponse {
         let alert = NSAlert()
         alert.messageText = title
         if let body { alert.informativeText = body }
-        buttons.forEach { alert.addButton(withTitle: $0) }
+        for button in buttons { alert.addButton(withTitle: button) }
         guard let window = NSApp.keyWindow ?? NSApp.windows.first(where: { $0.isVisible }) else {
             return alert.runModal()
         }

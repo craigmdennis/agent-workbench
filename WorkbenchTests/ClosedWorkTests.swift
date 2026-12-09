@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import Workbench
 
 /// Closed work against real git repositories in a temporary folder, with a
@@ -79,18 +80,27 @@ final class ClosedWorkTests {
         #expect(FileManager.default.fileExists(atPath: unmerged))
 
         let changed = worktree("changed", in: repo)
-        try "draft".write(toFile: (changed as NSString).appendingPathComponent("notes.txt"), atomically: true, encoding: .utf8)
+        try "draft".write(
+            toFile: (changed as NSString).appendingPathComponent("notes.txt"),
+            atomically: true,
+            encoding: .utf8
+        )
         #expect(!remove(changed, branch: "changed", repo: repo))
         #expect(Git.branchExists("changed", in: repo))
     }
 
     private func writeSession(_ id: String, in folder: String, lines: [String], age: TimeInterval = 0) throws {
         // As Claude writes it: under the real path (/private/var, not /var).
-        let directory = sessions.root.appendingPathComponent(ClaudeSessions.folderName(for: ClaudeSessions.realPath(folder)))
+        let directory = sessions.root.appendingPathComponent(
+            ClaudeSessions.folderName(for: ClaudeSessions.realPath(folder))
+        )
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let file = directory.appendingPathComponent("\(id).jsonl")
         try (lines.joined(separator: "\n") + "\n").write(to: file, atomically: true, encoding: .utf8)
-        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -age)], ofItemAtPath: file.path)
+        try FileManager.default.setAttributes(
+            [.modificationDate: Date(timeIntervalSinceNow: -age)],
+            ofItemAtPath: file.path
+        )
     }
 
     private func userLine(_ text: String, meta: Bool = false) -> String {
@@ -98,9 +108,15 @@ final class ClosedWorkTests {
         return String(decoding: try! JSONSerialization.data(withJSONObject: object), as: UTF8.self)
     }
 
-    private func list(_ repo: String, open: [String] = [], stored: [ClosedTab] = [],
-                      removed: Set<String> = []) -> [ClosedWorkItem] {
-        ClosedWork.list(.init(projectFolder: repo, openFolders: open, stored: stored, removed: removed, sessions: sessions))
+    private func list(
+        _ repo: String,
+        open: [String] = [],
+        stored: [ClosedTab] = [],
+        removed: Set<String> = []
+    ) -> [ClosedWorkItem] {
+        ClosedWork.list(
+            .init(projectFolder: repo, openFolders: open, stored: stored, removed: removed, sessions: sessions)
+        )
     }
 
     // MARK: - Listing
@@ -156,14 +172,25 @@ final class ClosedWorkTests {
         let repo = makeRepo()
         let id = UUID().uuidString.lowercased()
         try writeSession(id, in: repo, lines: [userLine("Release notes")])
-        let stored = ClosedTab(name: "release-notes", folderPath: repo, branch: "main", kind: .mainCheckout, sessionID: id)
+        let stored = ClosedTab(
+            name: "release-notes",
+            folderPath: repo,
+            branch: "main",
+            kind: .mainCheckout,
+            sessionID: id
+        )
 
         let item = try #require(list(repo, stored: [stored]).first)
         #expect(item.kind == .mainCheckout)
         #expect(item.session?.id == id)
 
-        let gone = ClosedTab(name: "old", folderPath: repo, branch: "main", kind: .mainCheckout,
-                             sessionID: UUID().uuidString.lowercased())
+        let gone = ClosedTab(
+            name: "old",
+            folderPath: repo,
+            branch: "main",
+            kind: .mainCheckout,
+            sessionID: UUID().uuidString.lowercased()
+        )
         #expect(list(repo, stored: [gone]).first?.session == nil)
     }
 
@@ -172,10 +199,22 @@ final class ClosedWorkTests {
         let titleLine = #"{"type":"custom-title","customTitle":"Release notes v2","sessionId":"s"}"#
         let id = UUID().uuidString.lowercased()
         try writeSession(id, in: repo, lines: [userLine("Release notes"), titleLine])
-        let unseen = ClosedTab(name: "release-notes", folderPath: repo, branch: "main", kind: .mainCheckout, sessionID: id)
+        let unseen = ClosedTab(
+            name: "release-notes",
+            folderPath: repo,
+            branch: "main",
+            kind: .mainCheckout,
+            sessionID: id
+        )
         #expect(list(repo, stored: [unseen]).first?.name == "Release notes v2")
-        let renamedLater = ClosedTab(name: "Mine", folderPath: repo, branch: "main", kind: .mainCheckout, sessionID: id,
-                                     claudeTitle: "Release notes v2")
+        let renamedLater = ClosedTab(
+            name: "Mine",
+            folderPath: repo,
+            branch: "main",
+            kind: .mainCheckout,
+            sessionID: id,
+            claudeTitle: "Release notes v2"
+        )
         #expect(list(repo, stored: [renamedLater]).first?.name == "Mine")
 
         let path = worktree("add-steer", in: repo, commits: 1)
@@ -198,15 +237,20 @@ final class ClosedWorkTests {
 
     @Test func `Session lookup finds the newest file, a session by ID, and the first typed prompt`() throws {
         let folder = root.appendingPathComponent("work").path
-        let older = UUID().uuidString.lowercased(), newer = UUID().uuidString.lowercased()
+        let older = UUID().uuidString.lowercased()
+        let newer = UUID().uuidString.lowercased()
         try writeSession(older, in: folder, lines: [userLine("Older")], age: 3_600)
-        try writeSession(newer, in: folder, lines: [
-            #"{"type":"permission-mode"}"#,
-            userLine("<command-name>/clear</command-name>"),
-            userLine("Caveat: meta", meta: true),
-            userLine("  Add a steer button  "),
-            userLine("Second prompt"),
-        ])
+        try writeSession(
+            newer,
+            in: folder,
+            lines: [
+                #"{"type":"permission-mode"}"#,
+                userLine("<command-name>/clear</command-name>"),
+                userLine("Caveat: meta", meta: true),
+                userLine("  Add a steer button  "),
+                userLine("Second prompt"),
+            ]
+        )
 
         #expect(sessions.newest(in: folder)?.id == newer)
         #expect(sessions.newest(in: folder)?.firstPrompt == "Add a steer button")
@@ -228,8 +272,16 @@ final class ClosedWorkTests {
 
         var store = ProjectStore()
         let project = store.addProject(folderPath: repo)
-        store.addClosedTab(ClosedTab(name: "release-notes", folderPath: repo, branch: "main", kind: .mainCheckout,
-                                     sessionID: id), to: project.id)
+        store.addClosedTab(
+            ClosedTab(
+                name: "release-notes",
+                folderPath: repo,
+                branch: "main",
+                kind: .mainCheckout,
+                sessionID: id
+            ),
+            to: project.id
+        )
         let before = list(repo, stored: store.projects[0].closedTabs)
         #expect(before.count == 3)
         let worktrees = Git.run(["worktree", "list", "--porcelain"], in: repo).output
@@ -333,10 +385,20 @@ final class ClosedWorkTests {
 
     // MARK: - Automatic cleanup
 
-    private func sweep(_ repo: String, open: [String] = [], stored: [ClosedTab] = [], kept: [String] = [],
-                       minimumAge: TimeInterval = 0) -> Bool {
-        var context = ClosedWork.Context(projectFolder: repo, openFolders: open, stored: stored,
-                                         removed: ["branch:hidden"], sessions: sessions)
+    private func sweep(
+        _ repo: String,
+        open: [String] = [],
+        stored: [ClosedTab] = [],
+        kept: [String] = [],
+        minimumAge: TimeInterval = 0
+    ) -> Bool {
+        var context = ClosedWork.Context(
+            projectFolder: repo,
+            openFolders: open,
+            stored: stored,
+            removed: ["branch:hidden"],
+            sessions: sessions
+        )
         context.keptFolders = kept
         return ClosedWork.removeMergedWorktrees(context, minimumAge: minimumAge) {
             (try? FileManager.default.removeItem(at: $0)) != nil
@@ -365,11 +427,23 @@ final class ClosedWorkTests {
     @Test func `A store's folders are its projects, tabs and stored rows, and a missing store has none`() throws {
         var store = ProjectStore()
         let project = store.addProject(folderPath: "/repo/.worktree/project")
-        store.addClosedTab(ClosedTab(name: "s", folderPath: "/repo/.worktree/stored", branch: "s", kind: .worktree,
-                                     sessionID: "s"), to: project.id)
+        store.addClosedTab(
+            ClosedTab(
+                name: "s",
+                folderPath: "/repo/.worktree/stored",
+                branch: "s",
+                kind: .worktree,
+                sessionID: "s"
+            ),
+            to: project.id
+        )
         let url = root.appendingPathComponent("projects.json")
         try JSONEncoder().encode(store).write(to: url)
-        #expect(Set(ProjectPersistence.folders(inStoreAt: url)).isSuperset(of: ["/repo/.worktree/project", "/repo/.worktree/stored"]))
+        #expect(
+            Set(ProjectPersistence.folders(inStoreAt: url)).isSuperset(of: [
+                "/repo/.worktree/project", "/repo/.worktree/stored",
+            ])
+        )
         #expect(ProjectPersistence.folders(inStoreAt: root.appendingPathComponent("none.json")).isEmpty)
     }
 
@@ -444,8 +518,14 @@ final class ClosedWorkTests {
         branch("approval-copy", in: repo, commits: 3)
         _ = worktree("merged", in: repo)
 
-        #expect(ClosedWork.loss(of: try #require(row("steer", in: repo)), root: repo) == .init(changedFiles: 2, unmergedCommits: 2))
-        #expect(ClosedWork.loss(of: try #require(row("approval-copy", in: repo)), root: repo) == .init(changedFiles: 0, unmergedCommits: 3))
+        #expect(
+            ClosedWork.loss(of: try #require(row("steer", in: repo)), root: repo)
+                == .init(changedFiles: 2, unmergedCommits: 2)
+        )
+        #expect(
+            ClosedWork.loss(of: try #require(row("approval-copy", in: repo)), root: repo)
+                == .init(changedFiles: 0, unmergedCommits: 3)
+        )
         #expect(ClosedWork.loss(of: try #require(row("merged", in: repo)), root: repo).isEmpty)
     }
 
@@ -467,14 +547,18 @@ final class ClosedWorkTests {
         #expect(!loss.isEmpty)
     }
 
-    @Test func `Delete removes a worktree and its branch, a branch row's branch, and a missing worktree's branch`() throws {
+    @Test func `Delete removes a worktree and its branch, a branch row's branch, and a missing worktree's branch`()
+        throws
+    {
         let repo = makeRepo()
         let path = worktree("steer", in: repo, commits: 1)
         branch("approval-copy", in: repo, commits: 1)
         let gone = worktree("gone", in: repo, commits: 1)
         try FileManager.default.removeItem(atPath: gone)
 
-        for name in ["steer", "approval-copy", "gone"] { #expect(delete(try #require(row(name, in: repo)), repo: repo)) }
+        for name in ["steer", "approval-copy", "gone"] {
+            #expect(delete(try #require(row(name, in: repo)), repo: repo))
+        }
         #expect(!FileManager.default.fileExists(atPath: path))
         for name in ["steer", "approval-copy", "gone"] { #expect(!Git.branchExists(name, in: repo)) }
         #expect(ClosedWork.worktreeList(in: repo).count == 1)

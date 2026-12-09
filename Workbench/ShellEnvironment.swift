@@ -1,5 +1,5 @@
-import Foundation
 import AppKit
+import Foundation
 
 /// Process-environment setup that runs before libghostty starts.
 enum ShellEnvironment {
@@ -27,7 +27,8 @@ enum ShellEnvironment {
         let url = appURL.appendingPathComponent("Contents/Resources/ghostty", isDirectory: true)
         var isDirectory: ObjCBool = false
         guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory),
-              isDirectory.boolValue else { return nil }
+            isDirectory.boolValue
+        else { return nil }
         return url.path
     }
 
@@ -40,17 +41,22 @@ enum ShellEnvironment {
         home: URL = FileManager.default.homeDirectoryForCurrentUser
     ) -> Bool {
         let parent = appURL.resolvingSymlinksInPath().deletingLastPathComponent().path
-        let allowed = [URL(fileURLWithPath: "/Applications"),
-                       home.appendingPathComponent("Applications", isDirectory: true)]
+        let allowed = [
+            URL(fileURLWithPath: "/Applications"),
+            home.appendingPathComponent("Applications", isDirectory: true),
+        ]
         return allowed.contains { $0.resolvingSymlinksInPath().path == parent }
     }
 
     /// Points libghostty at the installed Ghostty app's themes. An existing
     /// `GHOSTTY_RESOURCES_DIR` wins; with no Ghostty installed it stays unset.
-    static func configureGhosttyResources(appURL: URL? = NSWorkspace.shared.urlForApplication(withBundleIdentifier: ghosttyBundleID)) {
+    static func configureGhosttyResources(
+        appURL: URL? = NSWorkspace.shared.urlForApplication(withBundleIdentifier: ghosttyBundleID)
+    ) {
         guard getenv("GHOSTTY_RESOURCES_DIR") == nil,
-              let appURL, isInstalledApplication(appURL),
-              let path = resourcesDirectory(inApp: appURL) else { return }
+            let appURL, isInstalledApplication(appURL),
+            let path = resourcesDirectory(inApp: appURL)
+        else { return }
         setenv("GHOSTTY_RESOURCES_DIR", path, 1)
     }
 }
