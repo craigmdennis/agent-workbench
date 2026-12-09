@@ -40,6 +40,38 @@ enum TabBarLayout {
         return min(max(from + Int((translation / step).rounded()), 0), count - 1)
     }
 
+    /// The index a row dragged from `from` by `translation` lands at, for rows
+    /// of different heights with `gap` between them. The row passes a
+    /// neighbour when it has moved past half of that neighbour.
+    static func dropIndex(from: Int, translation: CGFloat, heights: [CGFloat], gap: CGFloat) -> Int {
+        var to = from
+        var passed: CGFloat = 0
+        while translation > 0, to + 1 < heights.count, translation > passed + (heights[to + 1] + gap) / 2 {
+            passed += heights[to + 1] + gap
+            to += 1
+        }
+        while translation < 0, to > 0, -translation > passed + (heights[to - 1] + gap) / 2 {
+            passed += heights[to - 1] + gap
+            to -= 1
+        }
+        return to
+    }
+
+    /// How far a list scrolls in one frame while a dragged row's pointer is at
+    /// `pointerY`: within `zone` of the `top` or `bottom` edge, faster nearer
+    /// the edge, up to `maxStep`. Past the edge it scrolls at `maxStep`.
+    static func autoScrollStep(
+        pointerY: CGFloat,
+        top: CGFloat,
+        bottom: CGFloat,
+        zone: CGFloat,
+        maxStep: CGFloat
+    ) -> CGFloat {
+        if pointerY < top + zone { return -maxStep * min(1, (top + zone - pointerY) / zone) }
+        if pointerY > bottom - zone { return maxStep * min(1, (pointerY - (bottom - zone)) / zone) }
+        return 0
+    }
+
     /// How far the tab at `index` slides aside while another tab is dragged
     /// from `from` to `to`: one step toward the gap the dragged tab left.
     static func slide(index: Int, from: Int, to: Int, step: CGFloat) -> CGFloat {
@@ -126,7 +158,7 @@ struct TabBarView: View {
         .probeFrame("tab-\(tab.id.uuidString.prefix(4))")
     }
 
-    private static var motion: Animation? {
+    static var motion: Animation? {
         NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? nil : Theme.Motion.tabSlide
     }
 
