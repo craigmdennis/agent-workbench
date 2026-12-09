@@ -170,6 +170,12 @@ final class HookScriptTests {
         #expect((attributes[.posixPermissions] as? Int) == 0o755)
         let skill = try String(contentsOf: folder.appendingPathComponent("skills/open-tab/SKILL.md"), encoding: .utf8)
         #expect(skill.hasPrefix("---\nname: open-tab\n"))
+        // Claude Code puts the session's ID in place of the variable.
+        #expect(skill.contains("${CLAUDE_SESSION_ID}"))
+        // A fenced block: an indented closing HANDOFF would not end the heredoc.
+        #expect(skill.contains("```sh\n\"$WORKBENCH_COMMAND\" open-tab <<'HANDOFF'\n<handoff text>\nHANDOFF\n```"))
+        // A project that is not a git repository gets no worktree.
+        #expect(!skill.contains("with a new worktree from the default branch, and"))
         let environment = AgentHooks.environment(tabID: UUID(), socketPath: "/s", folder: folder)
         #expect(environment.contains { $0.key == "WORKBENCH_COMMAND" && $0.value == command.path })
     }
