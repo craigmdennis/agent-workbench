@@ -64,17 +64,33 @@ final class WorkNamingTests: XCTestCase {
 
     func testCommandLine() {
         XCTAssertEqual(
-            WorkNaming.commandLine(command: "claude", prompt: "  Add it's done "),
+            WorkNaming.commandLine(command: "claude", prompt: "  Add it's done ", shell: "/bin/zsh"),
             "WORKBENCH_PROMPT= claude --permission-mode auto \"$WORKBENCH_PROMPT\"; unset WORKBENCH_PROMPT\n"
         )
-        XCTAssertEqual(WorkNaming.commandLine(command: "claude", prompt: "  \n "), "claude --permission-mode auto\n")
+        XCTAssertEqual(
+            WorkNaming.commandLine(command: "claude", prompt: "  \n ", shell: "/bin/zsh"),
+            "claude --permission-mode auto\n"
+        )
+    }
+
+    /// fish assigns `WORKBENCH_PROMPT=` before it expands the line, so it gets its own line.
+    func testCommandLineInFish() {
+        XCTAssertEqual(
+            WorkNaming.commandLine(command: "claude", prompt: "Add it", shell: "/opt/homebrew/bin/fish"),
+            "begin; set -l workbench_prompt $WORKBENCH_PROMPT; set -e WORKBENCH_PROMPT; "
+                + "claude --permission-mode auto \"$workbench_prompt\"; end\n"
+        )
+        XCTAssertEqual(
+            WorkNaming.commandLine(command: "claude", prompt: " ", shell: "/opt/homebrew/bin/fish"),
+            "claude --permission-mode auto\n"
+        )
     }
 
     /// The terminal keeps at most 1,024 bytes of a line typed before the shell
     /// is ready, so the prompt goes through the environment, whatever its length.
     func testLongPromptReachesARealShellWhole() throws {
         let prompt = String(repeating: "it's \"$HOME\" `date` ; rm -rf / & done\n", count: 150)
-        let line = WorkNaming.commandLine(command: "printf %s", prompt: prompt)
+        let line = WorkNaming.commandLine(command: "printf %s", prompt: prompt, shell: "/bin/sh")
         XCTAssertLessThan(line.utf8.count, 200)
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/sh")
