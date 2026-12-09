@@ -233,10 +233,12 @@ final class HookScriptTests {
         #expect(skill.contains("${CLAUDE_SESSION_ID}"))
         // A fenced block: an indented closing HANDOFF would not end the heredoc.
         #expect(skill.contains("```sh\n\"$WORKBENCH_COMMAND\" open-tab <<'HANDOFF'\n<handoff text>\nHANDOFF\n```"))
-        // A request for a tab opens it at once, and the new session asks the open questions.
-        #expect(skill.contains("The request is the acceptance."))
+        // Every tab, requested or offered, waits for a yes to the handoff text shown in full.
+        #expect(!skill.contains("The request is the acceptance."))
+        #expect(skill.contains("Show the handoff text in full, then ask \"Open this in a new tab?\""))
+        #expect(skill.contains("Only a yes in the user's own message counts"))
+        // The new session asks the open questions.
         #expect(skill.contains("Ask for the new name of the file."))
-        #expect(!skill.contains("Show the handoff text in full."))
         // Separate work always gets a new tab and its own worktree, never a branch in this one.
         #expect(skill.contains("Never create a branch or a worktree for separate work in this session"))
         // A project that is not a git repository gets no worktree.
