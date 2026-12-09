@@ -41,7 +41,4 @@ jobs:
 
       # SWIFT_TREAT_WARNINGS_AS_ERRORS also reaches GhosttyKit, whose flags refuse it, so the log is scanned instead.
       - name: No compiler warnings in Workbench sources
-        run: |
-          if grep -E '/(Workbench|WorkbenchTests)/[^/]+\.swift:[0-9]+:[0-9]+: warning:' build.log | sort -u; then
-            exit 1
-          fi
+        run: "! grep -E '/(Workbench|WorkbenchTests)/[^/]+\\.swift:[0-9]+:[0-9]+: warning:' build.log"
