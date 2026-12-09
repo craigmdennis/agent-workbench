@@ -228,6 +228,16 @@ struct ProjectRowView: View {
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .probeFrame("project-\(project.id.uuidString.prefix(4))")
+                // One arc, however many of the project's tabs are working.
+                if let status = project.tabs.lazy.compactMap({ model.agentStatus[$0.id] }).first(where: { $0.activity == .working }) {
+                    StatusIndicator(activity: .working, agent: status.agent, since: status.since, forcesStill: model.stillArcs)
+                }
+                // One loop symbol, however many of the project's tabs run a loop.
+                if project.tabs.contains(where: { model.agentStatus[$0.id]?.isLooping == true }) {
+                    Icon(.loop, scale: .small)
+                        .help(L10n.statusLoopTip)
+                        .accessibilityLabel(L10n.statusLoopTip)
+                }
                 if isMissing {
                     Icon(.warning)
                         .foregroundStyle(Theme.Palette.error)
