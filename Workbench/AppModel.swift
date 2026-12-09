@@ -187,6 +187,8 @@ final class AppModel: GhosttyRuntimeDelegate {
     private let commands: [UUID: String]
     /// The line typed into a starting agent's shell: the launch with its prompt, or a resume.
     @ObservationIgnored private var commandLines: [UUID: String] = [:]
+    /// A starting agent's prompt, which its shell holds in `WorkNaming.promptVariable`.
+    @ObservationIgnored private var launchPrompts: [UUID: String] = [:]
     private let presetPhases: [UUID: TabPhase]
     private let presentPickerOnStart: Bool
     private let duplicateOnStart: DuplicateAlert?
@@ -340,6 +342,7 @@ final class AppModel: GhosttyRuntimeDelegate {
                 socketPath: hookSocketPath,
                 folder: AgentHooks.defaultFolder
             )
+                + (launchPrompts[tab.id].map { [(WorkNaming.promptVariable, $0)] } ?? [])
         )
         guard let surface else {
             tabPhases[tab.id] = .failedToStart("")
@@ -509,6 +512,7 @@ final class AppModel: GhosttyRuntimeDelegate {
         commandLines[tabID] = agent.command.map {
             WorkNaming.commandLine(command: $0, prompt: prompt, sessionID: sessionID)
         }
+        launchPrompts[tabID] = prompt
         store.updateTab(tabID) {
             $0.agent = agent
             $0.sessionID = sessionID
@@ -750,6 +754,7 @@ final class AppModel: GhosttyRuntimeDelegate {
         launchErrors.removeValue(forKey: tabID)
         fetchWarnings.removeValue(forKey: tabID)
         commandLines.removeValue(forKey: tabID)
+        launchPrompts.removeValue(forKey: tabID)
         resumeOffers.removeValue(forKey: tabID)
         unnamedTabs.removeValue(forKey: tabID)
         store.closeTab(tabID)
@@ -819,6 +824,7 @@ final class AppModel: GhosttyRuntimeDelegate {
             launchErrors.removeValue(forKey: tab.id)
             fetchWarnings.removeValue(forKey: tab.id)
             commandLines.removeValue(forKey: tab.id)
+            launchPrompts.removeValue(forKey: tab.id)
             resumeOffers.removeValue(forKey: tab.id)
         }
         store.removeProject(id: id)
@@ -945,6 +951,7 @@ final class AppModel: GhosttyRuntimeDelegate {
             $0.claudeTitle = sessionID == nil ? nil : item.session?.customTitle
         }
         commandLines[tabID] = line
+        launchPrompts[tabID] = nil
         persist()
         startAgent(tabID: tabID)
         refreshClosedWork(of: project.id)
