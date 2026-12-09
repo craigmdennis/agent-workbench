@@ -425,12 +425,17 @@ struct NewWorkTabView: View {
     private var status: some View {
         if let launching {
             LaunchProgressLine(progress: launching)
-        } else if let error = model.launchErrors[tab.id] {
+        } else if let failure = model.launchErrors[tab.id] {
             VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
-                Text(error.isEmpty ? L10n.worktreeErrorEmpty : L10n.worktreeError(error))
+                Text(failure.noCommits ? L10n.worktreeNoCommits : L10n.worktreeErrorTitle)
                     .foregroundStyle(Theme.Palette.error)
-                    .textSelection(.enabled)
-                Hint(L10n.worktreeErrorBody)
+                if !failure.message.isEmpty {
+                    Text(failure.message)
+                        .font(Theme.Typography.hint)
+                        .foregroundStyle(Theme.Palette.muted)
+                        .textSelection(.enabled)
+                }
+                Hint(failure.noCommits ? L10n.worktreeNoCommitsBody : L10n.worktreeErrorBody)
             }
         }
     }

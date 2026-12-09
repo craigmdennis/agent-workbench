@@ -124,6 +124,18 @@ final class GitWorktreesTests: XCTestCase {
         XCTAssertEqual(Git.defaultBranch(in: repo.path), "main")
     }
 
+    /// A worktree starts from a commit, and a new repository has none.
+    func testRepositoryWithNoCommitsFailsAsNoCommits() {
+        let repo = root.appendingPathComponent("empty", isDirectory: true)
+        try? FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
+        git(["init", "-b", "main"], in: repo)
+        guard case .failure(let failure) = Git.createWorktree(name: "fix-it", projectFolder: repo.path) else {
+            return XCTFail("expected a failure")
+        }
+        XCTAssertTrue(failure.noCommits)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: repo.appendingPathComponent(".worktree/fix-it").path))
+    }
+
     func testFailureReturnsGitsMessage() throws {
         let repo = makeRepo()
         _ = try Git.createWorktree(name: "work", projectFolder: repo.path).get()

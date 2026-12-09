@@ -154,6 +154,10 @@ enum Git {
                 warning = FetchWarning(remote: remote, defaultBranch: base)
             }
         }
+        // A new repository's branch has no commit yet, and git's "invalid reference" does not say so.
+        guard run(["rev-parse", "--verify", "--quiet", "\(start)^{commit}"], in: projectFolder).succeeded else {
+            return .failure(GitFailure(message: "", noCommits: true))
+        }
         let path = WorkNaming.worktreePath(repositoryRoot: projectFolder, name: name)
         excludeWorktreeFolder(in: projectFolder)
         // --no-track: the new branch must not pull from, or push to, the default branch.
@@ -166,6 +170,8 @@ enum Git {
 struct GitFailure: Error, Equatable, Sendable {
     /// git's message; empty when git returned none.
     let message: String
+    /// The repository has no commit for a worktree to start from.
+    var noCommits = false
 }
 
 /// Finds an agent's command the way the user's own shell does (S15).

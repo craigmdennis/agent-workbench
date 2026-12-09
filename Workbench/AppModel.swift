@@ -47,7 +47,7 @@ struct AppInitialState {
     var configErrors: [String] = []                    // fixtures: the Ghostty messages to show
     var commands: [UUID: String] = [:]                 // per-tab command override (fixtures)
     var phases: [UUID: TabPhase] = [:]                 // per-tab phase (fixtures)
-    var launchErrors: [UUID: String] = [:]             // S13 fixtures
+    var launchErrors: [UUID: GitFailure] = [:]         // S13 fixtures
     var fetchWarnings: [UUID: FetchWarning] = [:]      // S14 fixtures
     var drafts: [UUID: NewWorkDraft] = [:]             // S2 to S4 fixtures
     var closeAlertTab: UUID? = nil                     // S11 fixture
@@ -112,7 +112,7 @@ final class AppModel: GhosttyRuntimeDelegate {
     let runtime: GhosttyRuntime
     var tabPhases: [UUID: TabPhase] = [:]
     var drafts: [UUID: NewWorkDraft] = [:]
-    var launchErrors: [UUID: String] = [:]
+    var launchErrors: [UUID: GitFailure] = [:]
     /// Tabs an agent's open-tab request opened. While one launches, it shows
     /// only the progress, so its handoff text cannot be edited.
     var agentOpenedTabs: Set<UUID> = []
@@ -542,7 +542,9 @@ final class AppModel: GhosttyRuntimeDelegate {
             // S13: back to the new-work tab, with the prompt kept, also for an agent's tab.
             agentOpenedTabs.remove(tabID)
             store.updateTab(tabID) { $0.name = "" }
-            launchErrors[tabID] = failure.message
+            launchErrors[tabID] = failure
+            // The worktree failed, so the option goes off: Claude and Terminal then start in the main checkout.
+            drafts[tabID, default: NewWorkDraft()].createWorktree = false
             tabPhases[tabID] = .newWork
         case .ready(let path, let branch, let kind, let warning):
             store.updateTab(tabID) { $0.folderPath = path; $0.branch = branch; $0.kind = kind }
