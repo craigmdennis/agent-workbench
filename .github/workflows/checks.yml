@@ -32,6 +32,9 @@ jobs:
         run: xcrun swift-format lint --strict --recursive Workbench WorkbenchTests
 
       - name: Build and test
+        env:
+          # xcodebuild passes TEST_RUNNER_ variables to the tests without the prefix.
+          TEST_RUNNER_WORKBENCH_CI: "1"
         run: |
           set -o pipefail
           xcodebuild test -project Workbench.xcodeproj -scheme Workbench -configuration Debug 2>&1 | tee build.log

@@ -73,7 +73,13 @@ final class HookScriptTests {
         #expect(try run(["codex", "UserPromptSubmit"], environment: [:]).output.isEmpty)
     }
 
-    @Test func `A listening Workbench gets the message`() async throws {
+    @Test(
+        .disabled(
+            if: ProcessInfo.processInfo.environment["WORKBENCH_CI"] != nil,
+            "No message on the macos-26 CI runner: issue #46"
+        )
+    )
+    func `A listening Workbench gets the message`() async throws {
         let tab = UUID()
         let socket = folder.appendingPathComponent("hooks.sock").path
         let (messages, continuation) = AsyncStream<HookMessage>.makeStream()

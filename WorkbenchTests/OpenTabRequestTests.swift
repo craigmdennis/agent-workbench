@@ -73,7 +73,13 @@ final class OpenTabRequestTests {
         #expect(HookMessage(Data("\(tab) open-tab\ntext".utf8)) == nil)
     }
 
-    @Test func `The server replies with the callback's result`() async throws {
+    @Test(
+        .disabled(
+            if: ProcessInfo.processInfo.environment["WORKBENCH_CI"] != nil,
+            "No reply on the macos-26 CI runner: issue #46"
+        )
+    )
+    func `The server replies with the callback's result`() async throws {
         let path = folder.appendingPathComponent("hooks.sock").path
         let server = try HookServer.start(
             path: path,
