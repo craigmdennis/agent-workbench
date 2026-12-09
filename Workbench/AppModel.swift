@@ -1086,7 +1086,11 @@ final class AppModel: GhosttyRuntimeDelegate {
         let codexHooksURL = codexHooksURL
         Task.detached(priority: .utility) { CodexHooks.install(at: codexHooksURL) }
         switch HookServer.start(path: hookSocketPath, onMessage: { [weak self] in self?.receiveHook($0) },
-                                onOpenTab: { [weak self] in self?.openTab($0) ?? "Workbench is closing." }) {
+                                onOpenTab: { [weak self] request in
+                                    // Not `self?.openTab(request) ?? …`: nil is also openTab's success.
+                                    guard let self else { return "Workbench is closing." }
+                                    return self.openTab(request)
+                                }) {
         case .success(let server): hookServer = server
         case .failure(let error): hooksOffError = hooksOffError ?? error
         }

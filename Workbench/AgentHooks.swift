@@ -87,7 +87,7 @@ enum AgentHooks {
         - The goal, and the reason for it.
         - What is already decided.
         - The files, paths, branches and commands involved.
-        - The ID and folder of this session, for reference: the new session can read this session's transcript for more context.
+        - The ID of this session, `${CLAUDE_SESSION_ID}`, and its working folder, for reference: the new session can read this session's transcript for more context.
 
         Leave out work that belongs to this session.
 
@@ -95,11 +95,13 @@ enum AgentHooks {
 
         On acceptance, pipe the handoff text to the command:
 
-            "$WORKBENCH_COMMAND" open-tab <<'HANDOFF'
-            <handoff text>
-            HANDOFF
+        ```sh
+        "$WORKBENCH_COMMAND" open-tab <<'HANDOFF'
+        <handoff text>
+        HANDOFF
+        ```
 
-        Workbench opens the tab in this project, with a new worktree from the default branch, and starts Claude with the handoff text. The tab opens beside this one, and this session continues its own work.
+        Workbench adds the tab to this project's tab bar without selecting it, and starts Claude in it with the handoff text. In a git project, the tab gets a new worktree from the default branch. In any other project, the new session works in the same folder as this one: say so in the offer. This session continues its own work.
 
         Report the result. On exit 0, the tab is open. On any other exit, report the message from standard error.
 
