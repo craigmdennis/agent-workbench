@@ -150,8 +150,9 @@ final class AppModel: GhosttyRuntimeDelegate {
     private(set) var closedWork: [UUID: [ClosedWorkItem]] = [:]
     /// Per row ID, what the row shows in place (C4, C6 to C8).
     var closedWorkMessages: [String: ClosedWorkMessage] = [:]
-    /// Relaunched Claude tabs that offer Resume above the terminal (C10), with the session.
-    private(set) var resumeOffers: [UUID: String] = [:]
+    /// Relaunched Claude tabs that offer Resume above the terminal (C10), with
+    /// the session, whose recap the bar shows.
+    private(set) var resumeOffers: [UUID: ClaudeSession] = [:]
     /// Claude's session files.
     let sessions: ClaudeSessions
     @ObservationIgnored private var closedWorkGeneration: [UUID: Int] = [:]
@@ -1058,13 +1059,14 @@ final class AppModel: GhosttyRuntimeDelegate {
             .map { ($0.id, $0.folderPath ?? "", $0.sessionID, $0.kind) }
         let sessions = sessions
         Task { [weak self] in
-            let offers = await Task.detached { () -> [UUID: String] in
-                var offers: [UUID: String] = [:]
+            let offers = await Task.detached { () -> [UUID: ClaudeSession] in
+                var offers: [UUID: ClaudeSession] = [:]
                 for (id, folder, sessionID, kind) in tabs {
-                    if let sessionID, sessions.exists(id: sessionID, in: folder) {
-                        offers[id] = sessionID
+                    // A session with no prompt, as after `/clear`, holds nothing to resume.
+                    if let sessionID, let session = sessions.session(id: sessionID, in: folder) {
+                        if session.firstPrompt != nil { offers[id] = session }
                     } else if sessionID == nil, kind == .worktree, let newest = sessions.newest(in: folder) {
-                        offers[id] = newest.id
+                        offers[id] = newest
                     }
                 }
                 return offers
@@ -1083,7 +1085,7 @@ final class AppModel: GhosttyRuntimeDelegate {
 
     /// C10 Resume: types `claude --resume <id>` into the tab's shell, and the bar goes.
     func resumeSession(tabID: UUID) {
-        guard let sessionID = resumeOffers[tabID], let surface = surfaces[tabID]?.ghosttySurface else { return }
+        guard let sessionID = resumeOffers[tabID]?.id, let surface = surfaces[tabID]?.ghosttySurface else { return }
         // Ghostty's `text:` action writes to the shell; `\n` is Zig string syntax for Return.
         let action = "text:" + WorkNaming.resumeLine(sessionID: sessionID).replacingOccurrences(of: "\n", with: "\\n")
         _ = action.withCString { ghostty_surface_binding_action(surface, $0, UInt(action.utf8.count)) }
@@ -1365,28 +1367,31 @@ final class AppModel: GhosttyRuntimeDelegate {
         }
     }
 
-    /// A Claude tab follows a session started by hand in its folder, so Resume
-    /// and Closed work use it. A terminal tab only takes its `/rename`.
+    /// A Claude tab follows a session started by hand in its folder, or the
+    /// new session after `/clear`, so Resume and Closed work use it. The
+    /// session it replaces is listed under Closed work: each session is its
+    /// own piece of work. A terminal tab only takes its `/rename`.
     private func adoptSession(_ sessionID: String, forTab tabID: UUID) {
         guard let tab = store.tab(tabID), tab.agent == .claude, tab.sessionID != sessionID else { return }
-        // Issue 15: a new session instead of Resume ends the offer, and the
-        // offered session is listed under Closed work.
-        if let offered = resumeOffers[tabID], offered != sessionID {
-            resumeOffers[tabID] = nil
-            if let project = store.project(containingTab: tabID), let folder = tab.folderPath, let kind = tab.kind {
-                store.addClosedTab(
-                    ClosedTab(
-                        name: tab.name,
-                        folderPath: folder,
-                        branch: tab.branch,
-                        kind: kind,
-                        sessionID: offered,
-                        claudeTitle: tab.claudeTitle
-                    ),
-                    to: project.id
-                )
-                refreshClosedWork(of: project.id)
-            }
+        // Issue 15: a new session instead of Resume ends the offer, and the offered session is the one replaced.
+        let replaced = resumeOffers[tabID]?.id ?? tab.sessionID
+        resumeOffers[tabID] = nil
+        // Closed work leaves out a replaced session with no prompt in it.
+        if let replaced, replaced != sessionID, let project = store.project(containingTab: tabID),
+            let folder = tab.folderPath, let kind = tab.kind, sessions.exists(id: replaced, in: folder)
+        {
+            store.addClosedTab(
+                ClosedTab(
+                    name: tab.name,
+                    folderPath: folder,
+                    branch: tab.branch,
+                    kind: kind,
+                    sessionID: replaced,
+                    claudeTitle: tab.claudeTitle
+                ),
+                to: project.id
+            )
+            refreshClosedWork(of: project.id)
         }
         store.updateTab(tabID) { $0.sessionID = sessionID }
         persist()

@@ -194,6 +194,46 @@ final class ClosedWorkTests {
         #expect(list(repo, stored: [gone]).first?.session == nil)
     }
 
+    @Test func `Each session with a prompt is its own row, and the session /clear leaves is not listed`() throws {
+        let repo = makeRepo()
+        let clear = "<command-name>/clear</command-name>"
+        let (first, second, cleared) = (
+            UUID().uuidString.lowercased(), UUID().uuidString.lowercased(), UUID().uuidString.lowercased()
+        )
+        try writeSession(first, in: repo, lines: [userLine("First piece of work")], age: 120)
+        try writeSession(second, in: repo, lines: [userLine(clear), userLine("Second piece of work")], age: 60)
+        try writeSession(cleared, in: repo, lines: [userLine(clear)])
+        let stored = [first, second, cleared].map {
+            ClosedTab(name: "tab", folderPath: repo, branch: "main", kind: .mainCheckout, sessionID: $0)
+        }
+
+        #expect(
+            list(repo, stored: stored).map(\.session?.firstPrompt) == ["Second piece of work", "First piece of work"]
+        )
+    }
+
+    @Test func `A worktree row takes its newest session with a prompt, and its earlier sessions are rows of their own`()
+        throws
+    {
+        let repo = makeRepo()
+        let folder = worktree("feature", in: repo)
+        let (first, second, cleared) = (
+            UUID().uuidString.lowercased(), UUID().uuidString.lowercased(), UUID().uuidString.lowercased()
+        )
+        try writeSession(first, in: folder, lines: [userLine("First")], age: 120)
+        try writeSession(second, in: folder, lines: [userLine("Second")], age: 60)
+        try writeSession(cleared, in: folder, lines: [userLine("<command-name>/clear</command-name>")])
+        #expect(sessions.newest(in: folder)?.id == second)
+
+        // The tab stored both sessions /clear replaced; the worktree row lists the second.
+        let stored = [first, second].map {
+            ClosedTab(name: "feature", folderPath: folder, branch: "feature", kind: .worktree, sessionID: $0)
+        }
+        let items = list(repo, stored: stored)
+        #expect(items.map(\.session?.id) == [second, first])
+        #expect(items.map(\.kind) == [.worktree, .mainCheckout])
+    }
+
     @Test func `A session's /rename title names its row, unless a later Workbench rename stays`() throws {
         let repo = makeRepo()
         let titleLine = #"{"type":"custom-title","customTitle":"Release notes v2","sessionId":"s"}"#
