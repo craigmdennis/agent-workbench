@@ -424,18 +424,7 @@ struct NewWorkTabView: View {
     @ViewBuilder
     private var status: some View {
         if let launching {
-            HStack(spacing: Theme.Spacing.m) {
-                ProgressView().controlSize(.small)
-                switch launching {
-                case .worktree(let remote):
-                    Text(L10n.progressWorktree(remote))
-                        .accessibilityLabel(L10n.progressWorktreeAccessible)
-                case .starting(let agent):
-                    Text(L10n.progressStarting(agent))
-                }
-            }
-            .font(Theme.Typography.hint)
-            .foregroundStyle(Theme.Palette.muted)
+            LaunchProgressLine(progress: launching)
         } else if let error = model.launchErrors[tab.id] {
             VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
                 Text(error.isEmpty ? L10n.worktreeErrorEmpty : L10n.worktreeError(error))
@@ -444,6 +433,27 @@ struct NewWorkTabView: View {
                 Hint(L10n.worktreeErrorBody)
             }
         }
+    }
+}
+
+/// S5 progress: a spinner and the launch's current step. A tab an agent
+/// opened shows this line alone while it launches.
+struct LaunchProgressLine: View {
+    let progress: LaunchProgress
+
+    var body: some View {
+        HStack(spacing: Theme.Spacing.m) {
+            ProgressView().controlSize(.small)
+            switch progress {
+            case .worktree(let remote):
+                Text(L10n.progressWorktree(remote))
+                    .accessibilityLabel(L10n.progressWorktreeAccessible)
+            case .starting(let agent):
+                Text(L10n.progressStarting(agent))
+            }
+        }
+        .font(Theme.Typography.hint)
+        .foregroundStyle(Theme.Palette.muted)
     }
 }
 
