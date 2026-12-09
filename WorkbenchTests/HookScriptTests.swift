@@ -178,6 +178,8 @@ final class HookScriptTests {
         #expect(skill.contains("The request is the acceptance."))
         #expect(skill.contains("Ask for the new name of the file."))
         #expect(!skill.contains("Show the handoff text in full."))
+        // Separate work always gets a new tab and its own worktree, never a branch in this one.
+        #expect(skill.contains("Never create a branch or a worktree for separate work in this session"))
         // A project that is not a git repository gets no worktree.
         #expect(!skill.contains("with a new worktree from the default branch, and"))
         let environment = AgentHooks.environment(tabID: UUID(), socketPath: "/s", folder: folder)
