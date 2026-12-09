@@ -5,7 +5,8 @@ enum WorkNaming {
     /// The first words of `prompt` as a slug, such as `add-steer-button`;
     /// nil when the prompt has no letter or digit a branch name can hold.
     static func slug(from prompt: String, maxWords: Int = 5, maxLength: Int = 40) -> String? {
-        let words = prompt
+        let words =
+            prompt
             .folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current)
             .lowercased()
             .split(whereSeparator: { !($0.isASCII && ($0.isLetter || $0.isNumber)) })
@@ -54,7 +55,9 @@ enum WorkNaming {
     /// `<repo parent>/<repo>-worktrees`: where Workbench 0.1 put worktrees,
     /// which `WorktreeMigration` empties.
     static func legacyWorktreeFolder(repositoryRoot: String) -> String {
-        let folder = repositoryRoot.hasSuffix("/") && repositoryRoot.count > 1 ? String(repositoryRoot.dropLast()) : repositoryRoot
+        let folder =
+            repositoryRoot.hasSuffix("/") && repositoryRoot.count > 1
+            ? String(repositoryRoot.dropLast()) : repositoryRoot
         let parent = (folder as NSString).deletingLastPathComponent
         let repo = (folder as NSString).lastPathComponent
         return (parent as NSString).appendingPathComponent("\(repo)-worktrees")
@@ -63,9 +66,13 @@ enum WorkNaming {
     /// `text` as one shell word: single-quoted, so the shell expands nothing.
     /// Control characters other than newline and tab never reach the terminal.
     static func shellQuote(_ text: String) -> String {
-        let cleaned = String(String.UnicodeScalarView(text.unicodeScalars.filter {
-            $0 == "\n" || $0 == "\t" || ($0.value >= 0x20 && $0.value != 0x7F)
-        }))
+        let cleaned = String(
+            String.UnicodeScalarView(
+                text.unicodeScalars.filter {
+                    $0 == "\n" || $0 == "\t" || ($0.value >= 0x20 && $0.value != 0x7F)
+                }
+            )
+        )
         return "'" + cleaned.replacingOccurrences(of: "'", with: "'\\''") + "'"
     }
 

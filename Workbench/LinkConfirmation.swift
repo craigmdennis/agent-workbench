@@ -42,7 +42,8 @@ enum LinkConfirmation {
                 alert.addButton(withTitle: L10n.showInFinder)
                 run = { reveal(url) }
             default:
-                alert.messageText = !url.isFileURL ? L10n.linkOpenTitle : isFolder ? L10n.folderOpenTitle : L10n.fileOpenTitle
+                alert.messageText =
+                    !url.isFileURL ? L10n.linkOpenTitle : isFolder ? L10n.folderOpenTitle : L10n.fileOpenTitle
                 let name = app.map { $0.deletingPathExtension().lastPathComponent } ?? "Finder"
                 alert.informativeText = target + "\n" + L10n.linkOpensIn(name)
                 alert.addButton(withTitle: L10n.open)

@@ -58,9 +58,11 @@ final class AgentNotifier: NSObject, UNUserNotificationCenterDelegate {
 
     /// The tab is in front: its notifications have done their job.
     func removeDelivered(forTab tabID: UUID) {
-        center.removeDeliveredNotifications(withIdentifiers: [AgentNotification.Kind.turnEnded, .needsYou].map {
-            AgentNotification.identifier($0, tabID: tabID)
-        })
+        center.removeDeliveredNotifications(
+            withIdentifiers: [AgentNotification.Kind.turnEnded, .needsYou].map {
+                AgentNotification.identifier($0, tabID: tabID)
+            }
+        )
     }
 
     private nonisolated static func tabID(of notification: UNNotification) -> UUID? {
@@ -69,14 +71,21 @@ final class AgentNotifier: NSObject, UNUserNotificationCenterDelegate {
 
     // MARK: - UNUserNotificationCenterDelegate
 
-    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification)
-        async -> UNNotificationPresentationOptions {
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        willPresent notification: UNNotification
+    )
+        async -> UNNotificationPresentationOptions
+    {
         let tabID = Self.tabID(of: notification)
         let inFocus = await MainActor.run { tabID.map(isInFocus) ?? false }
         return inFocus ? [] : [.banner, .list]
     }
 
-    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        didReceive response: UNNotificationResponse
+    ) async {
         let tabID = Self.tabID(of: response.notification)
         await MainActor.run { open(tabID) }
     }
@@ -91,7 +100,8 @@ extension AgentNotification {
             kind = .turnEnded
             title = L10n.notifyTurnEndedTitle(tabName)
             subtitle = L10n.notifyTurnEndedSubtitle(projectName)
-            body = AgentMessage.clean(message).map(L10n.notifyTurnEndedBodyWithMessage)
+            body =
+                AgentMessage.clean(message).map(L10n.notifyTurnEndedBodyWithMessage)
                 ?? L10n.notifyTurnEndedBody(agent.displayName)
         case .needsYou(let message, let tool):
             kind = .needsYou

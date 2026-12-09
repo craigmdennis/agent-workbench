@@ -34,8 +34,13 @@ struct CheckoutWarningView: View {
     var body: some View {
         Notice(title: title, message: message) {
             if let run {
-                SmallButton(title: run.title, agent: .terminal, help: run.help,
-                            accessibilityLabel: run.title, action: run.action)
+                SmallButton(
+                    title: run.title,
+                    agent: .terminal,
+                    help: run.help,
+                    accessibilityLabel: run.title,
+                    action: run.action
+                )
             }
             if let fix { fixButton(fix) }
             if let dismiss { dismissButton(dismiss) }
@@ -44,11 +49,15 @@ struct CheckoutWarningView: View {
 
     private func fixButton(_ fix: Fix) -> some View {
         let title = fix.isPasted ? L10n.fixPasted(fix.agent.name) : L10n.fixWith(fix.agent.name)
-        return SmallButton(title: title, agent: fix.agent.agent,
-                           help: fix.isWaiting ? L10n.fixNeedsYou(fix.agent.name) : fix.help,
-                           accessibilityLabel: fix.isPasted ? title : L10n.fixAccessible(agent: fix.agent.name, folder: fix.folderName),
-                           action: fix.action)
-            .disabled(fix.isWaiting || fix.isPasted)
+        return SmallButton(
+            title: title,
+            agent: fix.agent.agent,
+            help: fix.isWaiting ? L10n.fixNeedsYou(fix.agent.name) : fix.help,
+            accessibilityLabel: fix.isPasted
+                ? title : L10n.fixAccessible(agent: fix.agent.name, folder: fix.folderName),
+            action: fix.action
+        )
+        .disabled(fix.isWaiting || fix.isPasted)
     }
 
     /// Text only, below Fix in priority (decision 67). Hover changes the text colour only.

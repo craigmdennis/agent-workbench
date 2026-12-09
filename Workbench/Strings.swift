@@ -205,23 +205,38 @@ enum L10n {
     // its argument. A date in the future (clock skew) reads as now.
 
     static func lastRan(_ date: Date) -> String {
-        String(localized: "lastRan", defaultValue: "last ran \(min(date, .now), format: .relative(presentation: .named))",
-               comment: "Closed work row with a Claude session: follows the agent's mark and name, as in “Claude last ran yesterday”. The argument is a relative time.")
+        String(
+            localized: "lastRan",
+            defaultValue: "last ran \(min(date, .now), format: .relative(presentation: .named))",
+            comment:
+                "Closed work row with a Claude session: follows the agent's mark and name, as in “Claude last ran yesterday”. The argument is a relative time."
+        )
     }
 
     static func lastRanAccessible(_ date: Date) -> String {
-        String(localized: "lastRanAccessible", defaultValue: "Claude last ran \(min(date, .now), format: .relative(presentation: .named))",
-               comment: "Accessible name of a Closed work row's time with a Claude session. The argument is a relative time.")
+        String(
+            localized: "lastRanAccessible",
+            defaultValue: "Claude last ran \(min(date, .now), format: .relative(presentation: .named))",
+            comment:
+                "Accessible name of a Closed work row's time with a Claude session. The argument is a relative time."
+        )
     }
 
     static func committed(_ date: Date) -> String {
-        String(localized: "committed", defaultValue: "Committed \(min(date, .now), format: .relative(presentation: .named))",
-               comment: "Closed work row with no session: the last commit, as in “Committed 3 hours ago”. The argument is a relative time.")
+        String(
+            localized: "committed",
+            defaultValue: "Committed \(min(date, .now), format: .relative(presentation: .named))",
+            comment:
+                "Closed work row with no session: the last commit, as in “Committed 3 hours ago”. The argument is a relative time."
+        )
     }
 
     static func committedAccessible(_ date: Date) -> String {
-        String(localized: "committedAccessible", defaultValue: "Last committed \(min(date, .now), format: .relative(presentation: .named))",
-               comment: "Accessible name of a Closed work row's last commit time. The argument is a relative time.")
+        String(
+            localized: "committedAccessible",
+            defaultValue: "Last committed \(min(date, .now), format: .relative(presentation: .named))",
+            comment: "Accessible name of a Closed work row's last commit time. The argument is a relative time."
+        )
     }
 
     static func removeAccessible(_ a0: String) -> String {
@@ -244,13 +259,23 @@ enum L10n {
     static func deleteConfirmBody(_ loss: ClosedWork.Loss) -> String {
         var parts: [String] = []
         if loss.changedFiles > 0 {
-            parts.append(String.localizedStringWithFormat(NSLocalizedString("deleteConfirmChanges", comment: ""), loss.changedFiles))
+            parts.append(
+                String.localizedStringWithFormat(
+                    NSLocalizedString("deleteConfirmChanges", comment: ""),
+                    loss.changedFiles
+                )
+            )
         }
         if loss.isUnreadable {
             parts.append(String(localized: "deleteConfirmUnreadable"))
         }
         if loss.unmergedCommits > 0 {
-            parts.append(String.localizedStringWithFormat(NSLocalizedString("deleteConfirmCommits", comment: ""), loss.unmergedCommits))
+            parts.append(
+                String.localizedStringWithFormat(
+                    NSLocalizedString("deleteConfirmCommits", comment: ""),
+                    loss.unmergedCommits
+                )
+            )
         }
         return parts.joined(separator: " ")
     }
@@ -262,8 +287,6 @@ enum L10n {
     static func resumeError(_ a0: String) -> String {
         String.localizedStringWithFormat(NSLocalizedString("resumeError", comment: ""), a0)
     }
-
-
 
     static func creatingWorktree(_ a0: String) -> String {
         String.localizedStringWithFormat(NSLocalizedString("creatingWorktree", comment: ""), a0)
@@ -288,12 +311,18 @@ enum L10n {
     static func statusNeedsYouLabel(_ agent: String) -> String { format("statusNeedsYouLabel", agent) }
     static func notifyTurnEndedTitle(_ tab: String) -> String { format("notifyTurnEndedTitle", tab) }
     static func notifyTurnEndedSubtitle(_ project: String) -> String { format("notifyTurnEndedSubtitle", project) }
-    static func notifyTurnEndedBodyWithMessage(_ message: String) -> String { format("notifyTurnEndedBodyWithMessage", message) }
+    static func notifyTurnEndedBodyWithMessage(_ message: String) -> String {
+        format("notifyTurnEndedBodyWithMessage", message)
+    }
     static func notifyTurnEndedBody(_ agent: String) -> String { format("notifyTurnEndedBody", agent) }
     static func notifyNeedsYouTitle(_ tab: String) -> String { format("notifyNeedsYouTitle", tab) }
     static func notifyNeedsYouSubtitle(_ project: String) -> String { format("notifyNeedsYouSubtitle", project) }
-    static func notifyNeedsYouBodyWithMessage(_ message: String) -> String { format("notifyNeedsYouBodyWithMessage", message) }
-    static func notifyNeedsYouBodyTool(_ agent: String, _ tool: String) -> String { format("notifyNeedsYouBodyTool", agent, tool) }
+    static func notifyNeedsYouBodyWithMessage(_ message: String) -> String {
+        format("notifyNeedsYouBodyWithMessage", message)
+    }
+    static func notifyNeedsYouBodyTool(_ agent: String, _ tool: String) -> String {
+        format("notifyNeedsYouBodyTool", agent, tool)
+    }
     static func notifyNeedsYouBody(_ agent: String) -> String { format("notifyNeedsYouBody", agent) }
     static func hooksOffTitle(_ error: String) -> String { format("hooksOffTitle", error) }
     static func errorAccessible(_ title: String) -> String { format("errorAccessible", title) }
@@ -339,7 +368,9 @@ enum L10n {
     static func updateCheckingTitle(_ version: String) -> String { format("updateCheckingTitle", version) }
     static func quitAlertUpdateNote(_ version: String) -> String { format("quitAlertUpdateNote", version) }
 
-    static func updateErrorVersion(found: String, expected: String) -> String { format("updateErrorVersion", found, expected) }
+    static func updateErrorVersion(found: String, expected: String) -> String {
+        format("updateErrorVersion", found, expected)
+    }
     static func updateErrorCommand(_ tool: String) -> String { format("updateErrorCommand", tool) }
     static func updateErrorStatus(_ status: Int) -> String { format("updateErrorStatus", status) }
 
@@ -356,7 +387,13 @@ extension L10n {
         count == 1 ? String(localized: "uncommittedFilesOne") : format("uncommittedFilesOther", count)
     }
     static func checkoutFilesTitle(_ files: String) -> String { format("checkoutFilesTitle", files) }
-    static func checkoutFilesCause(folder: String, files: String, branch: String, pullRequest: Int, date: String) -> String {
+    static func checkoutFilesCause(
+        folder: String,
+        files: String,
+        branch: String,
+        pullRequest: Int,
+        date: String
+    ) -> String {
         format("checkoutFilesCause", folder, files, branch, pullRequest, date)
     }
     static func checkoutFilesAction(count: Int, defaultBranch: String) -> String {
@@ -366,12 +403,15 @@ extension L10n {
     static func checkoutMergedCause(pullRequest: Int, date: String, folder: String, defaultBranch: String) -> String {
         format("checkoutMergedCause", pullRequest, date, folder, defaultBranch)
     }
-    static func checkoutMergedFix(agent: String, defaultBranch: String) -> String { format("checkoutMergedFix", agent, defaultBranch) }
+    static func checkoutMergedFix(agent: String, defaultBranch: String) -> String {
+        format("checkoutMergedFix", agent, defaultBranch)
+    }
     static func checkoutMergedAsk(defaultBranch: String) -> String { format("checkoutMergedAsk", defaultBranch) }
     static func checkoutPromptFiles(branch: String, pullRequest: Int, files: String, defaultBranch: String) -> String {
         format("checkoutPromptFiles", branch, pullRequest, files, defaultBranch)
     }
-    static func checkoutPromptMerged(branch: String, pullRequest: Int, remote: String, defaultBranch: String) -> String {
+    static func checkoutPromptMerged(branch: String, pullRequest: Int, remote: String, defaultBranch: String) -> String
+    {
         format("checkoutPromptMerged", branch, pullRequest, remote, defaultBranch)
     }
     static func fixWith(_ agent: String) -> String { format("fixWith", agent) }
@@ -392,12 +432,20 @@ extension L10n {
     static func branchOther(_ defaultBranch: String) -> String { format("branchOther", defaultBranch) }
     static func branchMerged(pullRequest: Int, date: String) -> String { format("branchMerged", pullRequest, date) }
     static func branchMergedForAgent(_ pullRequest: Int) -> String { format("branchMergedForAgent", pullRequest) }
-    static func newWorkAgentFilesTitle(_ count: Int) -> String { format("newWorkAgentFilesTitle", uncommittedFiles(count)) }
+    static func newWorkAgentFilesTitle(_ count: Int) -> String {
+        format("newWorkAgentFilesTitle", uncommittedFiles(count))
+    }
     static func newWorkAgentFilesBody(folder: String, count: Int, branch: String, which: String) -> String {
         format("newWorkAgentFilesBody", folder, uncommittedFiles(count), branch, which)
     }
     static func newWorktreeKeepsFiles(folder: String, count: Int, branch: String, defaultBranch: String) -> String {
-        format(count == 1 ? "newWorktreeKeepsFile" : "newWorktreeKeepsFiles", folder, uncommittedFiles(count), branch, defaultBranch)
+        format(
+            count == 1 ? "newWorktreeKeepsFile" : "newWorktreeKeepsFiles",
+            folder,
+            uncommittedFiles(count),
+            branch,
+            defaultBranch
+        )
     }
     static func agentFilesRequest(branch: String, which: String, files: String) -> String {
         format("agentFilesRequest", branch, which, files)

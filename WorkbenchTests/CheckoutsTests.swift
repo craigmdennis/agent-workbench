@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import Workbench
 
 /// Spec "Current folder and branch" and "Checkout warnings".
@@ -31,11 +32,24 @@ final class CheckoutsTests: XCTestCase {
         return folder
     }
 
-    private func state(branch: String? = "developer-id-signing", main: Bool = true, count: Int = 0,
-                       merged: MergedPullRequest? = MergedPullRequest(number: 22, mergedAt: Date(timeIntervalSince1970: 1_764_331_200)),
-                       path: String = "/Users/test/Projects/agent-workbench") -> CheckoutState {
-        CheckoutState(path: path, branch: branch, isMainCheckout: main, uncommittedCount: count,
-                      defaultBranch: "main", merged: merged)
+    private func state(
+        branch: String? = "developer-id-signing",
+        main: Bool = true,
+        count: Int = 0,
+        merged: MergedPullRequest? = MergedPullRequest(
+            number: 22,
+            mergedAt: Date(timeIntervalSince1970: 1_764_331_200)
+        ),
+        path: String = "/Users/test/Projects/agent-workbench"
+    ) -> CheckoutState {
+        CheckoutState(
+            path: path,
+            branch: branch,
+            isMainCheckout: main,
+            uncommittedCount: count,
+            defaultBranch: "main",
+            merged: merged
+        )
     }
 
     // MARK: Reading a checkout
@@ -101,20 +115,30 @@ final class CheckoutsTests: XCTestCase {
         let date = CheckoutWarningText.mergeDate(merged.merged!.mergedAt, now: merged.merged!.mergedAt)
         let text = try XCTUnwrap(CheckoutWarningText(state: merged, agent: "Claude", now: merged.merged!.mergedAt))
         XCTAssertEqual(text.title, "5 uncommitted files could be lost")
-        XCTAssertEqual(text.body, "The folder /Users/test/Projects/agent-workbench has 5 uncommitted files on developer-id-signing, "
-                       + "a branch that pull request #22 merged on \(date). Before you commit or switch branches here, "
-                       + "put them on a new branch, or discard them if the default branch (main) already has the changes.")
-        XCTAssertEqual(text.prompt, "This checkout is on developer-id-signing, which pull request #22 merged, and has 5 uncommitted files. "
-                       + "List each file and whether the default branch (main) already has that change. "
-                       + "Propose what to do with each one, and wait for my answer before you change anything.")
+        XCTAssertEqual(
+            text.body,
+            "The folder /Users/test/Projects/agent-workbench has 5 uncommitted files on developer-id-signing, "
+                + "a branch that pull request #22 merged on \(date). Before you commit or switch branches here, "
+                + "put them on a new branch, or discard them if the default branch (main) already has the changes."
+        )
+        XCTAssertEqual(
+            text.prompt,
+            "This checkout is on developer-id-signing, which pull request #22 merged, and has 5 uncommitted files. "
+                + "List each file and whether the default branch (main) already has that change. "
+                + "Propose what to do with each one, and wait for my answer before you change anything."
+        )
         XCTAssertFalse(text.body.contains(", main,"), "the default branch's name goes in brackets")
     }
 
     func testOneFile() throws {
         let text = try XCTUnwrap(CheckoutWarningText(state: state(main: false, count: 1), agent: "Claude"))
         XCTAssertEqual(text.title, "1 uncommitted file could be lost")
-        XCTAssertTrue(text.body.hasSuffix("Before you commit or switch branches here, put it on a new branch, "
-                                          + "or discard it if the default branch (main) already has the change."))
+        XCTAssertTrue(
+            text.body.hasSuffix(
+                "Before you commit or switch branches here, put it on a new branch, "
+                    + "or discard it if the default branch (main) already has the change."
+            )
+        )
     }
 
     func testMergedBranchText() throws {
@@ -122,50 +146,91 @@ final class CheckoutsTests: XCTestCase {
         let date = CheckoutWarningText.mergeDate(merged.merged!.mergedAt, now: merged.merged!.mergedAt)
         let withAgent = try XCTUnwrap(CheckoutWarningText(state: merged, agent: "Claude", now: merged.merged!.mergedAt))
         XCTAssertEqual(withAgent.title, "developer-id-signing has already merged")
-        XCTAssertEqual(withAgent.body, "Pull request #22 merged it on \(date), so commits made in /Users/test/Projects/agent-workbench "
-                       + "only reach the default branch (main) through a new pull request. Fix with Claude pastes a prompt that asks "
-                       + "Claude to propose a move to a new worktree from the default branch (main).")
-        XCTAssertEqual(withAgent.prompt, "This checkout is on developer-id-signing, which pull request #22 merged. Propose how to move "
-                       + "this session’s work to a new worktree from the default branch (origin/main), and wait for my answer before "
-                       + "you change anything.")
+        XCTAssertEqual(
+            withAgent.body,
+            "Pull request #22 merged it on \(date), so commits made in /Users/test/Projects/agent-workbench "
+                + "only reach the default branch (main) through a new pull request. Fix with Claude pastes a prompt that asks "
+                + "Claude to propose a move to a new worktree from the default branch (main)."
+        )
+        XCTAssertEqual(
+            withAgent.prompt,
+            "This checkout is on developer-id-signing, which pull request #22 merged. Propose how to move "
+                + "this session’s work to a new worktree from the default branch (origin/main), and wait for my answer before "
+                + "you change anything."
+        )
         let noAgent = try XCTUnwrap(CheckoutWarningText(state: merged, agent: nil))
-        XCTAssertTrue(noAgent.body.hasSuffix("Ask an agent to propose a move to a new worktree from the default branch (main)."))
+        XCTAssertTrue(
+            noAgent.body.hasSuffix("Ask an agent to propose a move to a new worktree from the default branch (main).")
+        )
     }
 
     func testMergeDateAddsTheYearOnlyForAnotherYear() {
-        let date = Date(timeIntervalSince1970: 1_764_331_200)   // 28 November 2025
+        let date = Date(timeIntervalSince1970: 1_764_331_200)  // 28 November 2025
         let locale = Locale(identifier: "en_GB")
         XCTAssertEqual(CheckoutWarningText.mergeDate(date, now: date, locale: locale), "28 November")
-        XCTAssertEqual(CheckoutWarningText.mergeDate(date, now: date.addingTimeInterval(400 * 86_400), locale: locale),
-                       "28 November 2025")
+        XCTAssertEqual(
+            CheckoutWarningText.mergeDate(date, now: date.addingTimeInterval(400 * 86_400), locale: locale),
+            "28 November 2025"
+        )
     }
 
     func testAgentStartsWithTheMainCheckoutsFiles() throws {
         let off = state(branch: "perf/homepod-latency", count: 2, merged: nil, path: "/Users/test/Projects/AirBeam")
-        XCTAssertEqual(CheckoutWarningText.agentPrompt("fix the bug", main: off, createsWorktree: false, remote: "origin"),
-                       "Before you start my task: this checkout is on perf/homepod-latency, a branch other than the default branch "
-                       + "(origin/main), and has 2 uncommitted files. Deal with these files first. List each file, propose what to do "
-                       + "with it, and wait for my answer. Do not start, plan or research my task until the files are dealt with. "
-                       + "When they are, start this task: fix the bug")
-        XCTAssertTrue(CheckoutWarningText.agentPrompt("", main: off, createsWorktree: false, remote: "origin").hasPrefix("Before you start:"))
-        XCTAssertTrue(CheckoutWarningText.agentPrompt("x", main: state(count: 2), createsWorktree: false, remote: "origin")
-            .contains("a branch that pull request #22 merged"))
-        XCTAssertEqual(CheckoutWarningText.agentPrompt("fix the bug", main: off, createsWorktree: true, remote: "origin"),
-                       "Note: the main checkout at /Users/test/Projects/AirBeam has 2 uncommitted files on perf/homepod-latency, "
-                       + "which this worktree does not have. fix the bug")
+        XCTAssertEqual(
+            CheckoutWarningText.agentPrompt("fix the bug", main: off, createsWorktree: false, remote: "origin"),
+            "Before you start my task: this checkout is on perf/homepod-latency, a branch other than the default branch "
+                + "(origin/main), and has 2 uncommitted files. Deal with these files first. List each file, propose what to do "
+                + "with it, and wait for my answer. Do not start, plan or research my task until the files are dealt with. "
+                + "When they are, start this task: fix the bug"
+        )
+        XCTAssertTrue(
+            CheckoutWarningText.agentPrompt("", main: off, createsWorktree: false, remote: "origin").hasPrefix(
+                "Before you start:"
+            )
+        )
+        XCTAssertTrue(
+            CheckoutWarningText.agentPrompt("x", main: state(count: 2), createsWorktree: false, remote: "origin")
+                .contains("a branch that pull request #22 merged")
+        )
+        XCTAssertEqual(
+            CheckoutWarningText.agentPrompt("fix the bug", main: off, createsWorktree: true, remote: "origin"),
+            "Note: the main checkout at /Users/test/Projects/AirBeam has 2 uncommitted files on perf/homepod-latency, "
+                + "which this worktree does not have. fix the bug"
+        )
         XCTAssertEqual(CheckoutWarningText.agentPrompt("", main: off, createsWorktree: true, remote: "origin"), "")
         // The default branch, or no uncommitted files: the prompt is unchanged.
-        XCTAssertEqual(CheckoutWarningText.agentPrompt("x", main: state(branch: "main", count: 2), createsWorktree: false, remote: "origin"), "x")
-        XCTAssertEqual(CheckoutWarningText.agentPrompt("x", main: state(branch: "feature", merged: nil), createsWorktree: false, remote: "origin"), "x")
+        XCTAssertEqual(
+            CheckoutWarningText.agentPrompt(
+                "x",
+                main: state(branch: "main", count: 2),
+                createsWorktree: false,
+                remote: "origin"
+            ),
+            "x"
+        )
+        XCTAssertEqual(
+            CheckoutWarningText.agentPrompt(
+                "x",
+                main: state(branch: "feature", merged: nil),
+                createsWorktree: false,
+                remote: "origin"
+            ),
+            "x"
+        )
 
         let notice = try XCTUnwrap(CheckoutWarningText.newWork(main: off))
         XCTAssertEqual(notice.title, "Claude will start with 2 uncommitted files")
-        XCTAssertEqual(notice.body, "The folder /Users/test/Projects/AirBeam has 2 uncommitted files on perf/homepod-latency, a branch "
-                       + "other than the default branch (main). Before your prompt, Claude is asked to propose what to do with each "
-                       + "file and to wait for your answer.")
-        XCTAssertEqual(CheckoutWarningText.newWorktreeHint(main: off),
-                       "/Users/test/Projects/AirBeam keeps 2 uncommitted files on perf/homepod-latency. "
-                       + "The new worktree starts from the default branch (main) without them.")
+        XCTAssertEqual(
+            notice.body,
+            "The folder /Users/test/Projects/AirBeam has 2 uncommitted files on perf/homepod-latency, a branch "
+                + "other than the default branch (main). Before your prompt, Claude is asked to propose what to do with each "
+                + "file and to wait for your answer."
+        )
+        XCTAssertEqual(
+            CheckoutWarningText.newWorktreeHint(main: off),
+            "/Users/test/Projects/AirBeam keeps 2 uncommitted files on perf/homepod-latency. "
+                + "The new worktree starts from the default branch (main) without them."
+        )
     }
 
     // MARK: gh
@@ -186,10 +251,21 @@ final class CheckoutsTests: XCTestCase {
 
     func testAccessFromGitHubsAnswer() {
         XCTAssertEqual(MergedPullRequests.access(status: 0, error: ""), .ready)
-        XCTAssertEqual(MergedPullRequests.access(status: 4, error: "To get started with GitHub CLI, please run:  gh auth login"), .signedOut)
-        XCTAssertEqual(MergedPullRequests.access(status: 1, error: "HTTP 401: Bad credentials (https://api.github.com/graphql)"), .signedOut)
+        XCTAssertEqual(
+            MergedPullRequests.access(status: 4, error: "To get started with GitHub CLI, please run:  gh auth login"),
+            .signedOut
+        )
+        XCTAssertEqual(
+            MergedPullRequests.access(status: 1, error: "HTTP 401: Bad credentials (https://api.github.com/graphql)"),
+            .signedOut
+        )
         // Not on GitHub, or no network: nothing about access.
-        XCTAssertNil(MergedPullRequests.access(status: 1, error: "none of the git remotes configured for this repository point to a known GitHub host"))
+        XCTAssertNil(
+            MergedPullRequests.access(
+                status: 1,
+                error: "none of the git remotes configured for this repository point to a known GitHub host"
+            )
+        )
     }
 
     func testGitHubNotice() throws {
@@ -208,8 +284,10 @@ final class CheckoutsTests: XCTestCase {
     func testGitHubNoticeInATabHeader() {
         var initial = AppInitialState(store: ProjectStore())
         initial.persistsStore = false
-        initial.checkoutStates = ["/repo": state(branch: "feature-x", merged: nil, path: "/repo"),
-                                  "/main": state(branch: "main", merged: nil, path: "/main")]
+        initial.checkoutStates = [
+            "/repo": state(branch: "feature-x", merged: nil, path: "/repo"),
+            "/main": state(branch: "main", merged: nil, path: "/main"),
+        ]
         let model = AppModel(initial: initial)
         let feature = WorkTab(name: "a", folderPath: "/repo", branch: "feature-x", agent: .claude, kind: .worktree)
         let onDefault = WorkTab(name: "b", folderPath: "/main", branch: "main", agent: .claude, kind: .mainCheckout)
@@ -239,9 +317,13 @@ final class CheckoutsTests: XCTestCase {
 
     func testHookMessageCarriesTheCurrentFolder() throws {
         let tab = UUID()
-        let message = try XCTUnwrap(HookMessage(Data("\(tab.uuidString) 4242 claude\n{\"hook_event_name\":\"Stop\",\"cwd\":\"/tmp/wt\"}".utf8)))
+        let message = try XCTUnwrap(
+            HookMessage(Data("\(tab.uuidString) 4242 claude\n{\"hook_event_name\":\"Stop\",\"cwd\":\"/tmp/wt\"}".utf8))
+        )
         XCTAssertEqual(message.cwd, "/tmp/wt")
-        let none = try XCTUnwrap(HookMessage(Data("\(tab.uuidString) 4242 claude\n{\"hook_event_name\":\"Stop\"}".utf8)))
+        let none = try XCTUnwrap(
+            HookMessage(Data("\(tab.uuidString) 4242 claude\n{\"hook_event_name\":\"Stop\"}".utf8))
+        )
         XCTAssertNil(none.cwd)
     }
 
@@ -261,15 +343,27 @@ final class CheckoutsTests: XCTestCase {
     }
 
     func testOldTabsAndClosedTabsDecode() throws {
-        let tab = try JSONDecoder().decode(WorkTab.self, from: Data(#"{"id":"\#(UUID().uuidString)","name":"a","agent":"claude"}"#.utf8))
+        let tab = try JSONDecoder().decode(
+            WorkTab.self,
+            from: Data(#"{"id":"\#(UUID().uuidString)","name":"a","agent":"claude"}"#.utf8)
+        )
         XCTAssertNil(tab.currentFolderPath)
-        let closed = try JSONDecoder().decode(ClosedTab.self, from: Data(#"{"name":"a","folderPath":"/repo","kind":"mainCheckout","sessionID":"s"}"#.utf8))
+        let closed = try JSONDecoder().decode(
+            ClosedTab.self,
+            from: Data(#"{"name":"a","folderPath":"/repo","kind":"mainCheckout","sessionID":"s"}"#.utf8)
+        )
         XCTAssertNil(closed.lastFolderPath)
     }
 
     @MainActor
     func testFolderFromShellReport() {
-        XCTAssertEqual(AppModel.folderPath(fromWorkingDirectory: "file://host/Users/test/Projects/app"), "/Users/test/Projects/app")
-        XCTAssertEqual(AppModel.folderPath(fromWorkingDirectory: "/Users/test/Projects/app"), "/Users/test/Projects/app")
+        XCTAssertEqual(
+            AppModel.folderPath(fromWorkingDirectory: "file://host/Users/test/Projects/app"),
+            "/Users/test/Projects/app"
+        )
+        XCTAssertEqual(
+            AppModel.folderPath(fromWorkingDirectory: "/Users/test/Projects/app"),
+            "/Users/test/Projects/app"
+        )
     }
 }

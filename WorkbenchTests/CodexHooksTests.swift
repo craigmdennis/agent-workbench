@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import Workbench
 
 /// Workbench's entries in `~/.codex/hooks.json` (decision 102), checked on
@@ -60,8 +61,12 @@ struct CodexHooksTests {
         // Each user group stays at index 0, so Codex's trust by position still holds.
         let stop = try #require(hooks["Stop"])
         #expect(stop.count == 2)
-        #expect(((stop[0]["hooks"] as? [[String: Any]])?.first?["command"] as? String) == "sh '/Users/me/.codex/stop.sh'")
-        #expect(((stop[1]["hooks"] as? [[String: Any]])?.first?["command"] as? String) == CodexHooks.command(for: "Stop"))
+        #expect(
+            ((stop[0]["hooks"] as? [[String: Any]])?.first?["command"] as? String) == "sh '/Users/me/.codex/stop.sh'"
+        )
+        #expect(
+            ((stop[1]["hooks"] as? [[String: Any]])?.first?["command"] as? String) == CodexHooks.command(for: "Stop")
+        )
         let start = try #require(hooks["SessionStart"])
         #expect(start[0]["matcher"] as? String == "^(startup|resume)$")
         #expect(((start[0]["hooks"] as? [[String: Any]])?.first?["statusMessage"] as? String) == "Loading été \"ctx\"")
@@ -78,12 +83,18 @@ struct CodexHooksTests {
     }
 
     @Test func `Install writes atomically and leaves a malformed file untouched`() throws {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("CodexHooks-\(UUID().uuidString)", isDirectory: true)
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(
+            "CodexHooks-\(UUID().uuidString)",
+            isDirectory: true
+        )
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         let file = folder.appendingPathComponent("hooks.json")
 
-        guard case .updated = CodexHooks.install(at: file) else { Issue.record("expected the missing file to be written"); return }
+        guard case .updated = CodexHooks.install(at: file) else {
+            Issue.record("expected the missing file to be written")
+            return
+        }
         #expect(CodexHooks.install(at: file) == .unchanged)
 
         try Data("{ broken".utf8).write(to: file)
@@ -92,7 +103,9 @@ struct CodexHooksTests {
     }
 
     @Test func `No Codex folder, no file`() {
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent("NoCodex-\(UUID().uuidString)/hooks.json")
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(
+            "NoCodex-\(UUID().uuidString)/hooks.json"
+        )
         #expect(CodexHooks.install(at: file) == .unchanged)
         #expect(!FileManager.default.fileExists(atPath: file.path))
     }
