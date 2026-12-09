@@ -11,7 +11,7 @@ enum ForegroundProcess {
     /// here for when their hooks are off.
     static let knownAgents: Set<String> = [
         "claude", "codex", "opencode", "aider", "gemini", "goose", "amp", "crush",
-        "cursor-agent", "qwen", "copilot", "droid", "kiro-cli",
+        "cursor-agent", "qwen", "copilot", "droid", "kiro-cli", "pi",
     ]
     /// Interpreters that run an agent as a script: the script names the agent.
     private static let interpreters: Set<String> = ["node", "bun", "deno", "python", "python3", "ruby"]
