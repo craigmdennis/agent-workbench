@@ -1,5 +1,5 @@
-import SwiftUI
 import AppKit
+import SwiftUI
 
 /// The window's colour family, derived from the terminal's (concept
 /// "Colours and motion"): every tab's content takes the Ghostty background,
@@ -32,8 +32,11 @@ struct ChromePalette: Equatable {
 
     /// The background, the sidebar a step darker and the panel a step
     /// lighter, in sRGB, and whether the background is dark.
-    static func shades(of background: NSColor)
-        -> (content: NSColor, sidebar: NSColor, panel: NSColor, isDark: Bool) {
+    static func shades(
+        of background: NSColor
+    )
+        -> (content: NSColor, sidebar: NSColor, panel: NSColor, isDark: Bool)
+    {
         let content = background.usingColorSpace(.sRGB) ?? background
         let isDark = content.luma < Theme.ChromeStep.darkLuma
         let step = isDark ? Theme.ChromeStep.dark : Theme.ChromeStep.light
@@ -50,8 +53,15 @@ struct ChromePalette: Equatable {
     /// Ghostty colours cannot be read.
     static let fallback: ChromePalette = {
         let concept = Theme.ConceptColor.self
-        return ChromePalette(content: concept.window, sidebar: concept.sidebar, panel: concept.panel,
-                             text: concept.text, muted: concept.muted, line: concept.line, scheme: nil)
+        return ChromePalette(
+            content: concept.window,
+            sidebar: concept.sidebar,
+            panel: concept.panel,
+            text: concept.text,
+            muted: concept.muted,
+            line: concept.line,
+            scheme: nil
+        )
     }()
 
     /// The terminal's family, or the fallback when either colour is missing.
@@ -60,8 +70,15 @@ struct ChromePalette: Equatable {
         return ChromePalette(background: background, foreground: foreground)
     }
 
-    private init(content: Color, sidebar: Color, panel: Color, text: Color, muted: Color, line: Color,
-                 scheme: ColorScheme?) {
+    private init(
+        content: Color,
+        sidebar: Color,
+        panel: Color,
+        text: Color,
+        muted: Color,
+        line: Color,
+        scheme: ColorScheme?
+    ) {
         self.content = content
         self.sidebar = sidebar
         self.panel = panel

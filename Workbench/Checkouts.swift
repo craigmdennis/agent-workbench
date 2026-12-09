@@ -52,7 +52,10 @@ enum CheckoutWarningKind: Equatable, Sendable {
 enum Checkouts {
     /// The checkout that contains `folder`, or nil when it is in no repository.
     static func read(folder: String, pullRequests: MergedPullRequests = .shared) -> CheckoutState? {
-        let dirs = Git.run(["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-dir", "--git-common-dir"], in: folder)
+        let dirs = Git.run(
+            ["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-dir", "--git-common-dir"],
+            in: folder
+        )
         let lines = dirs.output.split(separator: "\n").map(String.init)
         guard dirs.succeeded, lines.count == 3 else { return nil }
         let top = lines[0]
@@ -63,8 +66,14 @@ enum Checkouts {
         let count = status.succeeded ? status.output.split(separator: "\n").count : 0
         let defaultBranch = Git.defaultBranch(in: top)
         let merged = branch.flatMap { $0 == defaultBranch ? nil : pullRequests.merged(branch: $0, repository: top) }
-        return CheckoutState(path: top, branch: branch, isMainCheckout: isMain, uncommittedCount: count,
-                             defaultBranch: defaultBranch, merged: merged)
+        return CheckoutState(
+            path: top,
+            branch: branch,
+            isMainCheckout: isMain,
+            uncommittedCount: count,
+            defaultBranch: defaultBranch,
+            merged: merged
+        )
     }
 
     private static func resolved(_ path: String) -> String {
@@ -102,8 +111,12 @@ final class MergedPullRequests: @unchecked Sendable {
     private var missing: [String: Date] = [:]
     private var lastAccess = GitHubAccess.unknown
 
-    init(locate: @escaping @Sendable () -> String? = { candidates.first { FileManager.default.isExecutableFile(atPath: $0) } },
-         retryAfter: TimeInterval = 60) {
+    init(
+        locate: @escaping @Sendable () -> String? = {
+            candidates.first { FileManager.default.isExecutableFile(atPath: $0) }
+        },
+        retryAfter: TimeInterval = 60
+    ) {
         self.locate = locate
         self.retryAfter = retryAfter
     }
@@ -114,8 +127,14 @@ final class MergedPullRequests: @unchecked Sendable {
     func merged(branch: String, repository: String) -> MergedPullRequest? {
         let key = repository + "\n" + branch
         lock.lock()
-        if let hit = found[key] { lock.unlock(); return hit }
-        if let asked = missing[key], Date().timeIntervalSince(asked) < retryAfter { lock.unlock(); return nil }
+        if let hit = found[key] {
+            lock.unlock()
+            return hit
+        }
+        if let asked = missing[key], Date().timeIntervalSince(asked) < retryAfter {
+            lock.unlock()
+            return nil
+        }
         lock.unlock()
         let (result, access) = locate().map { ask($0, branch: branch, repository: repository) } ?? (nil, .notInstalled)
         lock.lock()
@@ -129,7 +148,9 @@ final class MergedPullRequests: @unchecked Sendable {
     private func ask(_ gh: String, branch: String, repository: String) -> (MergedPullRequest?, GitHubAccess?) {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: gh)
-        process.arguments = ["pr", "list", "--head", branch, "--state", "merged", "--json", "number,mergedAt", "--limit", "1"]
+        process.arguments = [
+            "pr", "list", "--head", branch, "--state", "merged", "--json", "number,mergedAt", "--limit", "1",
+        ]
         process.currentDirectoryURL = URL(fileURLWithPath: repository)
         var environment = ProcessInfo.processInfo.environment
         environment["GH_PROMPT_DISABLED"] = "1"
@@ -145,8 +166,10 @@ final class MergedPullRequests: @unchecked Sendable {
         let data = out.fileHandleForReading.readDataToEndOfFile()
         let error = String(decoding: err.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         process.waitUntilExit()
-        return (process.terminationStatus == 0 ? Self.parse(data) : nil,
-                Self.access(status: process.terminationStatus, error: error))
+        return (
+            process.terminationStatus == 0 ? Self.parse(data) : nil,
+            Self.access(status: process.terminationStatus, error: error)
+        )
     }
 
     /// Access from `gh`'s exit code and standard error. An expired token exits 1 with GitHub's HTTP 401.
@@ -159,9 +182,10 @@ final class MergedPullRequests: @unchecked Sendable {
     /// The first pull request in `gh pr list --json number,mergedAt` output.
     static func parse(_ data: Data) -> MergedPullRequest? {
         guard let list = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]],
-              let first = list.first, let number = first["number"] as? Int,
-              let text = first["mergedAt"] as? String,
-              let date = ISO8601DateFormatter().date(from: text) else { return nil }
+            let first = list.first, let number = first["number"] as? Int,
+            let text = first["mergedAt"] as? String,
+            let date = ISO8601DateFormatter().date(from: text)
+        else { return nil }
         return MergedPullRequest(number: number, mergedAt: date)
     }
 }
@@ -187,14 +211,34 @@ struct CheckoutWarningText: Equatable, Sendable {
         switch kind {
         case .uncommittedFiles:
             title = L10n.checkoutFilesTitle(files)
-            body = L10n.checkoutFilesCause(folder: folder, files: files, branch: branch, pullRequest: merged.number, date: date)
+            body =
+                L10n.checkoutFilesCause(
+                    folder: folder,
+                    files: files,
+                    branch: branch,
+                    pullRequest: merged.number,
+                    date: date
+                )
                 + " " + L10n.checkoutFilesAction(count: state.uncommittedCount, defaultBranch: base)
-            prompt = L10n.checkoutPromptFiles(branch: branch, pullRequest: merged.number, files: files, defaultBranch: base)
+            prompt = L10n.checkoutPromptFiles(
+                branch: branch,
+                pullRequest: merged.number,
+                files: files,
+                defaultBranch: base
+            )
         case .mergedBranch:
             title = L10n.checkoutMergedTitle(branch)
-            body = L10n.checkoutMergedCause(pullRequest: merged.number, date: date, folder: folder, defaultBranch: base)
-                + " " + (agent.map { L10n.checkoutMergedFix(agent: $0, defaultBranch: base) } ?? L10n.checkoutMergedAsk(defaultBranch: base))
-            prompt = L10n.checkoutPromptMerged(branch: branch, pullRequest: merged.number, remote: Git.remote, defaultBranch: base)
+            body =
+                L10n.checkoutMergedCause(pullRequest: merged.number, date: date, folder: folder, defaultBranch: base)
+                + " "
+                + (agent.map { L10n.checkoutMergedFix(agent: $0, defaultBranch: base) }
+                    ?? L10n.checkoutMergedAsk(defaultBranch: base))
+            prompt = L10n.checkoutPromptMerged(
+                branch: branch,
+                pullRequest: merged.number,
+                remote: Git.remote,
+                defaultBranch: base
+            )
         }
     }
 
@@ -225,9 +269,12 @@ struct CheckoutWarningText: Equatable, Sendable {
 
     /// The main checkout is on a branch other than the default branch and has
     /// uncommitted files: the state that a new agent session starts beside.
-    private static func filesOffDefault(_ state: CheckoutState?) -> (state: CheckoutState, branch: String, base: String)? {
+    private static func filesOffDefault(
+        _ state: CheckoutState?
+    ) -> (state: CheckoutState, branch: String, base: String)? {
         guard let state, state.isMainCheckout, state.uncommittedCount > 0, let branch = state.branch,
-              let base = state.defaultBranch, branch != base else { return nil }
+            let base = state.defaultBranch, branch != base
+        else { return nil }
         return (state, branch, base)
     }
 
@@ -236,17 +283,24 @@ struct CheckoutWarningText: Equatable, Sendable {
     static func newWork(main: CheckoutState?, now: Date = Date()) -> (title: String, body: String)? {
         guard let (state, branch, base) = filesOffDefault(main) else { return nil }
         let folder = (state.path as NSString).abbreviatingWithTildeInPath
-        let which = state.merged.map { L10n.branchMerged(pullRequest: $0.number, date: mergeDate($0.mergedAt, now: now)) }
+        let which =
+            state.merged.map { L10n.branchMerged(pullRequest: $0.number, date: mergeDate($0.mergedAt, now: now)) }
             ?? L10n.branchOther(base)
-        return (L10n.newWorkAgentFilesTitle(state.uncommittedCount),
-                L10n.newWorkAgentFilesBody(folder: folder, count: state.uncommittedCount, branch: branch, which: which))
+        return (
+            L10n.newWorkAgentFilesTitle(state.uncommittedCount),
+            L10n.newWorkAgentFilesBody(folder: folder, count: state.uncommittedCount, branch: branch, which: which)
+        )
     }
 
     /// The hint under "Create a new worktree" when the new worktree leaves those files behind.
     static func newWorktreeHint(main: CheckoutState?) -> String? {
         guard let (state, branch, base) = filesOffDefault(main) else { return nil }
-        return L10n.newWorktreeKeepsFiles(folder: (state.path as NSString).abbreviatingWithTildeInPath,
-                                          count: state.uncommittedCount, branch: branch, defaultBranch: base)
+        return L10n.newWorktreeKeepsFiles(
+            folder: (state.path as NSString).abbreviatingWithTildeInPath,
+            count: state.uncommittedCount,
+            branch: branch,
+            defaultBranch: base
+        )
     }
 
     /// The prompt an agent starts with. In the main checkout, Workbench's own

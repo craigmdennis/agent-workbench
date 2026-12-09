@@ -28,10 +28,14 @@ final class SessionTitleWatcher: @unchecked Sendable {
     private var offset: UInt64 = 0
     private var partialLine = Data()
 
-    init(directory: URL, preferredID: String?, adoptSince: Date?,
-         onSession: @escaping @Sendable (String) -> Void = { _ in },
-         onPrompt: @escaping @Sendable (String) -> Void = { _ in },
-         onTitle: @escaping @Sendable (String) -> Void) {
+    init(
+        directory: URL,
+        preferredID: String?,
+        adoptSince: Date?,
+        onSession: @escaping @Sendable (String) -> Void = { _ in },
+        onPrompt: @escaping @Sendable (String) -> Void = { _ in },
+        onTitle: @escaping @Sendable (String) -> Void
+    ) {
         self.directory = directory
         self.adoptSince = adoptSince
         self.onSession = onSession
@@ -82,7 +86,10 @@ final class SessionTitleWatcher: @unchecked Sendable {
             folderSource = source(on: folder.path, events: [.write, .delete, .rename]) { [weak self] in self?.rescan() }
             watchedFolder = folder.path
             // The folder may have appeared between the check and the watch.
-            if folder != directory, manager.fileExists(atPath: directory.path) { rescan(); return }
+            if folder != directory, manager.fileExists(atPath: directory.path) {
+                rescan()
+                return
+            }
         }
         let next = folder == directory ? chooseFile() : nil
         if next?.path != target { follow(next) }
@@ -98,13 +105,17 @@ final class SessionTitleWatcher: @unchecked Sendable {
             if manager.fileExists(atPath: file.path) { candidates.append(file) }
         }
         if let adoptSince,
-           let files = try? manager.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.creationDateKey]) {
+            let files = try? manager.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.creationDateKey])
+        {
             candidates += files.filter { file in
                 file.pathExtension == "jsonl" && UUID(uuidString: file.deletingPathExtension().lastPathComponent) != nil
                     && (date(file, .creationDateKey) ?? .distantPast) >= adoptSince
             }
         }
-        return candidates.max { (date($0, .contentModificationDateKey) ?? .distantPast) < (date($1, .contentModificationDateKey) ?? .distantPast) }
+        return candidates.max {
+            (date($0, .contentModificationDateKey) ?? .distantPast)
+                < (date($1, .contentModificationDateKey) ?? .distantPast)
+        }
     }
 
     private func date(_ file: URL, _ key: URLResourceKey) -> Date? {
@@ -147,7 +158,7 @@ final class SessionTitleWatcher: @unchecked Sendable {
         guard let target, let handle = FileHandle(forReadingAtPath: target) else { return }
         defer { try? handle.close() }
         let size = (try? handle.seekToEnd()) ?? offset
-        if size < offset {   // the file was replaced by a shorter one
+        if size < offset {  // the file was replaced by a shorter one
             offset = 0
             partialLine = Data()
         }
@@ -164,11 +175,18 @@ final class SessionTitleWatcher: @unchecked Sendable {
         partialLine = buffer
     }
 
-    private func source(on path: String, events: DispatchSource.FileSystemEvent,
-                        handler: @escaping () -> Void) -> DispatchSourceFileSystemObject? {
+    private func source(
+        on path: String,
+        events: DispatchSource.FileSystemEvent,
+        handler: @escaping () -> Void
+    ) -> DispatchSourceFileSystemObject? {
         let descriptor = open(path, O_EVTONLY)
         guard descriptor >= 0 else { return nil }
-        let source = DispatchSource.makeFileSystemObjectSource(fileDescriptor: descriptor, eventMask: events, queue: queue)
+        let source = DispatchSource.makeFileSystemObjectSource(
+            fileDescriptor: descriptor,
+            eventMask: events,
+            queue: queue
+        )
         source.setEventHandler(handler: handler)
         source.setCancelHandler { close(descriptor) }
         source.resume()

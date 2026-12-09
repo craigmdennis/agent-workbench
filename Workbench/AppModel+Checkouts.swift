@@ -1,5 +1,5 @@
-import Foundation
 import AppKit
+import Foundation
 import GhosttyKit
 
 /// The keys Dismiss stores a warning under.
@@ -29,7 +29,10 @@ extension AppModel {
         guard let folder else { return nil }
         let target = WorkTab.resolved(folder)
         return checkoutStates.values
-            .filter { let top = WorkTab.resolved($0.path); return target == top || target.hasPrefix(top + "/") }
+            .filter {
+                let top = WorkTab.resolved($0.path)
+                return target == top || target.hasPrefix(top + "/")
+            }
             .max { $0.path.count < $1.path.count }
     }
 
@@ -43,7 +46,10 @@ extension AppModel {
         // read with git only in its start folder or inside its project's repository.
         if tab.agent == .terminal, !readsGit(folder, tab: tab) {
             guard tab.currentBranch != nil || tab.currentKind != .folder else { return }
-            store.updateTab(tabID) { $0.currentBranch = nil; $0.currentKind = .folder }
+            store.updateTab(tabID) {
+                $0.currentBranch = nil
+                $0.currentKind = .folder
+            }
             persist()
             return
         }
@@ -52,7 +58,10 @@ extension AppModel {
             let kind: FolderKind = state?.folderKind ?? .folder
             let branch = state == nil ? nil : head
             guard tab.currentBranch != branch || tab.currentKind != kind else { return }
-            self.store.updateTab(tabID) { $0.currentBranch = branch; $0.currentKind = kind }
+            self.store.updateTab(tabID) {
+                $0.currentBranch = branch
+                $0.currentKind = kind
+            }
             self.persist()
         }
     }
@@ -134,7 +143,8 @@ extension AppModel {
     /// The tab's warning, unless it was dismissed for the checkout's current state.
     func checkoutWarning(for tab: WorkTab) -> CheckoutWarningText? {
         guard runsAgent(tab), let state = checkoutState(of: tab),
-              dismissedWarnings[CheckoutWarningKey.tab(tab.id)] != state.fingerprint else { return nil }
+            dismissedWarnings[CheckoutWarningKey.tab(tab.id)] != state.fingerprint
+        else { return nil }
         return CheckoutWarningText(state: state, agent: fixAgent(for: tab)?.name)
     }
 
@@ -160,8 +170,10 @@ extension AppModel {
     /// other than the default branch: there a merge warning could be missing.
     /// Dismiss hides it until `gh`'s state changes.
     func gitHubNotice(for tab: WorkTab) -> (title: String, body: String, logIn: Bool)? {
-        guard runsAgent(tab), let state = checkoutState(of: tab), let branch = state.branch, branch != state.defaultBranch,
-              dismissedWarnings[CheckoutWarningKey.gitHub(tab.id)] != "\(gitHubAccess)" else { return nil }
+        guard runsAgent(tab), let state = checkoutState(of: tab), let branch = state.branch,
+            branch != state.defaultBranch,
+            dismissedWarnings[CheckoutWarningKey.gitHub(tab.id)] != "\(gitHubAccess)"
+        else { return nil }
         return gitHubNotice
     }
 
@@ -169,7 +181,8 @@ extension AppModel {
     /// `gh auth login` pasted and no Return.
     func logInToGitHub(projectID: UUID) {
         guard let project = store.projects.first(where: { $0.id == projectID }),
-              let tab = store.addNewWorkTab(to: projectID) else { return }
+            let tab = store.addNewWorkTab(to: projectID)
+        else { return }
         let used = Set(project.tabs.map(\.name))
         store.updateTab(tab.id) {
             $0.name = WorkNaming.unique(L10n.gitHubLogInTab, isTaken: used.contains)
@@ -187,9 +200,13 @@ extension AppModel {
 
     /// The notice's Log in to GitHub button, when it offers one.
     func logInButton(_ offered: Bool, projectID: UUID?) -> CheckoutWarningView.Run? {
-        guard offered, let projectID, let project = store.projects.first(where: { $0.id == projectID }) else { return nil }
-        return CheckoutWarningView.Run(title: L10n.gitHubLogIn,
-                                       help: L10n.gitHubLogInTooltip((project.folderPath as NSString).abbreviatingWithTildeInPath)) {
+        guard offered, let projectID, let project = store.projects.first(where: { $0.id == projectID }) else {
+            return nil
+        }
+        return CheckoutWarningView.Run(
+            title: L10n.gitHubLogIn,
+            help: L10n.gitHubLogInTooltip((project.folderPath as NSString).abbreviatingWithTildeInPath)
+        ) {
             [weak self] in self?.logInToGitHub(projectID: projectID)
         }
     }
@@ -226,7 +243,8 @@ extension AppModel {
     /// Fix: pastes the prompt into the agent's input and sends no Return.
     func pasteFix(tabID: UUID) {
         guard let tab = store.tab(tabID), let state = checkoutState(of: tab), !fixWaits(tabID: tabID),
-              let text = CheckoutWarningText(state: state, agent: fixAgent(for: tab)?.name) else { return }
+            let text = CheckoutWarningText(state: state, agent: fixAgent(for: tab)?.name)
+        else { return }
         paste(text.prompt, into: tabID)
         pastedFixes[tabID] = state.fingerprint
     }

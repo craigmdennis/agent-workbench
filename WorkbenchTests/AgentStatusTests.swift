@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import Workbench
 
 /// The transitions in `states.md`, the hook events of each agent, and when a
@@ -82,7 +83,9 @@ struct AgentStatusTests {
     }
 
     /// Decision 99: only the agent's own signals leave needs you; no signal stands for a key press.
-    @Test(arguments: [AgentSignal.sessionStarted, .toolFinished(requester: "other"), .needsAnswer(message: nil, requester: nil)])
+    @Test(arguments: [
+        AgentSignal.sessionStarted, .toolFinished(requester: "other"), .needsAnswer(message: nil, requester: nil),
+    ])
     func `Needs you stays until the agent works again`(_ signal: AgentSignal) {
         #expect(apply(signal, to: status(.needsYou)).0 == .needsYou)
     }
@@ -202,24 +205,49 @@ struct AgentStatusTests {
     @Test func `Claude's events map to signals`() {
         #expect(signal(#"{"hook_event_name":"SessionStart","source":"startup"}"#) == .sessionStarted)
         #expect(signal(#"{"hook_event_name":"UserPromptSubmit","prompt":"hi"}"#) == .promptSubmitted)
-        #expect(signal(#"{"hook_event_name":"PermissionRequest","tool_name":"Bash"}"#) == .needsPermission(tool: "Bash", requester: nil))
-        #expect(signal(#"{"hook_event_name":"PermissionRequest","tool_name":"Edit","agent_id":"a1"}"#)
-                == .needsPermission(tool: "Edit", requester: "a1"))
-        #expect(signal(#"{"hook_event_name":"PreToolUse","tool_name":"AskUserQuestion","tool_input":{"questions":[{"question":"Which branch?"}]}}"#)
-                == .needsAnswer(message: "Which branch?", requester: nil))
-        #expect(signal(#"{"hook_event_name":"PreToolUse","tool_name":"ExitPlanMode","tool_input":{}}"#)
-                == .needsAnswer(message: nil, requester: nil))
+        #expect(
+            signal(#"{"hook_event_name":"PermissionRequest","tool_name":"Bash"}"#)
+                == .needsPermission(tool: "Bash", requester: nil)
+        )
+        #expect(
+            signal(#"{"hook_event_name":"PermissionRequest","tool_name":"Edit","agent_id":"a1"}"#)
+                == .needsPermission(tool: "Edit", requester: "a1")
+        )
+        #expect(
+            signal(
+                #"{"hook_event_name":"PreToolUse","tool_name":"AskUserQuestion","tool_input":{"questions":[{"question":"Which branch?"}]}}"#
+            )
+                == .needsAnswer(message: "Which branch?", requester: nil)
+        )
+        #expect(
+            signal(#"{"hook_event_name":"PreToolUse","tool_name":"ExitPlanMode","tool_input":{}}"#)
+                == .needsAnswer(message: nil, requester: nil)
+        )
         #expect(signal(#"{"hook_event_name":"PreToolUse","tool_name":"Bash"}"#) == nil)
         #expect(signal(#"{"hook_event_name":"PostToolUse","tool_name":"Bash"}"#) == .toolFinished(requester: nil))
-        #expect(signal(#"{"hook_event_name":"PostToolUseFailure","tool_name":"Bash","agent_id":"a1"}"#) == .toolFinished(requester: "a1"))
-        #expect(signal(#"{"hook_event_name":"Notification","notification_type":"elicitation_dialog","message":"Sign in"}"#)
-                == .needsAnswer(message: "Sign in", requester: nil))
-        #expect(signal(#"{"hook_event_name":"Notification","notification_type":"permission_prompt","message":"x"}"#) == nil)
+        #expect(
+            signal(#"{"hook_event_name":"PostToolUseFailure","tool_name":"Bash","agent_id":"a1"}"#)
+                == .toolFinished(requester: "a1")
+        )
+        #expect(
+            signal(#"{"hook_event_name":"Notification","notification_type":"elicitation_dialog","message":"Sign in"}"#)
+                == .needsAnswer(message: "Sign in", requester: nil)
+        )
+        #expect(
+            signal(#"{"hook_event_name":"Notification","notification_type":"permission_prompt","message":"x"}"#) == nil
+        )
         #expect(signal(#"{"hook_event_name":"Notification","notification_type":"idle_prompt"}"#) == nil)
-        #expect(signal(#"{"hook_event_name":"Stop","last_assistant_message":"Done."}"#) == .turnEnded(lastMessage: "Done."))
-        #expect(signal(#"{"hook_event_name":"StopFailure","error":"rate_limit","last_assistant_message":"Rate limited"}"#)
-                == .turnEnded(lastMessage: "Rate limited"))
-        #expect(signal(#"{"hook_event_name":"SubagentStart","agent_id":"a1","agent_type":"Explore"}"#) == .subagentStarted("a1"))
+        #expect(
+            signal(#"{"hook_event_name":"Stop","last_assistant_message":"Done."}"#) == .turnEnded(lastMessage: "Done.")
+        )
+        #expect(
+            signal(#"{"hook_event_name":"StopFailure","error":"rate_limit","last_assistant_message":"Rate limited"}"#)
+                == .turnEnded(lastMessage: "Rate limited")
+        )
+        #expect(
+            signal(#"{"hook_event_name":"SubagentStart","agent_id":"a1","agent_type":"Explore"}"#)
+                == .subagentStarted("a1")
+        )
         #expect(signal(#"{"hook_event_name":"SubagentStop","agent_id":"a1"}"#) == .subagentStopped("a1"))
         #expect(signal(#"{"hook_event_name":"SubagentStop"}"#) == nil)
         #expect(signal(#"{"hook_event_name":"SessionEnd","reason":"prompt_input_exit"}"#) == .sessionEnded)
@@ -227,59 +255,96 @@ struct AgentStatusTests {
     }
 
     @Test func `Claude's loop tools map to loop changes`() {
-        #expect(signal(#"{"hook_event_name":"PostToolUse","tool_name":"CronCreate","tool_input":{"cron":"*/5 * * * *","prompt":"x"},"tool_response":{"id":"78dec945","recurring":true}}"#)
-                == .toolFinished(requester: nil, loop: .jobCreated("78dec945")))
-        #expect(signal(#"{"hook_event_name":"PostToolUse","tool_name":"CronCreate","tool_response":{"id":"r1","recurring":false}}"#)
-                == .toolFinished(requester: nil))
-        #expect(signal(#"{"hook_event_name":"PostToolUse","tool_name":"CronDelete","tool_input":{"id":"78dec945"}}"#)
-                == .toolFinished(requester: nil, loop: .jobDeleted("78dec945")))
-        #expect(signal(#"{"hook_event_name":"PostToolUse","tool_name":"ScheduleWakeup","tool_input":{"delaySeconds":1200}}"#)
-                == .toolFinished(requester: nil, loop: .wakeupScheduled))
-        #expect(signal(#"{"hook_event_name":"PostToolUse","tool_name":"ScheduleWakeup","tool_input":{"stop":true}}"#)
-                == .toolFinished(requester: nil, loop: .wakeupStopped))
-        #expect(signal(#"{"hook_event_name":"PostToolUseFailure","tool_name":"ScheduleWakeup","tool_input":{}}"#)
-                == .toolFinished(requester: nil))
+        #expect(
+            signal(
+                #"{"hook_event_name":"PostToolUse","tool_name":"CronCreate","tool_input":{"cron":"*/5 * * * *","prompt":"x"},"tool_response":{"id":"78dec945","recurring":true}}"#
+            )
+                == .toolFinished(requester: nil, loop: .jobCreated("78dec945"))
+        )
+        #expect(
+            signal(
+                #"{"hook_event_name":"PostToolUse","tool_name":"CronCreate","tool_response":{"id":"r1","recurring":false}}"#
+            )
+                == .toolFinished(requester: nil)
+        )
+        #expect(
+            signal(#"{"hook_event_name":"PostToolUse","tool_name":"CronDelete","tool_input":{"id":"78dec945"}}"#)
+                == .toolFinished(requester: nil, loop: .jobDeleted("78dec945"))
+        )
+        #expect(
+            signal(
+                #"{"hook_event_name":"PostToolUse","tool_name":"ScheduleWakeup","tool_input":{"delaySeconds":1200}}"#
+            )
+                == .toolFinished(requester: nil, loop: .wakeupScheduled)
+        )
+        #expect(
+            signal(#"{"hook_event_name":"PostToolUse","tool_name":"ScheduleWakeup","tool_input":{"stop":true}}"#)
+                == .toolFinished(requester: nil, loop: .wakeupStopped)
+        )
+        #expect(
+            signal(#"{"hook_event_name":"PostToolUseFailure","tool_name":"ScheduleWakeup","tool_input":{}}"#)
+                == .toolFinished(requester: nil)
+        )
     }
 
     @Test func `A cron loop runs until its job is deleted`() throws {
-        let created = try #require(AgentStatusMachine.apply(.toolFinished(requester: nil, loop: .jobCreated("j")), to: status(.working)).0)
+        let created = try #require(
+            AgentStatusMachine.apply(.toolFinished(requester: nil, loop: .jobCreated("j")), to: status(.working)).0
+        )
         let ended = try #require(AgentStatusMachine.apply(.turnEnded(lastMessage: nil), to: created).0)
         #expect(ended.isLooping)
-        let deleted = try #require(AgentStatusMachine.apply(.toolFinished(requester: nil, loop: .jobDeleted("j")), to: ended).0)
+        let deleted = try #require(
+            AgentStatusMachine.apply(.toolFinished(requester: nil, loop: .jobDeleted("j")), to: ended).0
+        )
         #expect(!deleted.isLooping)
     }
 
     @Test func `A wakeup loop runs while each turn schedules the next`() throws {
         var current = status(.working)
-        current = try #require(AgentStatusMachine.apply(.toolFinished(requester: nil, loop: .wakeupScheduled), to: current).0)
+        current = try #require(
+            AgentStatusMachine.apply(.toolFinished(requester: nil, loop: .wakeupScheduled), to: current).0
+        )
         current = try #require(AgentStatusMachine.apply(.turnEnded(lastMessage: nil), to: current).0)
         #expect(current.isLooping)
         // The wakeup fires; the turn works and schedules again.
         current = try #require(AgentStatusMachine.apply(.promptSubmitted, to: current).0)
         #expect(current.isLooping)
-        current = try #require(AgentStatusMachine.apply(.toolFinished(requester: nil, loop: .wakeupScheduled), to: current).0)
+        current = try #require(
+            AgentStatusMachine.apply(.toolFinished(requester: nil, loop: .wakeupScheduled), to: current).0
+        )
         current = try #require(AgentStatusMachine.apply(.turnEnded(lastMessage: nil), to: current).0)
         #expect(current.isLooping)
         // A turn that schedules nothing ends the loop.
         current = try #require(AgentStatusMachine.apply(.turnEnded(lastMessage: nil), to: current).0)
         #expect(!current.isLooping)
         // `stop: true` ends it at once.
-        current = try #require(AgentStatusMachine.apply(.toolFinished(requester: nil, loop: .wakeupScheduled), to: current).0)
-        current = try #require(AgentStatusMachine.apply(.toolFinished(requester: nil, loop: .wakeupStopped), to: current).0)
+        current = try #require(
+            AgentStatusMachine.apply(.toolFinished(requester: nil, loop: .wakeupScheduled), to: current).0
+        )
+        current = try #require(
+            AgentStatusMachine.apply(.toolFinished(requester: nil, loop: .wakeupStopped), to: current).0
+        )
         #expect(!current.isLooping)
     }
 
     @Test func `Codex's events map to signals`() {
         #expect(signal(#"{"hook_event_name":"UserPromptSubmit","prompt":"hi"}"#) == .promptSubmitted)
-        #expect(signal(#"{"hook_event_name":"PermissionRequest","tool_name":"shell"}"#) == .needsPermission(tool: "shell", requester: nil))
+        #expect(
+            signal(#"{"hook_event_name":"PermissionRequest","tool_name":"shell"}"#)
+                == .needsPermission(tool: "shell", requester: nil)
+        )
         #expect(signal(#"{"hook_event_name":"PostToolUse","tool_name":"shell"}"#) == .toolFinished(requester: nil))
-        #expect(signal(#"{"hook_event_name":"Stop","last_assistant_message":"Done."}"#) == .turnEnded(lastMessage: "Done."))
+        #expect(
+            signal(#"{"hook_event_name":"Stop","last_assistant_message":"Done."}"#) == .turnEnded(lastMessage: "Done.")
+        )
         #expect(signal(#"{"hook_event_name":"Interrupt"}"#) == .interrupted)
     }
 
     @Test func `A hook message reads its first line`() throws {
         let tab = UUID()
-        let message = try #require(HookMessage(Data("\(tab.uuidString) 4242 codex\n{\"hook_event_name\":\"Stop\"}".utf8)))
+        let message = try #require(
+            HookMessage(Data("\(tab.uuidString) 4242 codex\n{\"hook_event_name\":\"Stop\"}".utf8))
+        )
         #expect(message.tabID == tab)
         #expect(message.pid == 4242)
         #expect(message.agent == .codex)
@@ -295,8 +360,13 @@ struct AgentStatusTests {
         #expect(ForegroundProcess.agent(argv: ["claude"]) == .claude)
         #expect(ForegroundProcess.agent(argv: ["/opt/homebrew/bin/codex", "--yolo"]) == .codex)
         #expect(ForegroundProcess.agent(argv: ["/Users/me/.opencode/bin/opencode"]) == .other("opencode"))
-        #expect(ForegroundProcess.agent(argv: ["/usr/bin/python3.12", "/Users/me/.local/bin/aider"]) == .other("aider"))
-        #expect(ForegroundProcess.agent(argv: ["node", "/usr/local/lib/node_modules/gemini/bin/gemini.js"]) == .other("gemini"))
+        #expect(
+            ForegroundProcess.agent(argv: ["/usr/bin/python3.12", "/Users/me/.local/bin/aider"]) == .other("aider")
+        )
+        #expect(
+            ForegroundProcess.agent(argv: ["node", "/usr/local/lib/node_modules/gemini/bin/gemini.js"])
+                == .other("gemini")
+        )
         #expect(ForegroundProcess.agent(argv: ["-zsh"]) == nil)
         #expect(ForegroundProcess.agent(argv: ["vim", "claude"]) == nil)
         #expect(ForegroundProcess.agent(argv: []) == nil)
@@ -306,35 +376,82 @@ struct AgentStatusTests {
 
     @Test(arguments: [(true, true, false), (true, false, false), (false, false, true)])
     func `A finished turn notifies only while Workbench is inactive`(_ active: Bool, _ inFocus: Bool, _ posts: Bool) {
-        #expect(AgentNotificationRule.shouldPost(.turnEnded(lastMessage: nil), appIsActive: active, tabInFocus: inFocus) == posts)
+        #expect(
+            AgentNotificationRule.shouldPost(.turnEnded(lastMessage: nil), appIsActive: active, tabInFocus: inFocus)
+                == posts
+        )
     }
 
     @Test(arguments: [(true, true, false), (true, false, true), (false, false, true), (false, true, true)])
     func `Needs you notifies unless its tab is in focus`(_ active: Bool, _ inFocus: Bool, _ posts: Bool) {
-        #expect(AgentNotificationRule.shouldPost(.needsYou(message: nil, tool: nil), appIsActive: active, tabInFocus: inFocus) == posts)
+        #expect(
+            AgentNotificationRule.shouldPost(
+                .needsYou(message: nil, tool: nil),
+                appIsActive: active,
+                tabInFocus: inFocus
+            ) == posts
+        )
     }
 
     @Test func `Notification text follows copy.md`() {
         let tab = UUID()
-        let ended = AgentNotification(.turnEnded(lastMessage: "Added **the** `steer`\n\n button"), tabID: tab,
-                                      tabName: "add-steer-button", projectName: "hermes-ios", agent: .claude)
+        let ended = AgentNotification(
+            .turnEnded(lastMessage: "Added **the** `steer`\n\n button"),
+            tabID: tab,
+            tabName: "add-steer-button",
+            projectName: "hermes-ios",
+            agent: .claude
+        )
         #expect(ended.title == "add-steer-button: your turn")
         #expect(ended.subtitle == "hermes-ios")
         #expect(ended.body == "Added the steer button")
         #expect(ended.identifier == "\(tab.uuidString)-turnEnded")
-        #expect(AgentNotification(.turnEnded(lastMessage: nil), tabID: tab, tabName: "t", projectName: "p", agent: .other("aider")).body
-                == "aider finished and waits for your prompt")
-        #expect(AgentNotification(.needsYou(message: nil, tool: "Bash"), tabID: tab, tabName: "t", projectName: "p", agent: .claude).body
-                == "Claude needs your permission to use Bash")
-        #expect(AgentNotification(.needsYou(message: nil, tool: nil), tabID: tab, tabName: "t", projectName: "p", agent: .codex).body
-                == "Codex stopped for a question, a decision or an approval")
-        let asked = AgentNotification(.needsYou(message: "Which branch?", tool: nil), tabID: tab, tabName: "t", projectName: "p", agent: .claude)
+        #expect(
+            AgentNotification(
+                .turnEnded(lastMessage: nil),
+                tabID: tab,
+                tabName: "t",
+                projectName: "p",
+                agent: .other("aider")
+            ).body
+                == "aider finished and waits for your prompt"
+        )
+        #expect(
+            AgentNotification(
+                .needsYou(message: nil, tool: "Bash"),
+                tabID: tab,
+                tabName: "t",
+                projectName: "p",
+                agent: .claude
+            ).body
+                == "Claude needs your permission to use Bash"
+        )
+        #expect(
+            AgentNotification(
+                .needsYou(message: nil, tool: nil),
+                tabID: tab,
+                tabName: "t",
+                projectName: "p",
+                agent: .codex
+            ).body
+                == "Codex stopped for a question, a decision or an approval"
+        )
+        let asked = AgentNotification(
+            .needsYou(message: "Which branch?", tool: nil),
+            tabID: tab,
+            tabName: "t",
+            projectName: "p",
+            agent: .claude
+        )
         #expect(asked.title == "t: needs you")
         #expect(asked.body == "Which branch?")
     }
 
     @Test func `Messages lose Markdown marks and extra whitespace`() {
-        #expect(AgentMessage.clean("Ran `swift test`:\n\n* **14** passed, _none_ failed") == "Ran swift test: 14 passed, none failed")
+        #expect(
+            AgentMessage.clean("Ran `swift test`:\n\n* **14** passed, _none_ failed")
+                == "Ran swift test: 14 passed, none failed"
+        )
         #expect(AgentMessage.clean("Renamed snake_case_name") == "Renamed snake_case_name")
         #expect(AgentMessage.clean("  \n ") == nil)
         #expect(AgentMessage.clean(nil) == nil)

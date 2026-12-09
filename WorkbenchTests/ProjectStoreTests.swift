@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import Workbench
 
 final class ProjectStoreTests: XCTestCase {

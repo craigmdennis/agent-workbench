@@ -52,27 +52,27 @@ private struct ClosedWorkRow: View {
             ZStack {
                 RowHeight()
                 HStack(alignment: .center, spacing: Theme.Spacing.xl) {
-                VStack(alignment: .leading, spacing: Theme.Spacing.rowLines) {
-                    HStack(spacing: Theme.Spacing.m) {
-                        Text(item.name)
-                            .font(Theme.Typography.rowTitle)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                            .help(item.name)
-                        // A long name truncates; the badge keeps its size.
-                        KindBadge(kind: badgeKind, branch: item.branch)
-                            .fixedSize()
+                    VStack(alignment: .leading, spacing: Theme.Spacing.rowLines) {
+                        HStack(spacing: Theme.Spacing.m) {
+                            Text(item.name)
+                                .font(Theme.Typography.rowTitle)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                                .help(item.name)
+                            // A long name truncates; the badge keeps its size.
+                            KindBadge(kind: badgeKind, branch: item.branch)
+                                .fixedSize()
+                        }
+                        if let prompt = item.session?.firstPrompt {
+                            Text(prompt)
+                                .foregroundStyle(Theme.Palette.text)
+                                .lineLimit(1)
+                                .help(prompt)
+                        }
+                        RowMeta(item: item)
                     }
-                    if let prompt = item.session?.firstPrompt {
-                        Text(prompt)
-                            .foregroundStyle(Theme.Palette.text)
-                            .lineLimit(1)
-                            .help(prompt)
-                    }
-                    RowMeta(item: item)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                buttons
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    buttons
                 }
             }
             .disabled(isBusy)
@@ -96,15 +96,19 @@ private struct ClosedWorkRow: View {
     // whose worktree is gone, opens its branch in a new worktree.
     private var buttons: some View {
         HStack(spacing: Theme.Spacing.s) {
-                if item.session != nil, item.kind != .missingWorktree {
-                    SmallButton(title: L10n.resume, agent: .claude, help: L10n.resumeTooltip,
-                                accessibilityLabel: L10n.resumeAccessible(item.name)) {
-                        model.resume(item, into: newWorkTab.id)
-                    }
-                } else {
-                    openButton
+            if item.session != nil, item.kind != .missingWorktree {
+                SmallButton(
+                    title: L10n.resume,
+                    agent: .claude,
+                    help: L10n.resumeTooltip,
+                    accessibilityLabel: L10n.resumeAccessible(item.name)
+                ) {
+                    model.resume(item, into: newWorkTab.id)
                 }
-                removeButton
+            } else {
+                openButton
+            }
+            removeButton
         }
     }
 
@@ -113,8 +117,12 @@ private struct ClosedWorkRow: View {
     // than Resume or Open (decision 67); a `trash` when the delete loses
     // commits the Trash cannot restore.
     private var removeButton: some View {
-        InlineIconButton(symbol: item.hasUnmergedCommits ? .delete : .close, help: removeTooltip, label: removeAccessibilityLabel,
-                         isTabStop: true) {
+        InlineIconButton(
+            symbol: item.hasUnmergedCommits ? .delete : .close,
+            help: removeTooltip,
+            label: removeAccessibilityLabel,
+            isTabStop: true
+        ) {
             model.remove(item, from: project.id)
         }
     }
@@ -136,8 +144,12 @@ private struct ClosedWorkRow: View {
     }
 
     private var openButton: some View {
-        SmallButton(title: L10n.open, agent: .terminal, help: openTooltip,
-                    accessibilityLabel: L10n.openAccessible(item.name)) {
+        SmallButton(
+            title: L10n.open,
+            agent: .terminal,
+            help: openTooltip,
+            accessibilityLabel: L10n.openAccessible(item.name)
+        ) {
             model.open(item, into: newWorkTab.id)
         }
     }
@@ -167,11 +179,18 @@ private struct ClosedWorkRow: View {
             .font(Theme.Typography.hint)
             .foregroundStyle(Theme.Palette.muted)
         case .worktreeFailed(let error):
-            Notice(tone: .error, title: error.isEmpty ? L10n.worktreeErrorEmpty : L10n.worktreeError(error),
-                   message: L10n.worktreeOpenErrorBody)
+            Notice(
+                tone: .error,
+                title: error.isEmpty ? L10n.worktreeErrorEmpty : L10n.worktreeError(error),
+                message: L10n.worktreeOpenErrorBody
+            )
         case .confirmDelete(let loss):
             Notice(tone: .warning, title: L10n.deleteConfirmTitle(item.name), message: L10n.deleteConfirmBody(loss)) {
-                SmallButton(title: L10n.delete, help: removeTooltip, accessibilityLabel: L10n.deleteAccessible(item.name)) {
+                SmallButton(
+                    title: L10n.delete,
+                    help: removeTooltip,
+                    accessibilityLabel: L10n.deleteAccessible(item.name)
+                ) {
                     model.confirmDelete(item, from: project.id)
                 }
                 SmallButton(title: L10n.cancel, help: L10n.cancel, accessibilityLabel: L10n.cancel) {
@@ -179,8 +198,11 @@ private struct ClosedWorkRow: View {
                 }
             }
         case .deleteFailed(let error):
-            Notice(tone: .error, title: error.isEmpty ? L10n.deleteErrorEmpty : L10n.deleteError(error),
-                   message: L10n.deleteErrorBody)
+            Notice(
+                tone: .error,
+                title: error.isEmpty ? L10n.deleteErrorEmpty : L10n.deleteError(error),
+                message: L10n.deleteErrorBody
+            )
         case .resumeFailed(let sessionID):
             Notice(tone: .error, title: L10n.resumeError(sessionID), message: L10n.resumeErrorBody) {
                 openButton

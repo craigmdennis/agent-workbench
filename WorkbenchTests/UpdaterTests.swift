@@ -1,6 +1,7 @@
 import AppKit
 import Synchronization
 import Testing
+
 @testable import Workbench
 
 /// Updates from GitHub releases: which release is the update.
@@ -26,7 +27,9 @@ struct UpdaterTests {
     }
 
     @Test func `Drafts, releases without a DMG and tags that are not versions are skipped`() {
-        let releases = [release("v0.9.0", draft: true), release("v0.8.0", dmg: false), release("nightly"), release("v0.6.0")]
+        let releases = [
+            release("v0.9.0", draft: true), release("v0.8.0", dmg: false), release("nightly"), release("v0.6.0"),
+        ]
         #expect(Updater.newestUpdate(in: releases, current: "0.5.0")?.tagName == "v0.6.0")
     }
 
@@ -35,7 +38,8 @@ struct UpdaterTests {
     }
 
     @Test func `The GitHub answer decodes`() throws {
-        let json = #"[{"tag_name":"v0.5.0","draft":false,"assets":[{"name":"Workbench-0.5.0.dmg","browser_download_url":"https://github.com/craigmdennis/agent-workbench/releases/download/v0.5.0/Workbench-0.5.0.dmg"}]}]"#
+        let json =
+            #"[{"tag_name":"v0.5.0","draft":false,"assets":[{"name":"Workbench-0.5.0.dmg","browser_download_url":"https://github.com/craigmdennis/agent-workbench/releases/download/v0.5.0/Workbench-0.5.0.dmg"}]}]"#
         let releases = try JSONDecoder().decode([GitHubRelease].self, from: Data(json.utf8))
         #expect(releases.first?.version == "0.5.0")
         #expect(releases.first?.dmg?.name == "Workbench-0.5.0.dmg")
@@ -50,7 +54,9 @@ struct UpdaterTests {
     }
 
     @Test func `An app in a writable folder can be replaced`() throws {
-        let app = FileManager.default.temporaryDirectory.appending(path: "UpdaterTests-\(UUID().uuidString)/Workbench.app")
+        let app = FileManager.default.temporaryDirectory.appending(
+            path: "UpdaterTests-\(UUID().uuidString)/Workbench.app"
+        )
         try FileManager.default.createDirectory(at: app, withIntermediateDirectories: true)
         #expect(Updater.canReplace(appAt: app))
     }
@@ -64,7 +70,9 @@ struct UpdaterTests {
     /// `Fixtures/AppleDevelopmentSigned.zip` holds a Workbench.app 9.9.9 that
     /// returns 0, signed with an Apple Development certificate of team C56P94M635.
     @Test func `An app signed with the team's Apple Development certificate is rejected`() throws {
-        let zip = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "Fixtures/AppleDevelopmentSigned.zip")
+        let zip = URL(filePath: #filePath).deletingLastPathComponent().appending(
+            path: "Fixtures/AppleDevelopmentSigned.zip"
+        )
         let folder = FileManager.default.temporaryDirectory.appending(path: "UpdaterTests-\(UUID().uuidString)")
         let unzip = Process()
         unzip.executableURL = URL(filePath: "/usr/bin/ditto")
@@ -88,15 +96,20 @@ struct UpdaterTests {
         let image = root.appending(path: "Workbench-\(UUID().uuidString).dmg")
         let create = Process()
         create.executableURL = URL(filePath: "/usr/bin/hdiutil")
-        create.arguments = ["create", "-quiet", "-fs", "HFS+", "-srcfolder", root.appending(path: "source").path, image.path]
+        create.arguments = [
+            "create", "-quiet", "-fs", "HFS+", "-srcfolder", root.appending(path: "source").path, image.path,
+        ]
         try create.run()
         create.waitUntilExit()
         #expect(create.terminationStatus == 0)
 
         let installed = root.appending(path: "installed/Workbench.app")
         try fm.createDirectory(at: installed, withIntermediateDirectories: true)
-        let release = GitHubRelease(tagName: "v9.9.9", draft: false,
-                                    assets: [.init(name: image.lastPathComponent, browserDownloadURL: image)])
+        let release = GitHubRelease(
+            tagName: "v9.9.9",
+            draft: false,
+            assets: [.init(name: image.lastPathComponent, browserDownloadURL: image)]
+        )
         return (release, installed)
     }
 
@@ -128,7 +141,10 @@ struct UpdaterTests {
 
     @Test func `The quit confirmation names a waiting update`() {
         #expect(Updater.quitAlertBody(updateVersion: nil) == L10n.quitAlertBody)
-        #expect(Updater.quitAlertBody(updateVersion: "0.6.0") == L10n.quitAlertBody + "\n\n" + L10n.quitAlertUpdateNote("0.6.0"))
+        #expect(
+            Updater.quitAlertBody(updateVersion: "0.6.0") == L10n.quitAlertBody + "\n\n"
+                + L10n.quitAlertUpdateNote("0.6.0")
+        )
     }
 
     @Test func `A bad release asks to check the release, and a failed step asks to try again`() {
@@ -185,7 +201,12 @@ struct UpdaterTests {
 
     @Test func `The swap replaces the installed app and deletes the temporary folder`() throws {
         let folders = try SwapFolders()
-        let status = try runSwap(pid: try exitedPID(), installed: folders.installed, staged: folders.staged, temp: folders.temp)
+        let status = try runSwap(
+            pid: try exitedPID(),
+            installed: folders.installed,
+            staged: folders.staged,
+            temp: folders.temp
+        )
         #expect(status == 0)
         #expect(folders.exists(folders.installed.appending(path: "new")))
         #expect(!folders.exists(folders.installed.appending(path: "old")))
@@ -202,8 +223,13 @@ struct UpdaterTests {
 
     @Test func `The swap changes nothing while Workbench still runs`() throws {
         let folders = try SwapFolders()
-        let status = try runSwap(pid: ProcessInfo.processInfo.processIdentifier, installed: folders.installed,
-                                 staged: folders.staged, temp: folders.temp, waitSeconds: 1)
+        let status = try runSwap(
+            pid: ProcessInfo.processInfo.processIdentifier,
+            installed: folders.installed,
+            staged: folders.staged,
+            temp: folders.temp,
+            waitSeconds: 1
+        )
         #expect(status == 1)
         #expect(folders.exists(folders.installed.appending(path: "old")))
         #expect(folders.exists(folders.staged))
@@ -221,7 +247,12 @@ struct UpdaterTests {
         try run("/usr/bin/chflags", ["uchg", locked.path])
         try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: unreadable.path)
 
-        let status = try runSwap(pid: try exitedPID(), installed: folders.installed, staged: folders.staged, temp: folders.temp)
+        let status = try runSwap(
+            pid: try exitedPID(),
+            installed: folders.installed,
+            staged: folders.staged,
+            temp: folders.temp
+        )
         #expect(status == 1)
         #expect(folders.exists(folders.temp.appending(path: "backup.app/old")))
     }
@@ -230,8 +261,10 @@ struct UpdaterTests {
         let folders = try SwapFolders()
         let process = Process()
         process.executableURL = URL(filePath: "/bin/sh")
-        process.arguments = ["-c", Updater.swapScript, "sh", String(ProcessInfo.processInfo.processIdentifier),
-                             folders.installed.path, folders.staged.path, folders.temp.path]
+        process.arguments = [
+            "-c", Updater.swapScript, "sh", String(ProcessInfo.processInfo.processIdentifier),
+            folders.installed.path, folders.staged.path, folders.temp.path,
+        ]
         process.environment = ["PATH": "/usr/bin:/bin", "OPEN": "/usr/bin/true", "WAIT_SECONDS": "2"]
         try process.run()
         Thread.sleep(forTimeInterval: 0.5)
@@ -251,10 +284,16 @@ struct UpdaterTests {
 
     @Test func `Logout, restart and shutdown end the session; a plain quit does not`() {
         func quit(reason: OSType?) -> NSAppleEventDescriptor {
-            let event = NSAppleEventDescriptor(eventClass: AEEventClass(kCoreEventClass), eventID: AEEventID(kAEQuitApplication),
-                                               targetDescriptor: nil, returnID: AEReturnID(kAutoGenerateReturnID),
-                                               transactionID: AETransactionID(kAnyTransactionID))
-            if let reason { event.setAttribute(NSAppleEventDescriptor(enumCode: reason), forKeyword: AEKeyword(kAEQuitReason)) }
+            let event = NSAppleEventDescriptor(
+                eventClass: AEEventClass(kCoreEventClass),
+                eventID: AEEventID(kAEQuitApplication),
+                targetDescriptor: nil,
+                returnID: AEReturnID(kAutoGenerateReturnID),
+                transactionID: AETransactionID(kAnyTransactionID)
+            )
+            if let reason {
+                event.setAttribute(NSAppleEventDescriptor(enumCode: reason), forKeyword: AEKeyword(kAEQuitReason))
+            }
             return event
         }
         #expect(Updater.isSessionEnding(quit(reason: OSType(kAEShutDown))))
@@ -264,9 +303,13 @@ struct UpdaterTests {
         #expect(!Updater.isSessionEnding(nil))
     }
 
-    @Test func `A staged app is installed only after it passes the check again, and never as the session ends`() throws {
-        let calculator = StagedUpdate(app: URL(filePath: "/System/Applications/Calculator.app"),
-                                      temporaryFolder: URL(filePath: "/tmp/x"), version: "1.0")
+    @Test func `A staged app is installed only after it passes the check again, and never as the session ends`() throws
+    {
+        let calculator = StagedUpdate(
+            app: URL(filePath: "/System/Applications/Calculator.app"),
+            temporaryFolder: URL(filePath: "/tmp/x"),
+            version: "1.0"
+        )
         #expect(!Updater.shouldInstall(calculator, sessionEnding: false))
         #expect(!Updater.shouldInstall(calculator, sessionEnding: true))
     }

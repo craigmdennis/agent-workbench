@@ -51,7 +51,8 @@ enum InputSupport {
         keyEvent.unshifted_codepoint = 0
         if event.type == .keyDown || event.type == .keyUp {
             if let chars = event.characters(byApplyingModifiers: []),
-               let codepoint = chars.unicodeScalars.first {
+                let codepoint = chars.unicodeScalars.first
+            {
                 keyEvent.unshifted_codepoint = codepoint.value
             }
         }
@@ -80,7 +81,8 @@ enum InputSupport {
     /// Ported from `String.keyEventText` in Ghostty's `String+Extension.swift`.
     static func keyEventText(_ text: String?) -> String? {
         guard let text, let scalar = text.unicodeScalars.first,
-              scalar.value >= 0x20, scalar.value != 0x7F else { return nil }
+            scalar.value >= 0x20, scalar.value != 0x7F
+        else { return nil }
         return text
     }
 }
