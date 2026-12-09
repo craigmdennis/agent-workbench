@@ -36,11 +36,17 @@ final class HookServer: Sendable {
         self.socket = socket
     }
 
-    /// Starts listening at `path`. `onMessage` runs on the main queue.
+    /// Starts listening at `path`. `onMessage` and `onOpenTab` run on the
+    /// main queue. `onOpenTab` returns nil when the tab opens, or the reason it did not.
     static func start(
         path: String = defaultPath,
-        onMessage: @escaping @MainActor @Sendable (HookMessage) -> Void
-    ) -> Result<HookServer, HookServerError> {
+        onMessage: @escaping @MainActor @Sendable (HookMessage) -> Void,
+        onOpenTab: @escaping @MainActor @Sendable (OpenTabRequest) -> String? = { _ in
+            "This Workbench cannot open tabs."
+        }
+    )
+        -> Result<HookServer, HookServerError>
+    {
         var address = sockaddr_un()
         address.sun_family = sa_family_t(AF_UNIX)
         let capacity = MemoryLayout.size(ofValue: address.sun_path)
@@ -68,7 +74,7 @@ final class HookServer: Sendable {
         }
 
         let server = HookServer(path: path, socket: fd)
-        let thread = Thread { server.acceptLoop(onMessage) }
+        let thread = Thread { server.acceptLoop(onMessage, onOpenTab) }
         thread.name = "Workbench hook socket"
         thread.qualityOfService = .userInitiated
         thread.start()
@@ -83,7 +89,10 @@ final class HookServer: Sendable {
         rmdir((path as NSString).deletingLastPathComponent)
     }
 
-    private func acceptLoop(_ onMessage: @escaping @MainActor @Sendable (HookMessage) -> Void) {
+    private func acceptLoop(
+        _ onMessage: @escaping @MainActor @Sendable (HookMessage) -> Void,
+        _ onOpenTab: @escaping @MainActor @Sendable (OpenTabRequest) -> String?
+    ) {
         while true {
             let client = accept(socket, nil, nil)
             if client < 0 {
@@ -92,12 +101,16 @@ final class HookServer: Sendable {
             }
             // A slow client must not hold up the next one.
             DispatchQueue.global(qos: .userInitiated).async {
-                Self.serve(client, onMessage)
+                Self.serve(client, onMessage, onOpenTab)
             }
         }
     }
 
-    private static func serve(_ client: Int32, _ onMessage: @escaping @MainActor @Sendable (HookMessage) -> Void) {
+    private static func serve(
+        _ client: Int32,
+        _ onMessage: @escaping @MainActor @Sendable (HookMessage) -> Void,
+        _ onOpenTab: @escaping @MainActor @Sendable (OpenTabRequest) -> String?
+    ) {
         defer { close(client) }
         var uid = uid_t()
         var gid = gid_t()
@@ -112,10 +125,16 @@ final class HookServer: Sendable {
             guard count > 0 else { break }
             if let end = buffer[..<count].firstIndex(of: 0) {
                 data.append(contentsOf: buffer[..<end])
-                guard let message = HookMessage(data) else { return }
-                // Queued before the connection closes, so the hook's next
-                // message cannot overtake this one.
-                DispatchQueue.main.async { MainActor.assumeIsolated { onMessage(message) } }
+                if let message = HookMessage(data) {
+                    // Queued before the connection closes, so the hook's next
+                    // message cannot overtake this one.
+                    DispatchQueue.main.async { MainActor.assumeIsolated { onMessage(message) } }
+                } else if let request = OpenTabRequest(data) {
+                    // Only an open-tab request gets a reply: the command reports it.
+                    let reason = DispatchQueue.main.sync { MainActor.assumeIsolated { onOpenTab(request) } }
+                    let reply = Array(((reason ?? "ok") + "\n").utf8)
+                    _ = reply.withUnsafeBytes { write(client, $0.baseAddress, $0.count) }
+                }
                 return
             }
             data.append(contentsOf: buffer[..<count])

@@ -63,28 +63,31 @@ enum WorkNaming {
         return (parent as NSString).appendingPathComponent("\(repo)-worktrees")
     }
 
-    /// `text` as one shell word: single-quoted, so the shell expands nothing.
-    /// Control characters other than newline and tab never reach the terminal.
-    static func shellQuote(_ text: String) -> String {
-        let cleaned = String(
-            String.UnicodeScalarView(
-                text.unicodeScalars.filter {
-                    $0 == "\n" || $0 == "\t" || ($0.value >= 0x20 && $0.value != 0x7F)
-                }
-            )
-        )
-        return "'" + cleaned.replacingOccurrences(of: "'", with: "'\\''") + "'"
-    }
-
     /// The line typed into the login shell to start `command`, with the
     /// session ID Workbench chose, when it chose one, and the prompt as its
-    /// argument. The shell stays when the agent exits. The only agent with a
-    /// command is Claude, which starts in auto mode (issue 5).
-    static func commandLine(command: String, prompt: String, sessionID: String? = nil) -> String {
+    /// argument. The prompt itself is in the shell's `promptVariable`: a typed
+    /// line over 1,024 bytes loses its end before the shell reads it (MAX_CANON).
+    /// zsh and bash expand the argument before the empty assignment, so the
+    /// agent and its tools get the variable empty, and unset it when the agent
+    /// exits. fish assigns first, so it copies the prompt into a variable local
+    /// to a block and erases `promptVariable` before the agent starts.
+    /// The shell stays when the agent exits. The only agent with a command is
+    /// Claude, which starts in auto mode (issue 5).
+    static func commandLine(
+        command: String,
+        prompt: String,
+        sessionID: String? = nil,
+        shell: String = ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh"
+    ) -> String {
         let trimmed = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         let auto = "\(command) \(autoMode)"
         let start = sessionID.map { "\(auto) --session-id \($0)" } ?? auto
-        return trimmed.isEmpty ? "\(start)\n" : "\(start) \(shellQuote(trimmed))\n"
+        let v = promptVariable
+        if trimmed.isEmpty { return "\(start)\n" }
+        if (shell as NSString).lastPathComponent == "fish" {
+            return "begin; set -l workbench_prompt $\(v); set -e \(v); \(start) \"$workbench_prompt\"; end\n"
+        }
+        return "\(v)= \(start) \"$\(v)\"; unset \(v)\n"
     }
 
     /// The line typed into the login shell to resume a Claude session. The
@@ -92,6 +95,9 @@ enum WorkNaming {
     static func resumeLine(sessionID: String) -> String {
         "claude \(autoMode) --resume \(sessionID)\n"
     }
+
+    /// The shell variable that holds a new tab's prompt.
+    static let promptVariable = "WORKBENCH_PROMPT"
 
     /// Claude's flag for auto mode, so a session never starts asking for every permission.
     static let autoMode = "--permission-mode auto"

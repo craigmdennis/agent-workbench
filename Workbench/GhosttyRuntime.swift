@@ -117,7 +117,8 @@ final class GhosttyRuntime {
             return
         }
         self.app = newApp
-        ghostty_app_set_focus(newApp, NSApp.isActive)
+        // On macOS 26 the App struct builds AppModel before NSApplication exists, so NSApp is nil here.
+        ghostty_app_set_focus(newApp, NSApp?.isActive ?? false)
         readiness = .ready
     }
 
@@ -169,9 +170,9 @@ final class GhosttyRuntime {
             return (key, value)
         }
         defer {
-            variables.forEach {
-                free($0.key)
-                free($0.value)
+            for (key, value) in variables {
+                free(key)
+                free(value)
             }
         }
         cfg.initial_input = input.map { UnsafePointer($0) }
@@ -453,8 +454,8 @@ final class GhosttyRuntime {
         }
 
         defer {
-            cStrings.forEach { free($0) }
-            cDatas.forEach { $0.deallocate() }
+            for string in cStrings { free(string) }
+            for data in cDatas { data.deallocate() }
         }
 
         cContents.withUnsafeBufferPointer { contentsBuffer in
