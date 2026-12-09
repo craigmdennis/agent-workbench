@@ -856,6 +856,16 @@
         }
       }
     },
+    "noCommitsLine" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This repository has no commits yet, so work runs in the main checkout. Make a first commit to work in new worktrees."
+          }
+        }
+      }
+    },
     "noGitLine" : {
       "localizations" : {
         "en" : {
@@ -1939,7 +1949,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Your prompt is kept. Start again when the problem is fixed."
+            "value" : "Create a new worktree is now off, so Claude and Terminal start in the main checkout. To use a worktree, fix the problem git reports, turn the option back on and start again."
           }
         }
       }
@@ -1954,6 +1964,16 @@
         }
       }
     },
+    "worktreeErrorTitle" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not create the worktree."
+          }
+        }
+      }
+    },
     "worktreeFolderUnsafe" : {
       "comment" : "Error when a repository’s .worktree folder is a link or holds files git tracks. The argument is the folder’s path.",
       "localizations" : {
@@ -1961,6 +1981,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ is a link or holds files git tracks, so Workbench does not put worktrees in it."
+          }
+        }
+      }
+    },
+    "worktreeNoCommits" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This repository has no commits yet, so there is no branch to create a worktree from."
+          }
+        }
+      }
+    },
+    "worktreeNoCommitsBody" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Create a new worktree is now off, so Claude and Terminal start in the main checkout. To use a worktree, make a first commit, turn the option back on and start again."
           }
         }
       }
