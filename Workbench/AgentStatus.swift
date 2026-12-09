@@ -44,7 +44,8 @@ enum AgentSignal: Equatable, Sendable {
     /// A question, a plan to approve or an MCP server's input request.
     case needsAnswer(message: String?, requester: String?)
     /// A tool ended: the agent works again after a permission or a question.
-    case toolFinished(requester: String?)
+    /// `loop` is set when the tool started or stopped a `/loop`.
+    case toolFinished(requester: String?, loop: LoopChange? = nil)
     /// A subagent started or stopped (Claude's `SubagentStart`, `SubagentStop`).
     case subagentStarted(String)
     case subagentStopped(String)
@@ -57,6 +58,14 @@ enum AgentSignal: Equatable, Sendable {
     /// The terminal's progress report (OSC 9;4) started or cleared.
     case progressStarted
     case progressCleared
+}
+
+/// A `/loop` starting or stopping, read from the tool that did it.
+enum LoopChange: Equatable, Sendable {
+    case jobCreated(String)
+    case jobDeleted(String)
+    case wakeupScheduled
+    case wakeupStopped
 }
 
 /// What a transition asks the user to hear about, before the rule for when
@@ -88,6 +97,15 @@ struct AgentStatus: Equatable, Sendable {
     /// The agent's `Stop` while subagents ran: the tab works on, and the
     /// turn ends when the last subagent stops.
     var deferredStop: AgentSignal?
+    /// The recurring `CronCreate` jobs no `CronDelete` removed: `/loop` with an interval.
+    var loopJobs: Set<String> = []
+    /// `/loop` without an interval: the last turn scheduled its next wakeup.
+    var wakeupScheduled = false
+    /// The turn in progress called `ScheduleWakeup`.
+    var wakeupThisTurn = false
+
+    /// A loop runs in the session: the tab shows it.
+    var isLooping: Bool { !loopJobs.isEmpty || wakeupScheduled }
 
     init(agent: AgentIdentity, pid: pid_t, hasHooks: Bool, activity: AgentActivity? = nil, since: Date = .now,
          requester: String? = nil) {
@@ -136,7 +154,8 @@ enum AgentStatusMachine {
             next.requester = requester
             return (next, before == .needsYou ? nil : .needsYou(message: message, tool: nil))
 
-        case .toolFinished(let requester):
+        case .toolFinished(let requester, let loop):
+            if let loop { next.apply(loop) }
             // Only the tool that asked ends needs you: another subagent's
             // tools run on while the question stays on screen.
             guard before == .needsYou, requester == status.requester else { return (next, nil) }
@@ -152,6 +171,10 @@ enum AgentStatusMachine {
                 return (next, nil)
             }
             next.activity = .yourTurn
+            // A dynamic loop goes on only while each turn schedules the next wakeup.
+            // shortcut: a turn the user prompts mid-loop clears the glyph though its wakeup may still fire; read the wakeup's fire time if that matters.
+            next.wakeupScheduled = status.wakeupThisTurn
+            next.wakeupThisTurn = false
             // An agent with no hooks sends nothing between turns, so each of
             // its bells ends a turn; repeats replace one notification.
             guard !status.turnNotified || !status.hasHooks else { return (next, nil) }
@@ -193,6 +216,15 @@ enum AgentStatusMachine {
 }
 
 private extension AgentStatus {
+    mutating func apply(_ loop: LoopChange) {
+        switch loop {
+        case .jobCreated(let id): loopJobs.insert(id)
+        case .jobDeleted(let id): loopJobs.remove(id)
+        case .wakeupScheduled: wakeupScheduled = true; wakeupThisTurn = true
+        case .wakeupStopped: wakeupScheduled = false; wakeupThisTurn = false
+        }
+    }
+
     mutating func becomeWorking(_ now: Date) {
         if activity != .working {
             since = now

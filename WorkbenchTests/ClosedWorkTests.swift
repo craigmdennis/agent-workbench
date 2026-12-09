@@ -310,4 +310,185 @@ final class ClosedWorkTests {
         case .failure(let failure): #expect(failure.message.contains("already exists"))
         }
     }
+
+    // MARK: - Workbench's own work
+
+    @Test func `Worktrees in .worktree and branch rows are Workbench's own work, other worktrees are not`() throws {
+        let repo = makeRepo()
+        _ = worktree("steer", in: repo)
+        let slashPath = WorkNaming.worktreePath(repositoryRoot: repo, name: "feature-x")
+        git(["worktree", "add", "-b", "feature/x", slashPath], in: repo)
+        let lewitt = (repo as NSString).appendingPathComponent(".lewitt/worktrees/tabs")
+        git(["worktree", "add", "-b", "tabs", lewitt], in: repo)
+        branch("approval-copy", in: repo, commits: 1)
+
+        let items = list(repo)
+        #expect(items.first { $0.name == "steer" }?.isOwnWork == true)
+        #expect(items.first { $0.name == "feature-x" }?.isOwnWork == true)
+        #expect(items.first { $0.name == "tabs" }?.isOwnWork == false)
+        #expect(items.first { $0.name == "approval-copy" }?.isOwnWork == true)
+        #expect(ClosedWork.isOwnWorktree(WorkNaming.worktreePath(repositoryRoot: repo, name: "gone"), root: repo))
+        #expect(!ClosedWork.isOwnWorktree((repo as NSString).appendingPathComponent(".worktree/a/b"), root: repo))
+    }
+
+    // MARK: - Automatic cleanup
+
+    private func sweep(_ repo: String, open: [String] = [], stored: [ClosedTab] = [], kept: [String] = [],
+                       minimumAge: TimeInterval = 0) -> Bool {
+        var context = ClosedWork.Context(projectFolder: repo, openFolders: open, stored: stored,
+                                         removed: ["branch:hidden"], sessions: sessions)
+        context.keptFolders = kept
+        return ClosedWork.removeMergedWorktrees(context, minimumAge: minimumAge) {
+            (try? FileManager.default.removeItem(at: $0)) != nil
+        }
+    }
+
+    @Test func `Automatic cleanup leaves a worktree made in the last ten minutes`() {
+        let repo = makeRepo()
+        let fresh = worktree("fresh", in: repo)
+        #expect(!sweep(repo, minimumAge: ClosedWork.minimumCleanupAge))
+        #expect(FileManager.default.fileExists(atPath: fresh))
+        #expect(ClosedWork.minimumCleanupAge == 600)
+    }
+
+    @Test func `Automatic cleanup leaves worktrees that hold a kept folder`() throws {
+        let repo = makeRepo()
+        let project = worktree("project", in: repo)
+        let other = worktree("other", in: repo)
+        let inside = (other as NSString).appendingPathComponent("packages/app")
+        try FileManager.default.createDirectory(atPath: inside, withIntermediateDirectories: true)
+        #expect(!sweep(repo, kept: [project, inside]))
+        #expect(FileManager.default.fileExists(atPath: project))
+        #expect(FileManager.default.fileExists(atPath: other))
+    }
+
+    @Test func `A store's folders are its projects, tabs and stored rows, and a missing store has none`() throws {
+        var store = ProjectStore()
+        let project = store.addProject(folderPath: "/repo/.worktree/project")
+        store.addClosedTab(ClosedTab(name: "s", folderPath: "/repo/.worktree/stored", branch: "s", kind: .worktree,
+                                     sessionID: "s"), to: project.id)
+        let url = root.appendingPathComponent("projects.json")
+        try JSONEncoder().encode(store).write(to: url)
+        #expect(Set(ProjectPersistence.folders(inStoreAt: url)).isSuperset(of: ["/repo/.worktree/project", "/repo/.worktree/stored"]))
+        #expect(ProjectPersistence.folders(inStoreAt: root.appendingPathComponent("none.json")).isEmpty)
+    }
+
+    @Test func `Automatic cleanup removes merged clean worktrees, hidden ones and ones with no commits included`() {
+        let repo = makeRepo()
+        let done = worktree("done", in: repo, commits: 1)
+        git(["merge", "--ff-only", "done"], in: repo)
+        let hidden = worktree("hidden", in: repo, commits: 1)
+        git(["merge", "--ff-only", "hidden"], in: repo)
+        let empty = worktree("empty", in: repo)
+        #expect(sweep(repo))
+        for path in [done, hidden, empty] { #expect(!FileManager.default.fileExists(atPath: path)) }
+        for name in ["done", "hidden", "empty"] { #expect(!Git.branchExists(name, in: repo)) }
+    }
+
+    @Test func `Automatic cleanup leaves open, changed, unmerged, stored, detached and Lewitt worktrees`() throws {
+        let repo = makeRepo()
+        let open = worktree("open", in: repo)
+        let inner = worktree("inner", in: repo)
+        // `packages/app` is an empty folder, which git does not list: only the open tab inside it keeps `inner`.
+        let sub = (inner as NSString).appendingPathComponent("packages/app")
+        try FileManager.default.createDirectory(atPath: sub, withIntermediateDirectories: true)
+        let changed = worktree("changed", in: repo)
+        try "draft".write(toFile: changed + "/notes.txt", atomically: true, encoding: .utf8)
+        let unmerged = worktree("unmerged", in: repo, commits: 1)
+        let stored = worktree("stored", in: repo)
+        let detached = WorkNaming.worktreePath(repositoryRoot: repo, name: "detached")
+        git(["worktree", "add", "--detach", detached], in: repo)
+        let lewitt = (repo as NSString).appendingPathComponent(".lewitt/worktrees/tabs")
+        git(["worktree", "add", "-b", "tabs", lewitt], in: repo)
+        let row = ClosedTab(name: "stored", folderPath: stored, branch: "stored", kind: .worktree, sessionID: "s")
+
+        #expect(!sweep(repo, open: [open, sub], stored: [row]))
+        for path in [open, inner, changed, unmerged, stored, detached, lewitt] {
+            #expect(FileManager.default.fileExists(atPath: path))
+        }
+    }
+
+    // MARK: - Deleting own work
+
+    private func row(_ name: String, in repo: String) -> ClosedWorkItem? { list(repo).first { $0.name == name } }
+
+    private func delete(_ item: ClosedWorkItem, repo: String) -> Bool {
+        (try? ClosedWork.delete(item, root: repo) { (try? FileManager.default.removeItem(at: $0)) != nil }.get()) != nil
+    }
+
+    @Test func `Own work with commits the default branch lacks is marked unmerged`() throws {
+        let repo = makeRepo()
+        _ = worktree("unmerged", in: repo, commits: 1)
+        let changed = worktree("changed", in: repo)
+        try "draft".write(toFile: changed + "/notes.txt", atomically: true, encoding: .utf8)
+        branch("approval-copy", in: repo, commits: 1)
+        let gone = worktree("gone", in: repo, commits: 1)
+        try FileManager.default.removeItem(atPath: gone)
+        let detached = WorkNaming.worktreePath(repositoryRoot: repo, name: "detached")
+        git(["worktree", "add", "--detach", detached], in: repo)
+        git(["commit", "--allow-empty", "-m", "loose"], in: detached)
+        let clean = WorkNaming.worktreePath(repositoryRoot: repo, name: "clean")
+        git(["worktree", "add", "--detach", clean], in: repo)
+
+        for name in ["unmerged", "approval-copy", "gone", "detached"] {
+            #expect(row(name, in: repo)?.hasUnmergedCommits == true, "\(name)")
+        }
+        for name in ["changed", "clean"] { #expect(row(name, in: repo)?.hasUnmergedCommits == false, "\(name)") }
+    }
+
+    @Test func `Loss counts changed files and commits the default branch lacks`() throws {
+        let repo = makeRepo()
+        let path = worktree("steer", in: repo, commits: 2)
+        try "a".write(toFile: path + "/a.txt", atomically: true, encoding: .utf8)
+        try "b".write(toFile: path + "/b.txt", atomically: true, encoding: .utf8)
+        branch("approval-copy", in: repo, commits: 3)
+        _ = worktree("merged", in: repo)
+
+        #expect(ClosedWork.loss(of: try #require(row("steer", in: repo)), root: repo) == .init(changedFiles: 2, unmergedCommits: 2))
+        #expect(ClosedWork.loss(of: try #require(row("approval-copy", in: repo)), root: repo) == .init(changedFiles: 0, unmergedCommits: 3))
+        #expect(ClosedWork.loss(of: try #require(row("merged", in: repo)), root: repo).isEmpty)
+    }
+
+    @Test func `Loss counts commits a detached worktree holds on no branch`() throws {
+        let repo = makeRepo()
+        let detached = WorkNaming.worktreePath(repositoryRoot: repo, name: "detached")
+        git(["worktree", "add", "--detach", detached], in: repo)
+        git(["commit", "--allow-empty", "-m", "loose"], in: detached)
+        #expect(ClosedWork.loss(of: try #require(row("detached", in: repo)), root: repo).unmergedCommits == 1)
+    }
+
+    @Test func `Loss of a worktree git cannot read needs a confirmation`() throws {
+        let repo = makeRepo()
+        let path = worktree("broken", in: repo)
+        let item = try #require(row("broken", in: repo))
+        try "gitdir: /nowhere".write(toFile: path + "/.git", atomically: true, encoding: .utf8)
+        let loss = ClosedWork.loss(of: item, root: repo)
+        #expect(loss.isUnreadable)
+        #expect(!loss.isEmpty)
+    }
+
+    @Test func `Delete removes a worktree and its branch, a branch row's branch, and a missing worktree's branch`() throws {
+        let repo = makeRepo()
+        let path = worktree("steer", in: repo, commits: 1)
+        branch("approval-copy", in: repo, commits: 1)
+        let gone = worktree("gone", in: repo, commits: 1)
+        try FileManager.default.removeItem(atPath: gone)
+
+        for name in ["steer", "approval-copy", "gone"] { #expect(delete(try #require(row(name, in: repo)), repo: repo)) }
+        #expect(!FileManager.default.fileExists(atPath: path))
+        for name in ["steer", "approval-copy", "gone"] { #expect(!Git.branchExists(name, in: repo)) }
+        #expect(ClosedWork.worktreeList(in: repo).count == 1)
+        #expect(list(repo).isEmpty)
+    }
+
+    @Test func `Delete of a detached worktree moves its folder and deletes no branch`() throws {
+        let repo = makeRepo()
+        let detached = WorkNaming.worktreePath(repositoryRoot: repo, name: "detached")
+        git(["worktree", "add", "--detach", detached], in: repo)
+        let branches = Git.run(["branch", "--list"], in: repo).output
+
+        #expect(delete(try #require(row("detached", in: repo)), repo: repo))
+        #expect(!FileManager.default.fileExists(atPath: detached))
+        #expect(Git.run(["branch", "--list"], in: repo).output == branches)
+    }
 }

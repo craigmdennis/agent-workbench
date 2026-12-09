@@ -103,8 +103,8 @@ struct Project: Identifiable, Codable, Equatable, Hashable, Sendable {
     /// Claude tabs closed in the main checkout or a plain folder, newest
     /// first: their Closed work rows (decision 59).
     var closedTabs: [ClosedTab]
-    /// The IDs of Closed work rows the user removed, so they stay off the
-    /// list after a relaunch (C5, decision 63). Nothing on disk changes.
+    /// The IDs of Closed work rows the user hid with Remove, so they stay off
+    /// the list after a relaunch (C5, decision 63). Nothing on disk changes.
     var removedWork: [String]
 
     init(id: UUID = UUID(), folderPath: String, tabs: [WorkTab] = [], selectedTabID: UUID? = nil,
