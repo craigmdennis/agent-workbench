@@ -570,8 +570,8 @@ final class AppModel: GhosttyRuntimeDelegate {
         }
     }
 
-    /// An agent's open-tab request: a tab beside the asking tab, in its
-    /// project, that starts Claude with the handoff text. The selection stays.
+    /// An agent's open-tab request: a tab in the asking tab's project that
+    /// starts Claude with the handoff text. Workbench switches to the new tab.
     /// Returns nil when the tab starts launching, or the reason it did not.
     func openTab(_ request: OpenTabRequest) -> String? {
         guard let project = store.project(containingTab: request.tabID) else {
@@ -580,12 +580,13 @@ final class AppModel: GhosttyRuntimeDelegate {
         guard !request.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             return "The handoff text is empty."
         }
-        guard let tab = store.addNewWorkTab(to: project.id, select: false) else {
+        guard let tab = store.addNewWorkTab(to: project.id) else {
             return "The tab that asked is no longer open in Workbench."
         }
         drafts[tab.id] = NewWorkDraft(prompt: request.text, createWorktree: true)
-        persist()
         launch(tabID: tab.id, agent: .claude)
+        store.selectedProjectID = project.id
+        select(tabID: tab.id)
         return nil
     }
 
