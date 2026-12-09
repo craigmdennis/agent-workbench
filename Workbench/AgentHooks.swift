@@ -35,6 +35,76 @@ enum AgentHooks {
 
         """
 
+    /// The command an agent runs to ask Workbench for a new tab, with the
+    /// handoff text on its input. It prints Workbench's reply: it exits 0 when
+    /// the tab opened, 1 with the reason otherwise, and 2 for any other subcommand.
+    static let command = #"""
+        #!/bin/sh
+        # Workbench command, written by Workbench at each launch.
+        # Usage: workbench.sh open-tab < handoff
+        [ "$1" = open-tab ] || { echo "Usage: workbench.sh open-tab < handoff" >&2; exit 2; }
+        if [ -z "$WORKBENCH_TAB" ] || [ ! -S "$WORKBENCH_SOCKET" ]; then
+            echo "Not in a Workbench tab." >&2; exit 1
+        fi
+        reply=$({ printf '%s open-tab\n' "$WORKBENCH_TAB"; cat; printf '\0'; } \
+            | /usr/bin/nc -w 5 -U "$WORKBENCH_SOCKET" 2>/dev/null)
+        [ "$reply" = ok ] && { echo "Opened a new Workbench tab."; exit 0; }
+        echo "${reply:-Workbench did not answer.}" >&2
+        exit 1
+
+        """#
+
+    /// The skill that tells Claude when to offer a new tab, and how to open one.
+    static let openTabSkill = """
+        ---
+        name: open-tab
+        description: Offer to move separate work to a new Workbench tab with its own Claude session. Use when asked to move work to a new tab, or when a task comes up that is separate from this session's goal, such as a fix that needs its own branch or pull request.
+        ---
+
+        # Open separate work in a new tab
+
+        Use this skill only when `WORKBENCH_COMMAND` is set in the environment. Without it, the session is not in a Workbench tab: make no offer.
+
+        ## When to offer
+
+        - When asked to move work to a new tab.
+        - When a task comes up that is separate from this session's goal: it needs its own branch, its own pull request, or its own goal.
+
+        Offer once for each task. When the offer is declined, continue without the task, and do not offer it again.
+
+        ## The offer
+
+        1. State the separate task in one line.
+        2. Show the handoff text in full.
+        3. Ask whether to open it in a new tab.
+
+        Run nothing until the offer is accepted in the conversation.
+
+        ## The handoff text
+
+        The handoff text is the first prompt of a new Claude session, which has none of this conversation. Write it for a reader with no other context:
+
+        - The goal, and the reason for it.
+        - What is already decided.
+        - The files, paths, branches and commands involved.
+        - The ID and folder of this session, for reference: the new session can read this session's transcript for more context.
+
+        Leave out work that belongs to this session.
+
+        ## Opening the tab
+
+        On acceptance, pipe the handoff text to the command:
+
+            "$WORKBENCH_COMMAND" open-tab <<'HANDOFF'
+            <handoff text>
+            HANDOFF
+
+        Workbench opens the tab in this project, with a new worktree from the default branch, and starts Claude with the handoff text. The tab opens beside this one, and this session continues its own work.
+
+        Report the result. On exit 0, the tab is open. On any other exit, report the message from standard error.
+
+        """
+
     /// Where the plugin and the script live: Workbench's Application Support folder.
     static var defaultFolder: URL {
         ProjectPersistence.directory.appendingPathComponent("agent-hooks", isDirectory: true)
@@ -42,16 +112,22 @@ enum AgentHooks {
 
     static func scriptURL(in folder: URL) -> URL { folder.appendingPathComponent("hook.sh") }
 
-    /// Writes the script and the Claude plugin into `folder`, replacing an earlier copy.
+    static func commandURL(in folder: URL) -> URL { folder.appendingPathComponent("workbench.sh") }
+
+    /// Writes the scripts and the Claude plugin, with its skill, into `folder`, replacing an earlier copy.
     static func install(in folder: URL) throws {
         let fileManager = FileManager.default
         let manifest = folder.appendingPathComponent(".claude-plugin", isDirectory: true)
         let hooks = folder.appendingPathComponent("hooks", isDirectory: true)
-        for directory in [manifest, hooks] {
+        let skill = folder.appendingPathComponent("skills/open-tab", isDirectory: true)
+        for directory in [manifest, hooks, skill] {
             try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
         }
         try Data(script.utf8).write(to: scriptURL(in: folder), options: .atomic)
         try fileManager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: scriptURL(in: folder).path)
+        try Data(command.utf8).write(to: commandURL(in: folder), options: .atomic)
+        try fileManager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: commandURL(in: folder).path)
+        try Data(openTabSkill.utf8).write(to: skill.appendingPathComponent("SKILL.md"), options: .atomic)
         try pluginManifest().write(to: manifest.appendingPathComponent("plugin.json"), options: .atomic)
         try claudeHooks().write(to: hooks.appendingPathComponent("hooks.json"), options: .atomic)
     }
@@ -60,7 +136,7 @@ enum AgentHooks {
         try JSONSerialization.data(withJSONObject: [
             "name": "workbench",
             "version": "1.0.0",
-            "description": "Shows this session's status on its Workbench tab, and notifies when it ends a turn or needs you.",
+            "description": "Shows this session's status on its Workbench tab, notifies when it ends a turn or needs you, and opens separate work in a new tab.",
         ], options: [.prettyPrinted, .sortedKeys])
     }
 
@@ -87,6 +163,7 @@ enum AgentHooks {
             ("WORKBENCH_TAB", tabID.uuidString),
             ("WORKBENCH_SOCKET", socketPath),
             ("WORKBENCH_HOOK", scriptURL(in: folder).path),
+            ("WORKBENCH_COMMAND", commandURL(in: folder).path),
             ("CLAUDE_CODE_PLUGIN_DIRS", folder.path),
         ]
     }
