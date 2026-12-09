@@ -10,7 +10,8 @@ permissions:
 
 jobs:
   checks:
-    runs-on: xcode-27
+    # shortcut: no xcode-27 runner picked up the job on this repository, so this uses Xcode 26; move to xcode-27 when it does.
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v7
 
