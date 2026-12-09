@@ -68,7 +68,9 @@ enum AgentHooks {
         ## When to open a tab
 
         - When asked to open a new tab, or to do a task in one: open it at once. The request is the acceptance. Ask nothing first.
-        - When a task comes up that is separate from this session's goal, because it needs its own branch, its own pull request, or its own goal: offer it in one line, such as "Fixing the README typo is separate work. Open it in a new tab?" Open the tab only after a yes. Offer once for each task. When the offer is declined, continue without the task, and do not offer it again.
+        - When a task comes up that is separate from this session's goal, because it needs its own branch, its own pull request, or its own goal: offer it in one line, such as "Fixing the README typo is separate work. Open it in a new tab with its own worktree?" Open the tab only after a yes. Offer once for each task. When the offer is declined, continue without the task, and do not offer it again.
+
+        Never create a branch or a worktree for separate work in this session: open a new tab, which gets its own worktree.
 
         Do not show the handoff text, and ask no questions about the task in this session. The new tab shows the handoff text as its first prompt, and the new session asks the questions.
 
