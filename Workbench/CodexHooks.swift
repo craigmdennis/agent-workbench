@@ -7,8 +7,10 @@ import os
 /// group at the end of each event's list: the user's entries keep their
 /// order, their positions and their trust. Nothing is ever removed.
 enum CodexHooks {
-    static let events = ["SessionStart", "UserPromptSubmit", "PermissionRequest", "PostToolUse",
-                         "Stop", "Interrupt", "SessionEnd"]
+    static let events = [
+        "SessionStart", "UserPromptSubmit", "PermissionRequest", "PostToolUse",
+        "Stop", "Interrupt", "SessionEnd",
+    ]
 
     static var defaultURL: URL {
         FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".codex/hooks.json")
@@ -55,10 +57,18 @@ enum CodexHooks {
             guard !contains(groups, command: command(for: event)) else { continue }
             groups.append(group(for: event))
             changed = true
-            if let index { hooks[index].value = .array(groups) } else { hooks.append(.init(key: event, value: .array(groups))) }
+            if let index {
+                hooks[index].value = .array(groups)
+            } else {
+                hooks.append(.init(key: event, value: .array(groups)))
+            }
         }
         guard changed else { return .unchanged }
-        if let hooksIndex { root[hooksIndex].value = .object(hooks) } else { root.append(.init(key: "hooks", value: .object(hooks))) }
+        if let hooksIndex {
+            root[hooksIndex].value = .object(hooks)
+        } else {
+            root.append(.init(key: "hooks", value: .object(hooks)))
+        }
         return .updated(OrderedJSON.object(root).data())
     }
 
@@ -72,11 +82,16 @@ enum CodexHooks {
     private static func group(for event: String) -> OrderedJSON {
         .object([
             .init(key: "matcher", value: .string("*")),
-            .init(key: "hooks", value: .array([.object([
-                .init(key: "type", value: .string("command")),
-                .init(key: "command", value: .string(command(for: event))),
-                .init(key: "timeout", value: .number(String(AgentHooks.timeout))),
-            ])])),
+            .init(
+                key: "hooks",
+                value: .array([
+                    .object([
+                        .init(key: "type", value: .string("command")),
+                        .init(key: "command", value: .string(command(for: event))),
+                        .init(key: "timeout", value: .number(String(AgentHooks.timeout))),
+                    ])
+                ])
+            ),
         ])
     }
 
@@ -95,10 +110,14 @@ enum CodexHooks {
             do {
                 try data.write(to: file, options: .atomic)
             } catch {
-                logger.error("Agent hooks for Codex are off: could not write \(file.path, privacy: .public): \(error.localizedDescription, privacy: .public)")
+                logger.error(
+                    "Agent hooks for Codex are off: could not write \(file.path, privacy: .public): \(error.localizedDescription, privacy: .public)"
+                )
             }
         case .malformed:
-            logger.error("Agent hooks for Codex are off: \(file.path, privacy: .public) is not a hooks file Codex reads, so Workbench left it as it is")
+            logger.error(
+                "Agent hooks for Codex are off: \(file.path, privacy: .public) is not a hooks file Codex reads, so Workbench left it as it is"
+            )
         case .unchanged:
             break
         }

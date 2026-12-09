@@ -29,6 +29,20 @@ One to three sentences. Raw observations only — a later writing pass turns the
 
 Draft writeups and images go in `.field-notes/`. This folder is gitignored — nothing in it is committed to the repo.
 
+## Checks
+
+`.github/workflows/checks.yml` runs on every pull request. It checks that Debug and Release have the same `MARKETING_VERSION`, lints with swift-format, builds and tests, and fails on a compiler warning in `Workbench` or `WorkbenchTests` sources. A ruleset on `main` requires the `checks` job to pass before a pull request merges.
+
+`.swift-format` holds the lint rules. Its settings are the majority setting of the `.swift-format` files in eleven established Swift repositories, which the commit that added it lists. swift-format ships with Xcode.
+
+Before every push:
+
+1. Format: `xcrun swift-format format --in-place --recursive Workbench WorkbenchTests`.
+2. Build and test: `xcodebuild test -project Workbench.xcodeproj -scheme Workbench -configuration Debug`. The build has no compiler warnings in Workbench sources.
+3. Push. The `pre-push` hook in `.githooks` runs the lint and stops the push when the lint fails. Each clone turns the hook on once with `git config core.hooksPath .githooks`.
+
+Commit `a86fd59` reformatted every Swift file, so a branch made before it conflicts with `main`. On that branch, run the format command and commit the result before merging `main` into it. `.git-blame-ignore-revs` hides the reformat from `git blame` on GitHub.
+
 ## Versions
 
 Workbench follows semantic versioning, `MAJOR.MINOR.PATCH`.

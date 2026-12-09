@@ -1,5 +1,5 @@
-import Foundation
 import Darwin
+import Foundation
 
 /// Why the socket could not start (E1): the system's text for the failed
 /// call (`strerror`), or nil when there is none.
@@ -38,10 +38,15 @@ final class HookServer: Sendable {
 
     /// Starts listening at `path`. `onMessage` and `onOpenTab` run on the
     /// main queue. `onOpenTab` returns nil when the tab opens, or the reason it did not.
-    static func start(path: String = defaultPath,
-                      onMessage: @escaping @MainActor @Sendable (HookMessage) -> Void,
-                      onOpenTab: @escaping @MainActor @Sendable (OpenTabRequest) -> String? = { _ in "This Workbench cannot open tabs." })
-        -> Result<HookServer, HookServerError> {
+    static func start(
+        path: String = defaultPath,
+        onMessage: @escaping @MainActor @Sendable (HookMessage) -> Void,
+        onOpenTab: @escaping @MainActor @Sendable (OpenTabRequest) -> String? = { _ in
+            "This Workbench cannot open tabs."
+        }
+    )
+        -> Result<HookServer, HookServerError>
+    {
         var address = sockaddr_un()
         address.sun_family = sa_family_t(AF_UNIX)
         let capacity = MemoryLayout.size(ofValue: address.sun_path)
@@ -58,7 +63,9 @@ final class HookServer: Sendable {
             path.utf8CString.withUnsafeBytes { buffer.copyMemory(from: $0) }
         }
         let bound = withUnsafePointer(to: &address) {
-            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) }
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                bind(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size))
+            }
         }
         guard bound == 0, chmod(path, 0o600) == 0, listen(fd, 32) == 0 else {
             let error = HookServerError.errno()
@@ -82,13 +89,15 @@ final class HookServer: Sendable {
         rmdir((path as NSString).deletingLastPathComponent)
     }
 
-    private func acceptLoop(_ onMessage: @escaping @MainActor @Sendable (HookMessage) -> Void,
-                            _ onOpenTab: @escaping @MainActor @Sendable (OpenTabRequest) -> String?) {
+    private func acceptLoop(
+        _ onMessage: @escaping @MainActor @Sendable (HookMessage) -> Void,
+        _ onOpenTab: @escaping @MainActor @Sendable (OpenTabRequest) -> String?
+    ) {
         while true {
             let client = accept(socket, nil, nil)
             if client < 0 {
                 if errno == EINTR || errno == ECONNABORTED { continue }
-                return   // the socket closed
+                return  // the socket closed
             }
             // A slow client must not hold up the next one.
             DispatchQueue.global(qos: .userInitiated).async {
@@ -97,10 +106,14 @@ final class HookServer: Sendable {
         }
     }
 
-    private static func serve(_ client: Int32, _ onMessage: @escaping @MainActor @Sendable (HookMessage) -> Void,
-                              _ onOpenTab: @escaping @MainActor @Sendable (OpenTabRequest) -> String?) {
+    private static func serve(
+        _ client: Int32,
+        _ onMessage: @escaping @MainActor @Sendable (HookMessage) -> Void,
+        _ onOpenTab: @escaping @MainActor @Sendable (OpenTabRequest) -> String?
+    ) {
         defer { close(client) }
-        var uid = uid_t(), gid = gid_t()
+        var uid = uid_t()
+        var gid = gid_t()
         guard getpeereid(client, &uid, &gid) == 0, uid == geteuid() else { return }
         var timeout = readTimeout
         setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
