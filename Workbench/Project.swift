@@ -205,6 +205,8 @@ struct Project: Identifiable, Codable, Equatable, Hashable, Sendable {
 struct ProjectStore: Codable, Equatable, Sendable {
     var projects: [Project] = []
     var selectedProjectID: UUID?
+    /// The new-work tab's launch buttons, in order. The first is the one Return starts.
+    var launchers: [Launcher] = Launcher.defaults
 
     var selectedProject: Project? {
         projects.first { $0.id == selectedProjectID }

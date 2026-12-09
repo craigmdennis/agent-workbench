@@ -26,6 +26,24 @@ enum L10n {
     static let hintMainCheckout = String(localized: "hintMainCheckout")
     static let agentTerminal = String(localized: "agentTerminal")
     static let agentClaude = String(localized: "agentClaude")
+    static let addAgent = String(localized: "addAgent")
+    static let addAgentLabel = String(localized: "addAgentLabel")
+    static let addAgentTip = String(localized: "addAgentTip")
+    static let addAgentTitle = String(localized: "addAgentTitle")
+    static let addAgentField = String(localized: "addAgentField")
+    static let addAgentInfo = String(localized: "addAgentInfo")
+    static let addAgentCopy = String(localized: "addAgentCopy")
+    static let addAgentCopied = String(localized: "addAgentCopied")
+    static let addAgentCopyLabel = String(localized: "addAgentCopyLabel")
+    static let addAgentClose = String(localized: "addAgentClose")
+    static let addAgentInstalled = String(localized: "addAgentInstalled")
+    static let addAgentSearching = String(localized: "addAgentSearching")
+    static let addAgentOther = String(localized: "addAgentOther")
+    static let addAgentAdd = String(localized: "addAgentAdd")
+    static let addAgentChecking = String(localized: "addAgentChecking")
+    static let addAgentInvalid = String(localized: "addAgentInvalid")
+    static let addAgentDuplicate = String(localized: "addAgentDuplicate")
+    static let removeAgent = String(localized: "removeAgent")
     static let startTerminalLabel = String(localized: "startTerminalLabel")
     static let startClaudeLabel = String(localized: "startClaudeLabel")
     static let tipTerminalWorktree = String(localized: "tipTerminalWorktree")
@@ -142,6 +160,24 @@ enum L10n {
         String.localizedStringWithFormat(NSLocalizedString("fetchWarningAccessible", comment: ""), a0, a1)
     }
 
+    static func addAgentInstalledLabel(_ a0: String) -> String {
+        String.localizedStringWithFormat(NSLocalizedString("addAgentInstalledLabel", comment: ""), a0)
+    }
+    static func addAgentNotFound(_ a0: String) -> String {
+        String.localizedStringWithFormat(NSLocalizedString("addAgentNotFound", comment: ""), a0)
+    }
+    static func startAgentLabel(_ a0: String) -> String {
+        String.localizedStringWithFormat(NSLocalizedString("startAgentLabel", comment: ""), a0)
+    }
+    static func tipAgentWorktree(_ a0: String) -> String {
+        String.localizedStringWithFormat(NSLocalizedString("tipAgentWorktree", comment: ""), a0)
+    }
+    static func tipAgentMain(_ a0: String) -> String {
+        String.localizedStringWithFormat(NSLocalizedString("tipAgentMain", comment: ""), a0)
+    }
+    static func tipAgentFolder(_ a0: String) -> String {
+        String.localizedStringWithFormat(NSLocalizedString("tipAgentFolder", comment: ""), a0)
+    }
     static func commandNotFound(_ a0: String) -> String {
         String.localizedStringWithFormat(NSLocalizedString("commandNotFound", comment: ""), a0)
     }

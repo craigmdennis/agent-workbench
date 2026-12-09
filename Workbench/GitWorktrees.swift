@@ -219,5 +219,37 @@ enum AgentCommand {
         return process.terminationStatus == 0 ? .found : .missing
     }
 
+    /// The names, of those given, that the user's login shell finds, from one shell call.
+    /// The names come from Workbench's own table, never from the user. A shell that does
+    /// not answer in time finds none.
+    static func installed(
+        _ names: [String],
+        shell: String = ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh",
+        timeout: TimeInterval = 10
+    ) -> Set<String> {
+        let process = Process()
+        let output = Pipe()
+        process.executableURL = URL(fileURLWithPath: shell)
+        let script = names.map { "command -v \($0) >/dev/null 2>&1 && echo \($0)" }.joined(separator: "; ")
+        process.arguments = ["-l", "-i", "-c", script + "; true"]
+        process.standardOutput = output
+        process.standardError = FileHandle.nullDevice
+        process.standardInput = FileHandle.nullDevice
+        do { try process.run() } catch { return [] }
+        let timedOut = Box()
+        DispatchQueue.global().asyncAfter(deadline: .now() + timeout) {
+            if process.isRunning {
+                timedOut.value = true
+                process.terminate()
+            }
+        }
+        let data = output.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        if timedOut.value { return [] }
+        let found = String(decoding: data, as: UTF8.self).split(whereSeparator: \.isNewline).map(String.init)
+        // A profile can print to standard output too: keep only the names asked about.
+        return Set(found).intersection(names)
+    }
+
     private final class Box: @unchecked Sendable { var value = false }
 }

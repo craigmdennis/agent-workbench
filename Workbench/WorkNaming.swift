@@ -90,6 +90,25 @@ enum WorkNaming {
         return "\(v)= \(start) \"$\(v)\"; unset \(v)\n"
     }
 
+    /// The line typed into the login shell to start a custom agent's `command`,
+    /// which takes the prompt where it says `$WORKBENCH_PROMPT`. Every shell
+    /// copies the prompt into a variable that is not exported and unsets
+    /// `promptVariable` first, so no command of a compound line (`&&`, `;`)
+    /// gets the prompt in its environment.
+    static func customLine(
+        command: String,
+        shell: String = ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh"
+    ) -> String {
+        let v = promptVariable
+        let local = "workbench_prompt"
+        let body = command.replacingOccurrences(of: "${\(v)", with: "${\(local)")
+            .replacingOccurrences(of: "$\(v)", with: "$\(local)")
+        if (shell as NSString).lastPathComponent == "fish" {
+            return "begin; set -l \(local) $\(v); set -e \(v); \(body); end\n"
+        }
+        return "\(local)=$\(v); unset \(v); \(body); unset \(local)\n"
+    }
+
     /// The line typed into the login shell to resume a Claude session. The
     /// ID is a UUID (`ClaudeSessions` lists no other), so it needs no quoting.
     static func resumeLine(sessionID: String) -> String {
