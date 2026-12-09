@@ -44,12 +44,6 @@ private struct ClosedWorkRow: View {
     private var message: ClosedWorkMessage? { model.closedWorkMessages[item.id] }
     private var isBusy: Bool { message?.isBusy ?? false }
 
-    /// C3: another tab already runs in the main checkout this row resumes in.
-    private var otherMainCheckoutTab: WorkTab? {
-        guard item.kind == .mainCheckout, item.storedKind != .worktree else { return nil }
-        return model.store.mainCheckoutTab(in: project.id, excluding: newWorkTab.id)
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.s) {
             // Every row is as tall as a row with all three lines (decision 70):
@@ -83,9 +77,6 @@ private struct ClosedWorkRow: View {
             }
             .disabled(isBusy)
             .probeFrame("row-\(item.name)")
-            if let other = otherMainCheckoutTab {
-                MainCheckoutWarning(otherName: other.name)
-            }
             messageView
         }
         .padding(.vertical, Theme.Spacing.ml)
@@ -102,26 +93,23 @@ private struct ClosedWorkRow: View {
         }
     }
 
-    // C2: Resume or Open, then Remove (C5). No button is primary.
-    // A C9 row's warning carries its buttons.
-    @ViewBuilder
+    // C2: Resume or Open, then Remove (C5). No button is primary. A C9 row,
+    // whose worktree is gone, opens its branch in a new worktree.
     private var buttons: some View {
-        if item.kind != .missingWorktree {
-            HStack(spacing: Theme.Spacing.s) {
-                if item.session != nil {
-                    SmallButton(
-                        title: L10n.resume,
-                        agent: .claude,
-                        help: L10n.resumeTooltip,
-                        accessibilityLabel: L10n.resumeAccessible(item.name)
-                    ) {
-                        model.resume(item, into: newWorkTab.id)
-                    }
-                } else {
-                    openButton
+        HStack(spacing: Theme.Spacing.s) {
+            if item.session != nil, item.kind != .missingWorktree {
+                SmallButton(
+                    title: L10n.resume,
+                    agent: .claude,
+                    help: L10n.resumeTooltip,
+                    accessibilityLabel: L10n.resumeAccessible(item.name)
+                ) {
+                    model.resume(item, into: newWorkTab.id)
                 }
-                removeButton
+            } else {
+                openButton
             }
+            removeButton
         }
     }
 
@@ -178,8 +166,8 @@ private struct ClosedWorkRow: View {
 
     private var branchName: String { item.branch ?? item.name }
 
-    // C4, C8, C9: one message at a time; a C9 row shows its warning when no
-    // later message replaces it.
+    // C4, C8: a message only after Open or Resume, one at a time. The list
+    // shows no warning of its own.
     @ViewBuilder
     private var messageView: some View {
         switch message {
@@ -192,14 +180,13 @@ private struct ClosedWorkRow: View {
             .font(Theme.Typography.hint)
             .foregroundStyle(Theme.Palette.muted)
         case .worktreeFailed(let error):
-            RowMessage(
+            Notice(
                 tone: .error,
                 title: error.isEmpty ? L10n.worktreeErrorEmpty : L10n.worktreeError(error),
-                detail: L10n.worktreeOpenErrorBody
-            ) { EmptyView() }
+                message: L10n.worktreeOpenErrorBody
+            )
         case .confirmDelete(let loss):
-            RowMessage(tone: .warning, title: L10n.deleteConfirmTitle(item.name), detail: L10n.deleteConfirmBody(loss))
-            {
+            Notice(tone: .warning, title: L10n.deleteConfirmTitle(item.name), message: L10n.deleteConfirmBody(loss)) {
                 SmallButton(
                     title: L10n.delete,
                     help: removeTooltip,
@@ -212,33 +199,17 @@ private struct ClosedWorkRow: View {
                 }
             }
         case .deleteFailed(let error):
-            RowMessage(
+            Notice(
                 tone: .error,
                 title: error.isEmpty ? L10n.deleteErrorEmpty : L10n.deleteError(error),
-                detail: L10n.deleteErrorBody
-            ) { EmptyView() }
+                message: L10n.deleteErrorBody
+            )
         case .resumeFailed(let sessionID):
-            RowMessage(tone: .error, title: L10n.resumeError(sessionID), detail: L10n.resumeErrorBody) {
+            Notice(tone: .error, title: L10n.resumeError(sessionID), message: L10n.resumeErrorBody) {
                 openButton
             }
         case .busy, nil:
-            if item.kind == .missingWorktree {
-                RowMessage(
-                    tone: .warning,
-                    title: L10n.missingWorktreeTitle,
-                    detail: L10n.missingWorktreeBody(branchName)
-                ) {
-                    SmallButton(
-                        title: L10n.openInNewWorktree,
-                        help: L10n.openTooltipBranch,
-                        accessibilityLabel: L10n.openInNewWorktreeAccessible(branchName)
-                    ) {
-                        model.open(item, into: newWorkTab.id)
-                    }
-                    removeButton
-                }
-                .disabled(isBusy)
-            }
+            EmptyView()
         }
     }
 }
@@ -284,42 +255,5 @@ private struct RowMeta: View {
         .font(Theme.Typography.path)
         .foregroundStyle(Theme.Palette.muted)
         .accessibilityElement(children: .combine)
-    }
-}
-
-/// A warning or an error across a row (concept `.confirm`): the message, then
-/// its buttons, on a soft yellow or red (rule 5).
-private struct RowMessage<Actions: View>: View {
-    let tone: MessageTone
-    let title: String
-    let detail: String
-    @ViewBuilder let actions: Actions
-
-    var body: some View {
-        HStack(alignment: .center, spacing: Theme.Spacing.m) {
-            MessageLabel(
-                tone: tone,
-                accessibilityLabel: tone == .warning
-                    ? L10n.warningAccessible(title) + ". " + detail
-                    : title + ". " + detail
-            ) {
-                VStack(alignment: .leading, spacing: Theme.Spacing.hairline) {
-                    Text(title).bold()
-                        .foregroundStyle(
-                            tone == .error ? AnyShapeStyle(Theme.Palette.error) : AnyShapeStyle(Theme.Palette.text)
-                        )
-                        .textSelection(.enabled)
-                    Text(detail).foregroundStyle(Theme.Palette.muted)
-                }
-                .fixedSize(horizontal: false, vertical: true)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            HStack(spacing: Theme.Spacing.s) { actions }
-        }
-        .padding(Theme.Spacing.message)
-        .background(
-            RoundedRectangle(cornerRadius: Theme.Radius.message)
-                .fill(tone == .error ? Theme.Palette.errorBackground : Theme.Palette.warningBackground)
-        )
     }
 }

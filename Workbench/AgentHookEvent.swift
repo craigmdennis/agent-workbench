@@ -98,6 +98,15 @@ struct HookMessage: Sendable, Equatable {
         guard let object = try? JSONSerialization.jsonObject(with: json) as? [String: Any] else { return nil }
         return AgentHookEvent.signal(from: object)
     }
+
+    /// The agent's current folder: `cwd` in every hook's JSON, from Claude
+    /// Code and Codex (spec "Current folder and branch").
+    var cwd: String? {
+        guard let object = try? JSONSerialization.jsonObject(with: json) as? [String: Any],
+            let cwd = object["cwd"] as? String, !cwd.isEmpty
+        else { return nil }
+        return cwd
+    }
 }
 
 /// An agent's request for a new tab, sent by `workbench.sh open-tab`: a first

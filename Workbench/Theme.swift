@@ -164,8 +164,8 @@ enum Theme {
         /// A system text field's text and placeholder, for a text view drawn as one.
         static let textFieldText = NSColor.controlTextColor
         static let textFieldPlaceholder = Color(nsColor: .placeholderTextColor)
-        /// Concept `--warn-soft`: behind a warning in a row.
-        static let warningBackground = Color.yellow.opacity(0.18)
+        /// Concept `--warn-soft`: behind a warning notice.
+        static let warningBackground = Color.yellow.opacity(0.1)
         /// Green: an agent session and the working arc (A1).
         static let agentColor = NSColor.systemGreen
         static let agent = Color(nsColor: agentColor)
@@ -283,7 +283,7 @@ enum Theme {
         case folder
         case worktree = "square.2.stack.3d"
         case branch = "arrow.trianglehead.branch"
-        case warning = "exclamationmark.triangle.fill"
+        case warning = "exclamationmark.triangle"
         case failure = "exclamationmark.octagon.fill"
         case returnKey = "return"
         /// The sidebar's Feedback button (feedback S1).

@@ -68,11 +68,7 @@ struct FeedbackSheet: View {
                             onSubmit: continueOnGitHub
                         )
                         if let error {
-                            MessageLabel(tone: .error, accessibilityLabel: error) {
-                                Text(error)
-                                    .foregroundStyle(Theme.Palette.error)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
+                            Notice(tone: .error, title: error)
                         }
                     }
                 }

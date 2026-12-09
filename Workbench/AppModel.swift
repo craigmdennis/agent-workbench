@@ -76,6 +76,7 @@ struct AppInitialState {
     var worktreeSkips: [WorktreeMigration.Skip] = []  // worktrees the launch left in their old folder
     var sidebarVisible = true  // feedback F2 fixture: the sidebar hidden
     var feedback: FeedbackDraft? = nil  // feedback F3 to F7 fixtures: the sheet open
+    var checkoutStates: [String: CheckoutState] = [:]  // W1 to W6 fixtures: checkouts that git does not read
 
     static func fromPersistence() -> AppInitialState {
         var initial = AppInitialState(store: ProjectPersistence.loadStore())
@@ -195,6 +196,21 @@ final class AppModel: GhosttyRuntimeDelegate {
     @ObservationIgnored var signalLog: ((String) -> Void)?
     #endif
 
+    // MARK: Checkouts (spec "Checkout warnings")
+
+    /// Each checkout's state, by its top folder.
+    var checkoutStates: [String: CheckoutState] = [:]
+    /// Whether `gh` can say a branch merged, from the last read that asked it.
+    var gitHubAccess = GitHubAccess.unknown
+    /// Dismissed warnings, by `CheckoutWarningKey`: the checkout's fingerprint at Dismiss.
+    var dismissedWarnings: [String: String] = [:]
+    /// Tabs whose Fix prompt is pasted, with the checkout's fingerprint then.
+    var pastedFixes: [UUID: String] = [:]
+    /// Fixtures: the states are preset, and git does not read them.
+    let checkoutsArePreset: Bool
+    @ObservationIgnored var checkoutReads: Set<String> = []
+    @ObservationIgnored var checkoutTimer: Timer?
+
     /// Session-file watchers for `/rename`, by tab (decision 85).
     @ObservationIgnored private var titleWatchers: [UUID: (adoptSince: Date?, watcher: SessionTitleWatcher)] = [:]
     /// When each tab's terminal started this launch: sessions started after it are the tab's (decision 88).
@@ -204,7 +220,7 @@ final class AppModel: GhosttyRuntimeDelegate {
     @ObservationIgnored private var unnamedTabs: [UUID: (name: String, prompts: [String])] = [:]
     private let commands: [UUID: String]
     /// The line typed into a starting agent's shell: the launch with its prompt, or a resume.
-    @ObservationIgnored private var commandLines: [UUID: String] = [:]
+    @ObservationIgnored var commandLines: [UUID: String] = [:]
     /// A starting agent's prompt, which its shell holds in `WorkNaming.promptVariable`.
     @ObservationIgnored private var launchPrompts: [UUID: String] = [:]
     /// A starting custom agent's command line, for its progress and S15. The tab
@@ -246,6 +262,8 @@ final class AppModel: GhosttyRuntimeDelegate {
         self.scheduledSignals = initial.scheduledSignals
         self.scheduledNotifications = initial.scheduledNotifications
         self.worktreeSkips = initial.worktreeSkips
+        self.checkoutStates = initial.checkoutStates
+        self.checkoutsArePreset = !initial.checkoutStates.isEmpty
         let runtime = GhosttyRuntime()
         self.runtime = runtime
         self.chrome = ChromePalette.from(background: runtime.background, foreground: runtime.foreground)
@@ -275,7 +293,11 @@ final class AppModel: GhosttyRuntimeDelegate {
         }
         offerResume()
         syncTitleWatchers()
-        if let id = store.selectedProjectID { refreshClosedWork(of: id) }
+        if let id = store.selectedProjectID {
+            refreshClosedWork(of: id)
+            refreshCheckouts(ofProject: id)
+        }
+        startCheckoutTimer()
         applySelection()
         // Again once the terminals are in the window, so the selected one has
         // the keyboard at launch and not the first tab in the Tab order.
@@ -408,7 +430,7 @@ final class AppModel: GhosttyRuntimeDelegate {
     /// Sets occlusion and focus on every surface to match the selection. The
     /// selected terminal becomes first responder; a selected non-terminal tab
     /// takes it from a hidden terminal, so typing never reaches one.
-    private func applySelection() {
+    func applySelection() {
         let activeID = activeTab.flatMap { showsTerminal($0) ? $0.id : nil }
         for (tabID, surfaceView) in surfaces {
             let selected = tabID == activeID
@@ -437,6 +459,7 @@ final class AppModel: GhosttyRuntimeDelegate {
     func select(projectID: UUID) {
         store.selectedProjectID = projectID
         refreshRepositoryIfNewWork()
+        refreshCheckouts(ofProject: projectID)
         applySelection()
         persist()
     }
@@ -447,6 +470,7 @@ final class AppModel: GhosttyRuntimeDelegate {
         notifier?.removeDelivered(forTab: tabID)
         renamingTabID = nil
         refreshRepositoryIfNewWork()
+        refreshCheckouts(ofProject: project.id)
         applySelection()
         persist()
     }
@@ -560,16 +584,25 @@ final class AppModel: GhosttyRuntimeDelegate {
         let agent: TabAgent = launcher == .claude ? .claude : .terminal
         // Claude starts with a session ID Workbench chooses, so Resume knows it.
         let sessionID = agent == .claude ? UUID().uuidString.lowercased() : nil
+        // An agent starts with Workbench's request about the main checkout's
+        // files before the prompt (spec "Checkout warnings"). The tab's name
+        // still comes from the prompt alone.
+        let agentPrompt = CheckoutWarningText.agentPrompt(
+            prompt,
+            main: isRepository ? checkoutState(for: repositoryRoot) : nil,
+            createsWorktree: useWorktree,
+            remote: Git.remote
+        )
         if case .custom(let line) = launcher {
             customCommands[tabID] = line
             commandLines[tabID] = WorkNaming.customLine(command: line)
         } else {
             customCommands[tabID] = nil
             commandLines[tabID] = agent.command.map {
-                WorkNaming.commandLine(command: $0, prompt: prompt, sessionID: sessionID)
+                WorkNaming.commandLine(command: $0, prompt: agentPrompt, sessionID: sessionID)
             }
         }
-        launchPrompts[tabID] = prompt
+        launchPrompts[tabID] = agentPrompt
         store.updateTab(tabID) {
             $0.agent = agent
             $0.sessionID = sessionID
@@ -650,11 +683,12 @@ final class AppModel: GhosttyRuntimeDelegate {
 
     /// Starts the tab's terminal. For an agent it first checks that the user's
     /// shell finds the command (S15), then types the command into the login shell.
-    private func startAgent(tabID: UUID) {
+    func startAgent(tabID: UUID) {
         guard let tab = store.tab(tabID) else { return }
         let custom = customCommands[tabID]
         guard let command = custom.flatMap(Launcher.commandName(in:)) ?? tab.agent.command else {
-            startSurface(for: tab)
+            // A terminal tab types its line, if any, with no Return: Log in to GitHub.
+            startSurface(for: tab, initialInput: custom == nil ? commandLines[tabID] : nil)
             return
         }
         tabPhases[tabID] = .launching(
@@ -860,10 +894,11 @@ final class AppModel: GhosttyRuntimeDelegate {
                 ClosedTab(
                     name: tab.name,
                     folderPath: folder,
-                    branch: tab.branch,
+                    branch: tab.liveBranch,
                     kind: kind,
                     sessionID: sessionID,
-                    claudeTitle: tab.claudeTitle
+                    claudeTitle: tab.claudeTitle,
+                    lastFolderPath: tab.movedFrom == nil ? nil : tab.currentFolderPath
                 ),
                 to: project.id
             )
@@ -879,6 +914,9 @@ final class AppModel: GhosttyRuntimeDelegate {
         agentOpenedTabs.remove(tabID)
         launchErrors.removeValue(forKey: tabID)
         fetchWarnings.removeValue(forKey: tabID)
+        pastedFixes.removeValue(forKey: tabID)
+        dismissedWarnings.removeValue(forKey: CheckoutWarningKey.tab(tabID))
+        dismissedWarnings.removeValue(forKey: CheckoutWarningKey.gitHub(tabID))
         commandLines.removeValue(forKey: tabID)
         launchPrompts.removeValue(forKey: tabID)
         customCommands.removeValue(forKey: tabID)
@@ -1000,9 +1038,10 @@ final class AppModel: GhosttyRuntimeDelegate {
     func resume(_ item: ClosedWorkItem, into tabID: UUID) {
         guard let session = item.session, let folder = item.folderPath else { return }
         let sessions = sessions
+        let sessionFolder = item.sessionFolder ?? folder
         closedWorkMessages[item.id] = .busy
         Task { [weak self] in
-            let exists = await Task.detached { sessions.exists(id: session.id, in: folder) }.value
+            let exists = await Task.detached { sessions.exists(id: session.id, in: sessionFolder) }.value
             guard let self else { return }
             guard exists else {
                 self.closedWorkMessages[item.id] = .resumeFailed(session.id)
@@ -1218,6 +1257,13 @@ final class AppModel: GhosttyRuntimeDelegate {
 
     // MARK: - GhosttyRuntimeDelegate (S12)
 
+    /// A terminal tab's current folder is the shell's. A Claude tab's comes
+    /// from its hooks, and its shell stays where the tab started.
+    func ghosttyWorkingDirectory(tabID: UUID, path: String) {
+        guard let tab = store.tab(tabID), tab.agent == .terminal, agentStatus[tabID]?.hasHooks != true else { return }
+        noteFolder(Self.folderPath(fromWorkingDirectory: path), forTab: tabID)
+    }
+
     func ghosttyChildExited(tabID: UUID) {
         guard tabPhases[tabID] == .running else { return }
         tabPhases[tabID] = .exited
@@ -1324,6 +1370,12 @@ final class AppModel: GhosttyRuntimeDelegate {
             beginAgent(AgentStatus(agent: message.agent, pid: message.pid, hasHooks: true), inTab: message.tabID)
         }
         apply(signal, toTab: message.tabID)
+        // Every hook gives the agent's current folder; its branch is read again (spec "Current folder and branch").
+        if let cwd = message.cwd {
+            noteFolder(cwd, forTab: message.tabID)
+        } else {
+            refreshCheckout(forTab: message.tabID)
+        }
     }
 
     /// An agent starts in a tab: its exit is watched, and macOS asks for
