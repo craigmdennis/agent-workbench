@@ -255,14 +255,13 @@ extension ProjectStore {
         }
     }
 
-    /// Appends a new-work tab to the project and, unless `select` is false,
-    /// selects it (the `plus` button). An agent's open-tab request does not select it.
+    /// Appends a new-work tab to the project and selects it (the `plus` button).
     @discardableResult
-    mutating func addNewWorkTab(to projectID: UUID, select: Bool = true) -> WorkTab? {
+    mutating func addNewWorkTab(to projectID: UUID) -> WorkTab? {
         guard let index = projectIndex(projectID) else { return nil }
         let tab = WorkTab()
         projects[index].tabs.append(tab)
-        if select { projects[index].selectedTabID = tab.id }
+        projects[index].selectedTabID = tab.id
         return tab
     }
 

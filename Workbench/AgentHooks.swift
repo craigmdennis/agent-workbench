@@ -65,27 +65,20 @@ enum AgentHooks {
 
         Use this skill only when `WORKBENCH_COMMAND` is set in the environment. Without it, the session is not in a Workbench tab: make no offer.
 
-        ## When to offer
+        ## When to open a tab
 
-        - When asked to move work to a new tab.
-        - When a task comes up that is separate from this session's goal: it needs its own branch, its own pull request, or its own goal.
+        - When asked to open a new tab, or to do a task in one: open it at once. The request is the acceptance. Ask nothing first.
+        - When a task comes up that is separate from this session's goal, because it needs its own branch, its own pull request, or its own goal: offer it in one line, such as "Fixing the README typo is separate work. Open it in a new tab?" Open the tab only after a yes. Offer once for each task. When the offer is declined, continue without the task, and do not offer it again.
 
-        Offer once for each task. When the offer is declined, continue without the task, and do not offer it again.
-
-        ## The offer
-
-        1. State the separate task in one line.
-        2. Show the handoff text in full.
-        3. Ask whether to open it in a new tab.
-
-        Run nothing until the offer is accepted in the conversation.
+        Do not show the handoff text, and ask no questions about the task in this session. The new tab shows the handoff text as its first prompt, and the new session asks the questions.
 
         ## The handoff text
 
         The handoff text is the first prompt of a new Claude session, which has none of this conversation. Write it for a reader with no other context:
 
-        - The goal, and the reason for it.
+        - The task, and the reason for it.
         - What is already decided.
+        - Each open question, as a question for the new session to ask before it starts the work, such as "Ask for the new name of the file."
         - The files, paths, branches and commands involved.
         - The ID of this session, `${CLAUDE_SESSION_ID}`, and its working folder, for reference: the new session can read this session's transcript for more context.
 
@@ -101,9 +94,9 @@ enum AgentHooks {
         HANDOFF
         ```
 
-        Workbench adds the tab to this project's tab bar without selecting it, and starts Claude in it with the handoff text. In a git project, the tab gets a new worktree from the default branch. In any other project, the new session works in the same folder as this one: say so in the offer. This session continues its own work.
+        Workbench adds the tab to this project, switches to it, and starts Claude in it with the handoff text. In a git project, the tab gets a new worktree from the default branch. In any other project, the new session works in the same folder as this one. This session continues its own work.
 
-        Report the result. On exit 0, the tab is open. On any other exit, report the message from standard error.
+        Report the result in one line. On exit 0, the tab is open: in a project that is not a git repository, add that the new session works in the same folder. On any other exit, report the message from standard error.
 
         """
 

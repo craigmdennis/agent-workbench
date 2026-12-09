@@ -174,6 +174,10 @@ final class HookScriptTests {
         #expect(skill.contains("${CLAUDE_SESSION_ID}"))
         // A fenced block: an indented closing HANDOFF would not end the heredoc.
         #expect(skill.contains("```sh\n\"$WORKBENCH_COMMAND\" open-tab <<'HANDOFF'\n<handoff text>\nHANDOFF\n```"))
+        // A request for a tab opens it at once, and the new session asks the open questions.
+        #expect(skill.contains("The request is the acceptance."))
+        #expect(skill.contains("Ask for the new name of the file."))
+        #expect(!skill.contains("Show the handoff text in full."))
         // A project that is not a git repository gets no worktree.
         #expect(!skill.contains("with a new worktree from the default branch, and"))
         let environment = AgentHooks.environment(tabID: UUID(), socketPath: "/s", folder: folder)
