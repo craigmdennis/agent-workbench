@@ -30,7 +30,8 @@ enum ProjectPersistence {
     /// Closed work rows'. None when the store cannot be read.
     static func folders(inStoreAt url: URL) -> [String] {
         guard let data = try? Data(contentsOf: url),
-              let store = try? JSONDecoder().decode(ProjectStore.self, from: data) else { return [] }
+            let store = try? JSONDecoder().decode(ProjectStore.self, from: data)
+        else { return [] }
         return store.projects.flatMap { project in
             [project.folderPath] + project.tabs.compactMap(\.folderPath) + project.closedTabs.map(\.folderPath)
         }
@@ -38,7 +39,8 @@ enum ProjectPersistence {
 
     static func loadStore() -> ProjectStore {
         guard let data = try? Data(contentsOf: projectsURL),
-              let store = try? JSONDecoder().decode(ProjectStore.self, from: data) else {
+            let store = try? JSONDecoder().decode(ProjectStore.self, from: data)
+        else {
             return ProjectStore()
         }
         return store

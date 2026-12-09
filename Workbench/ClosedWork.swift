@@ -148,10 +148,17 @@ enum ClosedWork {
         var items = context.stored.map { stored in
             let session = context.sessions.session(id: stored.sessionID, in: stored.folderPath)
             // A `/rename` after the tab closed names the row (decision 85).
-            let name = ClaudeTitle.resolve(latest: session?.customTitle, seen: stored.claudeTitle, name: stored.name).name
-            return ClosedWorkItem(kind: stored.kind == .folder ? .folder : .mainCheckout, name: name,
-                                  folderPath: stored.folderPath, branch: stored.branch,
-                                  session: session, storedSessionID: stored.sessionID, storedKind: stored.kind)
+            let name = ClaudeTitle.resolve(latest: session?.customTitle, seen: stored.claudeTitle, name: stored.name)
+                .name
+            return ClosedWorkItem(
+                kind: stored.kind == .folder ? .folder : .mainCheckout,
+                name: name,
+                folderPath: stored.folderPath,
+                branch: stored.branch,
+                session: session,
+                storedSessionID: stored.sessionID,
+                storedKind: stored.kind
+            )
         }
         if let root = Git.repositoryRoot(of: context.projectFolder) {
             items += gitItems(root: root, context: context).filter { !context.removed.contains($0.id) }
@@ -184,31 +191,68 @@ enum ClosedWork {
             if worktree.isMissing {
                 // C9. A missing worktree with no branch has nothing left to open.
                 guard let branch = worktree.branch else { continue }
-                items.append(ClosedWorkItem(kind: .missingWorktree, name: name, worktreePath: worktree.path,
-                                            branch: branch, lastCommit: commitDates[branch],
-                                            isOwnWork: own,
-                                            hasUnmergedCommits: own && hasUnmergedCommits(branch: branch, folder: nil,
-                                                                                          defaultBranch: defaultBranch, root: root)))
+                items.append(
+                    ClosedWorkItem(
+                        kind: .missingWorktree,
+                        name: name,
+                        worktreePath: worktree.path,
+                        branch: branch,
+                        lastCommit: commitDates[branch],
+                        isOwnWork: own,
+                        hasUnmergedCommits: own
+                            && hasUnmergedCommits(
+                                branch: branch,
+                                folder: nil,
+                                defaultBranch: defaultBranch,
+                                root: root
+                            )
+                    )
+                )
                 continue
             }
             let folder = inside.isEmpty ? worktree.path : (worktree.path as NSString).appendingPathComponent(inside)
             let lastCommit = worktree.branch.flatMap { commitDates[$0] } ?? headDate(in: worktree.path)
             let session = context.sessions.newest(in: folder)
             // The session's `/rename` title names the row (decision 85).
-            items.append(ClosedWorkItem(kind: .worktree, name: session?.customTitle ?? name, folderPath: folder,
-                                        worktreePath: worktree.path, branch: worktree.branch, session: session,
-                                        lastCommit: lastCommit, isOwnWork: own,
-                                        hasUnmergedCommits: own && hasUnmergedCommits(branch: worktree.branch, folder: worktree.path,
-                                                                                      defaultBranch: defaultBranch, root: root)))
+            items.append(
+                ClosedWorkItem(
+                    kind: .worktree,
+                    name: session?.customTitle ?? name,
+                    folderPath: folder,
+                    worktreePath: worktree.path,
+                    branch: worktree.branch,
+                    session: session,
+                    lastCommit: lastCommit,
+                    isOwnWork: own,
+                    hasUnmergedCommits: own
+                        && hasUnmergedCommits(
+                            branch: worktree.branch,
+                            folder: worktree.path,
+                            defaultBranch: defaultBranch,
+                            root: root
+                        )
+                )
+            )
         }
 
         if let base = defaultBranch.flatMap({ baseRef($0, in: root) }) {
             let checkedOut = Set(worktrees.compactMap(\.branch))
-            let unmerged = Git.run(["for-each-ref", "--no-merged=\(base)", "--format=%(refname:short)", "refs/heads"], in: root)
+            let unmerged = Git.run(
+                ["for-each-ref", "--no-merged=\(base)", "--format=%(refname:short)", "refs/heads"],
+                in: root
+            )
             for branch in unmerged.output.split(separator: "\n").map(String.init)
             where !checkedOut.contains(branch) && branch != defaultBranch {
-                items.append(ClosedWorkItem(kind: .branch, name: branch, branch: branch, lastCommit: commitDates[branch],
-                                            isOwnWork: true, hasUnmergedCommits: true))
+                items.append(
+                    ClosedWorkItem(
+                        kind: .branch,
+                        name: branch,
+                        branch: branch,
+                        lastCommit: commitDates[branch],
+                        isOwnWork: true,
+                        hasUnmergedCommits: true
+                    )
+                )
             }
         }
         return items
@@ -227,14 +271,18 @@ enum ClosedWork {
     static func worktreeList(in root: String) -> [Worktree] {
         let output = Git.run(["worktree", "list", "--porcelain"], in: root).output
         return output.components(separatedBy: "\n\n").compactMap { block in
-            var path: String?, branch: String?, missing = false
+            var path: String?
+            var branch: String?
+            var missing = false
             for line in block.split(separator: "\n") {
                 if line.hasPrefix("worktree ") { path = String(line.dropFirst("worktree ".count)) }
                 if line.hasPrefix("branch refs/heads/") { branch = String(line.dropFirst("branch refs/heads/".count)) }
                 if line.hasPrefix("prunable") { missing = true }
             }
             // git marks a missing folder prunable; check the disk too, before git notices.
-            return path.map { Worktree(path: $0, branch: branch, isMissing: missing || !FileManager.default.fileExists(atPath: $0)) }
+            return path.map {
+                Worktree(path: $0, branch: branch, isMissing: missing || !FileManager.default.fileExists(atPath: $0))
+            }
         }
     }
 
@@ -254,7 +302,12 @@ enum ClosedWork {
 
     /// A branch the default branch does not contain, or a detached worktree's
     /// commits on no branch. Unknown counts as unmerged.
-    private static func hasUnmergedCommits(branch: String?, folder: String?, defaultBranch: String?, root: String) -> Bool {
+    private static func hasUnmergedCommits(
+        branch: String?,
+        folder: String?,
+        defaultBranch: String?,
+        root: String
+    ) -> Bool {
         if let branch { return !(defaultBranch.map { isMerged(branch, into: $0, root: root) } ?? false) }
         guard let folder else { return false }
         let count = Git.run(["rev-list", "--count", "HEAD", "--not", "--branches", "--remotes"], in: folder)
@@ -272,7 +325,10 @@ enum ClosedWork {
     }
 
     private static func branchCommitDates(in root: String) -> [String: Date] {
-        let result = Git.run(["for-each-ref", "--format=%(refname:short)%09%(authordate:unix)", "refs/heads"], in: root)
+        let result = Git.run(
+            ["for-each-ref", "--format=%(refname:short)%09%(authordate:unix)", "refs/heads"],
+            in: root
+        )
         var dates: [String: Date] = [:]
         for line in result.output.split(separator: "\n") {
             let parts = line.split(separator: "\t")
@@ -299,11 +355,16 @@ enum ClosedWork {
     /// branch, local or on the remote. Ignored files, such as local settings
     /// or notes, stay in the Trash. Returns whether it removed the worktree.
     @discardableResult
-    static func removeIfMerged(folder: String, branch: String, root: String,
-                               trash: (URL) -> Bool = moveToTrash) -> Bool {
+    static func removeIfMerged(
+        folder: String,
+        branch: String,
+        root: String,
+        trash: (URL) -> Bool = moveToTrash
+    ) -> Bool {
         guard let worktree = Git.repositoryRoot(of: folder), resolved(worktree) != resolved(root),
-              Git.currentBranch(in: worktree) == branch,
-              let base = Git.defaultBranch(in: root), base != branch else { return false }
+            Git.currentBranch(in: worktree) == branch,
+            let base = Git.defaultBranch(in: root), base != branch
+        else { return false }
         let status = Git.run(["status", "--porcelain"], in: worktree)
         guard status.succeeded, status.output.isEmpty else { return false }
         guard isMerged(branch, into: base, root: root), trash(URL(fileURLWithPath: worktree)) else { return false }
@@ -328,15 +389,19 @@ enum ClosedWork {
     /// (issue 15) or kept folder in it. Rows the user hid are included.
     /// Returns whether it removed any.
     @discardableResult
-    static func removeMergedWorktrees(_ context: Context, minimumAge: TimeInterval = minimumCleanupAge,
-                                      trash: (URL) -> Bool = moveToTrash) -> Bool {
+    static func removeMergedWorktrees(
+        _ context: Context,
+        minimumAge: TimeInterval = minimumCleanupAge,
+        trash: (URL) -> Bool = moveToTrash
+    ) -> Bool {
         guard let root = Git.repositoryRoot(of: context.projectFolder) else { return false }
         let defaultBranch = Git.defaultBranch(in: root)
         let kept = (context.openFolders + context.stored.map(\.folderPath) + context.keptFolders).map(resolved)
         var removed = false
         for worktree in worktreeList(in: root).dropFirst() where !worktree.isMissing {
             guard let branch = worktree.branch, branch != defaultBranch,
-                  isOwnWorktree(worktree.path, root: root) else { continue }
+                isOwnWorktree(worktree.path, root: root)
+            else { continue }
             let path = resolved(worktree.path)
             guard !kept.contains(where: { $0 == path || $0.hasPrefix(path + "/") }) else { continue }
             let created = (try? FileManager.default.attributesOfItem(atPath: path))?[.creationDate] as? Date
@@ -365,28 +430,42 @@ enum ClosedWork {
         let folder = item.worktreePath.flatMap { FileManager.default.fileExists(atPath: $0) ? $0 : nil }
         if let folder {
             let status = Git.run(["status", "--porcelain"], in: folder)
-            if status.succeeded { loss.changedFiles = status.output.split(separator: "\n").count } else { loss.isUnreadable = true }
+            if status.succeeded {
+                loss.changedFiles = status.output.split(separator: "\n").count
+            } else {
+                loss.isUnreadable = true
+            }
         }
         // A branch's commits the default branch lacks; a detached worktree's commits on no branch.
         var count: GitResult?
         if let branch = item.branch {
-            let bases = Git.defaultBranch(in: root).map { ["refs/heads/\($0)", "refs/remotes/\(Git.remote)/\($0)"] } ?? []
+            let bases =
+                Git.defaultBranch(in: root).map { ["refs/heads/\($0)", "refs/remotes/\(Git.remote)/\($0)"] } ?? []
             let existing = bases.filter { Git.run(["rev-parse", "--verify", "--quiet", $0], in: root).succeeded }
             count = Git.run(["rev-list", "--count", "refs/heads/\(branch)", "--not"] + existing, in: root)
         } else if let folder {
             count = Git.run(["rev-list", "--count", "HEAD", "--not", "--branches", "--remotes"], in: folder)
         }
         if let count {
-            if count.succeeded, let commits = Int(count.output) { loss.unmergedCommits = commits } else { loss.isUnreadable = true }
+            if count.succeeded, let commits = Int(count.output) {
+                loss.unmergedCommits = commits
+            } else {
+                loss.isUnreadable = true
+            }
         }
         return loss
     }
 
     /// Deletes a row's work: the worktree folder goes to the Trash, git
     /// forgets the worktree, and the branch is deleted.
-    static func delete(_ item: ClosedWorkItem, root: String, trash: (URL) -> Bool = moveToTrash) -> Result<Void, GitFailure> {
+    static func delete(
+        _ item: ClosedWorkItem,
+        root: String,
+        trash: (URL) -> Bool = moveToTrash
+    ) -> Result<Void, GitFailure> {
         if let path = item.worktreePath, FileManager.default.fileExists(atPath: path),
-           !trash(URL(fileURLWithPath: path)) {
+            !trash(URL(fileURLWithPath: path))
+        {
             return .failure(GitFailure(message: ""))
         }
         _ = Git.run(["worktree", "prune"], in: root)

@@ -1,5 +1,6 @@
 import AppKit
 import Testing
+
 @testable import Workbench
 
 struct CloseAlertBodyTests {
@@ -21,8 +22,14 @@ struct CloseAlertBodyTests {
     }
 
     @Test func `A Claude tab starts with its session ID, and resumes with it`() {
-        #expect(WorkNaming.commandLine(command: "claude", prompt: "Fix it", sessionID: "abc") == "claude --permission-mode auto --session-id abc 'Fix it'\n")
-        #expect(WorkNaming.commandLine(command: "claude", prompt: "", sessionID: "abc") == "claude --permission-mode auto --session-id abc\n")
+        #expect(
+            WorkNaming.commandLine(command: "claude", prompt: "Fix it", sessionID: "abc")
+                == "claude --permission-mode auto --session-id abc 'Fix it'\n"
+        )
+        #expect(
+            WorkNaming.commandLine(command: "claude", prompt: "", sessionID: "abc")
+                == "claude --permission-mode auto --session-id abc\n"
+        )
         #expect(WorkNaming.resumeLine(sessionID: "abc") == "claude --permission-mode auto --resume abc\n")
     }
 

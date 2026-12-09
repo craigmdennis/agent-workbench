@@ -57,7 +57,13 @@ enum FixtureFactory {
             initial.drafts[tab.id] = NewWorkDraft(prompt: "Rename the invoices")
 
         case .s4:
-            let main = WorkTab(name: "fix-sidebar", folderPath: repo.path, branch: "main", agent: .terminal, kind: .mainCheckout)
+            let main = WorkTab(
+                name: "fix-sidebar",
+                folderPath: repo.path,
+                branch: "main",
+                agent: .terminal,
+                kind: .mainCheckout
+            )
             let new = WorkTab()
             initial.store = store(project(repo, tabs: [main, new], selected: new.id))
             initial.drafts[new.id] = NewWorkDraft(prompt: "Fix the sidebar", createWorktree: false)
@@ -80,7 +86,13 @@ enum FixtureFactory {
         case .s8:
             let one = worktreeTab("add-steer-button", agent: .claude, repo: repo)
             let two = worktreeTab("fix-sidebar", agent: .terminal, repo: repo)
-            let three = WorkTab(name: "claude-1", folderPath: repo.path, branch: "main", agent: .claude, kind: .mainCheckout)
+            let three = WorkTab(
+                name: "claude-1",
+                folderPath: repo.path,
+                branch: "main",
+                agent: .claude,
+                kind: .mainCheckout
+            )
             initial.store = store(project(repo, tabs: [one, two, three], selected: two.id))
             initial.commands[one.id] = stayingCommand
 
@@ -130,7 +142,13 @@ enum FixtureFactory {
             // As after a relaunch: tabs in order, the second selected, each in a new shell; Claude does not restart.
             let one = worktreeTab("add-steer-button", agent: .claude, repo: repo)
             let two = worktreeTab("fix-sidebar", agent: .terminal, repo: repo)
-            let three = WorkTab(name: "claude-1", folderPath: repo.path, branch: "main", agent: .claude, kind: .mainCheckout)
+            let three = WorkTab(
+                name: "claude-1",
+                folderPath: repo.path,
+                branch: "main",
+                agent: .claude,
+                kind: .mainCheckout
+            )
             initial.store = store(project(repo, tabs: [one, two, three], selected: two.id))
 
         case .s18:
@@ -141,8 +159,13 @@ enum FixtureFactory {
 
         case .s17:
             let gone = root.appendingPathComponent("alpha/.worktree/removed-outside-workbench").path
-            let tab = WorkTab(name: "removed-outside-workbench", folderPath: gone, branch: "removed-outside-workbench",
-                              agent: .terminal, kind: .worktree)
+            let tab = WorkTab(
+                name: "removed-outside-workbench",
+                folderPath: gone,
+                branch: "removed-outside-workbench",
+                agent: .terminal,
+                kind: .worktree
+            )
             initial.store = store(project(repo, tabs: [tab]))
 
         // MARK: Closed work
@@ -154,7 +177,9 @@ enum FixtureFactory {
             let closed = makeClosedWork(in: repo)
             let open = worktreeTab("open-work", agent: .terminal, repo: repo)
             let new = WorkTab()
-            initial.store = store(project(repo, tabs: [open, new], selected: new.id, closedTabs: [closed.mainCheckout]))
+            initial.store = store(
+                project(repo, tabs: [open, new], selected: new.id, closedTabs: [closed.mainCheckout])
+            )
             initial.commands[open.id] = stayingCommand
             switch fixture {
             case .c5:
@@ -173,10 +198,17 @@ enum FixtureFactory {
         case .c3:
             // As after Resume on the add-steer-button row: a Claude tab named after the row.
             let closed = makeClosedWork(in: repo)
-            let resumed = WorkTab(name: "add-steer-button", folderPath: closed.steerFolder, branch: "add-steer-button",
-                                  agent: .claude, kind: .worktree, sessionID: closed.steerSession)
+            let resumed = WorkTab(
+                name: "add-steer-button",
+                folderPath: closed.steerFolder,
+                branch: "add-steer-button",
+                agent: .claude,
+                kind: .worktree,
+                sessionID: closed.steerSession
+            )
             initial.store = store(project(repo, tabs: [resumed, WorkTab()], closedTabs: [closed.mainCheckout]))
-            initial.commands[resumed.id] = "/bin/sh -c 'echo \"Fixture: claude --resume \(closed.steerSession)\"; exec cat'"
+            initial.commands[resumed.id] =
+                "/bin/sh -c 'echo \"Fixture: claude --resume \(closed.steerSession)\"; exec cat'"
 
         case .c4:
             // One branch row creating its worktree, one that could not.
@@ -184,7 +216,10 @@ enum FixtureFactory {
             branch("spike/old-idea", commit: "Sketch the old idea", in: repo, daysAgo: 9)
             let blocked = WorkNaming.worktreePath(repositoryRoot: repo.path, name: "spike-old-idea")
             try? FileManager.default.createDirectory(atPath: blocked, withIntermediateDirectories: true)
-            FileManager.default.createFile(atPath: (blocked as NSString).appendingPathComponent("notes.txt"), contents: Data())
+            FileManager.default.createFile(
+                atPath: (blocked as NSString).appendingPathComponent("notes.txt"),
+                contents: Data()
+            )
             if case .failure(let failure) = ClosedWork.addWorktree(branch: "spike/old-idea", root: repo.path) {
                 initial.closedWorkMessages["branch:spike/old-idea"] = .worktreeFailed(failure.message)
             }
@@ -195,16 +230,28 @@ enum FixtureFactory {
             // As after a relaunch: each Claude tab in a new shell. The first
             // has its session file and offers Resume; the second's is gone.
             let closed = makeClosedWork(in: repo)
-            let one = WorkTab(name: "add-steer-button", folderPath: closed.steerFolder, branch: "add-steer-button",
-                              agent: .claude, kind: .worktree, sessionID: closed.steerSession)
+            let one = WorkTab(
+                name: "add-steer-button",
+                folderPath: closed.steerFolder,
+                branch: "add-steer-button",
+                agent: .claude,
+                kind: .worktree,
+                sessionID: closed.steerSession
+            )
             let two = worktreeTab("session-gone", agent: .claude, repo: repo)
             initial.store = store(project(repo, tabs: [one, withSession(two, UUID().uuidString.lowercased())]))
 
         case .c11:
             let id = UUID().uuidString.lowercased()
             writeSession(id, in: repo.path, prompt: "Draft release notes for the steer and queue work", daysAgo: 0)
-            let tab = WorkTab(name: "release-notes", folderPath: repo.path, branch: "main", agent: .claude,
-                              kind: .mainCheckout, sessionID: id)
+            let tab = WorkTab(
+                name: "release-notes",
+                folderPath: repo.path,
+                branch: "main",
+                agent: .claude,
+                kind: .mainCheckout,
+                sessionID: id
+            )
             initial.store = store(project(repo, tabs: [tab]))
             initial.commands[tab.id] = stayingCommand
             initial.closeAlertTab = tab.id
@@ -212,11 +259,12 @@ enum FixtureFactory {
         // MARK: Agent status
 
         case .a1, .a2, .a3, .a5:
-            let activity: AgentActivity = switch fixture {
-            case .a2: .yourTurn
-            case .a3: .needsYou
-            default: .working
-            }
+            let activity: AgentActivity =
+                switch fixture {
+                case .a2: .yourTurn
+                case .a3: .needsYou
+                default: .working
+                }
             let tab = agentTab("add-steer-button", .claude, activity, repo: repo, into: &initial)
             initial.store = store(project(repo, tabs: [tab]))
             initial.stillArcs = fixture == .a5
@@ -241,25 +289,48 @@ enum FixtureFactory {
             // Switch to another app: in 5 seconds the turn ends and N1 arrives.
             let tab = agentTab("add-steer-button", .claude, .working, repo: repo, into: &initial)
             initial.store = store(project(repo, tabs: [tab]))
-            initial.scheduledSignals = [ScheduledSignal(tabID: tab.id, signal: .turnEnded(
-                lastMessage: "Added the steer button and its tests.\n\n**All 14 tests pass**, and `swift build` has no warnings."))]
+            initial.scheduledSignals = [
+                ScheduledSignal(
+                    tabID: tab.id,
+                    signal: .turnEnded(
+                        lastMessage:
+                            "Added the steer button and its tests.\n\n**All 14 tests pass**, and `swift build` has no warnings."
+                    )
+                )
+            ]
 
         case .n2:
             // The working tab is not the selected one: N2 arrives in 5 seconds, also while Workbench is in front.
             let working = agentTab("add-steer-button", .claude, .working, repo: repo, into: &initial)
             let other = agentTab("fix-sidebar", .claude, .yourTurn, repo: repo, into: &initial)
             initial.store = store(project(repo, tabs: [working, other], selected: other.id))
-            initial.scheduledSignals = [ScheduledSignal(tabID: working.id, signal: .needsPermission(tool: "Bash", requester: nil))]
+            initial.scheduledSignals = [
+                ScheduledSignal(tabID: working.id, signal: .needsPermission(tool: "Bash", requester: nil))
+            ]
 
         case .n3:
             // Two notifications in 5 seconds: one opens its tab, one names a tab gone since a relaunch.
             let asking = agentTab("release-notes", .claude, .working, repo: repo, into: &initial)
             let other = agentTab("fix-sidebar", .claude, .yourTurn, repo: repo, into: &initial)
             initial.store = store(project(repo, tabs: [asking, other], selected: other.id))
-            initial.scheduledSignals = [ScheduledSignal(tabID: asking.id, signal: .needsAnswer(
-                message: "Which branch should the release notes cover?", requester: nil))]
-            initial.scheduledNotifications = [AgentNotification(.turnEnded(lastMessage: nil), tabID: UUID(),
-                tabName: "old-experiment", projectName: "alpha", agent: .claude)]
+            initial.scheduledSignals = [
+                ScheduledSignal(
+                    tabID: asking.id,
+                    signal: .needsAnswer(
+                        message: "Which branch should the release notes cover?",
+                        requester: nil
+                    )
+                )
+            ]
+            initial.scheduledNotifications = [
+                AgentNotification(
+                    .turnEnded(lastMessage: nil),
+                    tabID: UUID(),
+                    tabName: "old-experiment",
+                    projectName: "alpha",
+                    agent: .claude
+                )
+            ]
 
         case .n4:
             // An agent starts in a tab: macOS asks for permission, if it has not asked Workbench Beta before.
@@ -278,23 +349,39 @@ enum FixtureFactory {
             }
             let steer = legacyWorktree("add-steer-button")
             commit("Add the steer button", in: URL(fileURLWithPath: steer), daysAgo: 2)
-            writeSession(UUID().uuidString.lowercased(), in: steer,
-                         prompt: "Add a steer button that sends text into the running turn", daysAgo: 2)
+            writeSession(
+                UUID().uuidString.lowercased(),
+                in: steer,
+                prompt: "Add a steer button that sends text into the running turn",
+                daysAgo: 2
+            )
             let fix = legacyWorktree("fix-sidebar")
             commit("Pin the sidebar width", in: URL(fileURLWithPath: fix), daysAgo: 3)
             writeSession(UUID().uuidString.lowercased(), in: fix, prompt: "Pin the sidebar width", daysAgo: 3)
             let spike = legacyWorktree("spike")
             commit("Sketch the old idea", in: URL(fileURLWithPath: spike), daysAgo: 9)
-            try? FileManager.default.createDirectory(atPath: WorkNaming.worktreePath(repositoryRoot: repo.path, name: "spike"),
-                                                     withIntermediateDirectories: true)
-            let tab = WorkTab(name: "add-steer-button", folderPath: steer, branch: "add-steer-button", agent: .terminal, kind: .worktree)
+            try? FileManager.default.createDirectory(
+                atPath: WorkNaming.worktreePath(repositoryRoot: repo.path, name: "spike"),
+                withIntermediateDirectories: true
+            )
+            let tab = WorkTab(
+                name: "add-steer-button",
+                folderPath: steer,
+                branch: "add-steer-button",
+                agent: .terminal,
+                kind: .worktree
+            )
             initial.store = store(project(repo, tabs: [tab, WorkTab()]))
             // The fixture's own session folder: never the user's.
-            initial.worktreeSkips = WorktreeMigration.run(store: &initial.store, sessions: ClaudeSessions(root: fixtureSessionsRoot))
+            initial.worktreeSkips = WorktreeMigration.run(
+                store: &initial.store,
+                sessions: ClaudeSessions(root: fixtureSessionsRoot)
+            )
 
         case .e1:
             // A socket path longer than macOS allows, so the socket cannot start.
-            initial.hookSocketPath = root.appendingPathComponent(String(repeating: "socket-", count: 16) + "hooks.sock").path
+            initial.hookSocketPath =
+                root.appendingPathComponent(String(repeating: "socket-", count: 16) + "hooks.sock").path
             let tab = worktreeTab("add-steer-button", agent: .terminal, repo: repo)
             initial.store = store(project(repo, tabs: [tab]))
         }
@@ -313,12 +400,23 @@ enum FixtureFactory {
     /// A worktree tab whose agent's status is set without a real agent:
     /// Workbench's own process stands in for the agent, so the status stays.
     /// `since` is how many seconds ago the agent became busy.
-    private static func agentTab(_ name: String, _ agent: AgentIdentity, _ activity: AgentActivity, since: TimeInterval = 0,
-                                 repo: URL, into initial: inout AppInitialState) -> WorkTab {
+    private static func agentTab(
+        _ name: String,
+        _ agent: AgentIdentity,
+        _ activity: AgentActivity,
+        since: TimeInterval = 0,
+        repo: URL,
+        into initial: inout AppInitialState
+    ) -> WorkTab {
         let tab = worktreeTab(name, agent: agent == .claude ? .claude : .terminal, repo: repo)
         initial.commands[tab.id] = stayingCommand
-        initial.agentStatus[tab.id] = AgentStatus(agent: agent, pid: getpid(), hasHooks: true, activity: activity,
-                                                  since: Date(timeIntervalSinceNow: -since))
+        initial.agentStatus[tab.id] = AgentStatus(
+            agent: agent,
+            pid: getpid(),
+            hasHooks: true,
+            activity: activity,
+            since: Date(timeIntervalSinceNow: -since)
+        )
         return tab
     }
 
@@ -344,40 +442,59 @@ enum FixtureFactory {
         let steer = worktreeTab("add-steer-button", agent: .claude, repo: repo).folderPath ?? ""
         commit("Add the steer button", in: URL(fileURLWithPath: steer), daysAgo: 2)
         let steerSession = UUID().uuidString.lowercased()
-        writeSession(steerSession, in: steer, prompt: "Add a steer button that sends text into the running turn", daysAgo: 2)
+        writeSession(
+            steerSession,
+            in: steer,
+            prompt: "Add a steer button that sends text into the running turn",
+            daysAgo: 2
+        )
 
         let fix = worktreeTab("fix-sidebar", agent: .terminal, repo: repo).folderPath ?? ""
         for message in ["Pin the sidebar width", "Flatten the sidebar", "Add the Projects label"] {
             commit(message, in: URL(fileURLWithPath: fix), daysAgo: 3)
         }
         for name in ["Sidebar.swift", "Theme.swift"] {
-            FileManager.default.createFile(atPath: (fix as NSString).appendingPathComponent(name), contents: Data("// draft\n".utf8))
+            FileManager.default.createFile(
+                atPath: (fix as NSString).appendingPathComponent(name),
+                contents: Data("// draft\n".utf8)
+            )
         }
 
         branch("feature/approval-copy", commit: "Shorter text on the approval sheet", in: repo, daysAgo: 5)
 
         let mainSession = UUID().uuidString.lowercased()
         writeSession(mainSession, in: repo.path, prompt: "Draft release notes for the steer and queue work", daysAgo: 1)
-        let main = ClosedTab(name: "release-notes", folderPath: repo.path, branch: "main", kind: .mainCheckout,
-                             sessionID: mainSession)
+        let main = ClosedTab(
+            name: "release-notes",
+            folderPath: repo.path,
+            branch: "main",
+            kind: .mainCheckout,
+            sessionID: mainSession
+        )
         return ClosedWorkFixture(steerFolder: steer, steerSession: steerSession, mainCheckout: main)
     }
 
     /// A fake session file, as Claude Code writes it, last run `daysAgo`.
     private static func writeSession(_ id: String, in folder: String, prompt: String, daysAgo: Double) {
         let real = ClaudeSessions.realPath(folder)
-        let directory = fixtureSessionsRoot.appendingPathComponent(ClaudeSessions.folderName(for: real), isDirectory: true)
+        let directory = fixtureSessionsRoot.appendingPathComponent(
+            ClaudeSessions.folderName(for: real),
+            isDirectory: true
+        )
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let lines: [[String: Any]] = [
             ["type": "permission-mode", "sessionId": id],
             ["type": "user", "sessionId": id, "cwd": real, "message": ["role": "user", "content": prompt]],
         ]
-        let text = lines.compactMap { try? JSONSerialization.data(withJSONObject: $0) }
+        let text =
+            lines.compactMap { try? JSONSerialization.data(withJSONObject: $0) }
             .map { String(decoding: $0, as: UTF8.self) }.joined(separator: "\n") + "\n"
         let file = directory.appendingPathComponent("\(id).jsonl")
         try? text.write(to: file, atomically: true, encoding: .utf8)
-        try? FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -daysAgo * 86_400)],
-                                               ofItemAtPath: file.path)
+        try? FileManager.default.setAttributes(
+            [.modificationDate: Date(timeIntervalSinceNow: -daysAgo * 86_400)],
+            ofItemAtPath: file.path
+        )
     }
 
     private static let identity = ["-c", "user.name=Workbench", "-c", "user.email=workbench@example.invalid"]
@@ -402,8 +519,12 @@ enum FixtureFactory {
 
     // MARK: - Builders
 
-    private static func project(_ folder: URL, tabs: [WorkTab] = [], selected: UUID? = nil,
-                                closedTabs: [ClosedTab] = []) -> Project {
+    private static func project(
+        _ folder: URL,
+        tabs: [WorkTab] = [],
+        selected: UUID? = nil,
+        closedTabs: [ClosedTab] = []
+    ) -> Project {
         Project(folderPath: folder.path, tabs: tabs, selectedTabID: selected ?? tabs.first?.id, closedTabs: closedTabs)
     }
 
@@ -440,7 +561,10 @@ enum FixtureFactory {
             _ = Git.run(["push", Git.remote, "main"], in: folder.path)
             _ = Git.run(["remote", "set-head", Git.remote, "main"], in: folder.path)
         case .unreachable:
-            _ = Git.run(["remote", "add", Git.remote, root.appendingPathComponent("\(name)-gone.git").path], in: folder.path)
+            _ = Git.run(
+                ["remote", "add", Git.remote, root.appendingPathComponent("\(name)-gone.git").path],
+                in: folder.path
+            )
         }
         return folder
     }

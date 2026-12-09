@@ -3,9 +3,9 @@ import Foundation
 /// What a tab's agent is doing, as the tab bar shows it (A1 to A3). A tab
 /// with no status (A4) has no value.
 enum AgentActivity: Equatable, Sendable {
-    case working     // A1, A5
-    case yourTurn    // A2
-    case needsYou    // A3
+    case working  // A1, A5
+    case yourTurn  // A2
+    case needsYou  // A3
 }
 
 /// The coding agent a tab runs. Claude and Codex report through Workbench's
@@ -71,8 +71,8 @@ enum LoopChange: Equatable, Sendable {
 /// What a transition asks the user to hear about, before the rule for when
 /// to post it (`AgentNotificationRule`).
 enum AgentNotice: Equatable, Sendable {
-    case turnEnded(lastMessage: String?)                 // N1
-    case needsYou(message: String?, tool: String?)       // N2
+    case turnEnded(lastMessage: String?)  // N1
+    case needsYou(message: String?, tool: String?)  // N2
 }
 
 /// A tab's agent and what it does.
@@ -107,8 +107,14 @@ struct AgentStatus: Equatable, Sendable {
     /// A loop runs in the session: the tab shows it.
     var isLooping: Bool { !loopJobs.isEmpty || wakeupScheduled }
 
-    init(agent: AgentIdentity, pid: pid_t, hasHooks: Bool, activity: AgentActivity? = nil, since: Date = .now,
-         requester: String? = nil) {
+    init(
+        agent: AgentIdentity,
+        pid: pid_t,
+        hasHooks: Bool,
+        activity: AgentActivity? = nil,
+        since: Date = .now,
+        requester: String? = nil
+    ) {
         self.agent = agent
         self.pid = pid
         self.hasHooks = hasHooks
@@ -215,17 +221,21 @@ enum AgentStatusMachine {
     }
 }
 
-private extension AgentStatus {
-    mutating func apply(_ loop: LoopChange) {
+extension AgentStatus {
+    fileprivate mutating func apply(_ loop: LoopChange) {
         switch loop {
         case .jobCreated(let id): loopJobs.insert(id)
         case .jobDeleted(let id): loopJobs.remove(id)
-        case .wakeupScheduled: wakeupScheduled = true; wakeupThisTurn = true
-        case .wakeupStopped: wakeupScheduled = false; wakeupThisTurn = false
+        case .wakeupScheduled:
+            wakeupScheduled = true
+            wakeupThisTurn = true
+        case .wakeupStopped:
+            wakeupScheduled = false
+            wakeupThisTurn = false
         }
     }
 
-    mutating func becomeWorking(_ now: Date) {
+    fileprivate mutating func becomeWorking(_ now: Date) {
         if activity != .working {
             since = now
             turnNotified = false
@@ -256,8 +266,11 @@ enum AgentMessage {
         var result = text.replacingOccurrences(of: "`", with: "")
         for mark in ["**", "__", "~~"] { result = result.replacingOccurrences(of: mark, with: "") }
         // A single `*` or `_` at a word's edge is emphasis; inside a word (snake_case) it stays.
-        result = result.replacingOccurrences(of: #"(?<![\p{L}\p{N}])[*_]|[*_](?![\p{L}\p{N}])"#, with: "",
-                                             options: .regularExpression)
+        result = result.replacingOccurrences(
+            of: #"(?<![\p{L}\p{N}])[*_]|[*_](?![\p{L}\p{N}])"#,
+            with: "",
+            options: .regularExpression
+        )
         result = result.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
             .trimmingCharacters(in: .whitespaces)
         return result.isEmpty ? nil : result
