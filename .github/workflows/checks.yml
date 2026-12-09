@@ -1,0 +1,43 @@
+name: Checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: xcode-27
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Xcode version
+        run: xcodebuild -version
+
+      - name: Debug and Release have the same version
+        run: |
+          version() {
+            xcodebuild -showBuildSettings -project Workbench.xcodeproj -target Workbench -configuration "$1" | awk '$1 == "MARKETING_VERSION" { print $3 }'
+          }
+          debug=$(version Debug)
+          release=$(version Release)
+          echo "Debug $debug, Release $release"
+          [ -n "$debug" ] && [ "$debug" = "$release" ]
+
+      - name: Lint
+        run: xcrun swift-format lint --strict --recursive Workbench WorkbenchTests
+
+      - name: Build and test
+        run: |
+          set -o pipefail
+          xcodebuild test -project Workbench.xcodeproj -scheme Workbench -configuration Debug 2>&1 | tee build.log
+
+      # SWIFT_TREAT_WARNINGS_AS_ERRORS also reaches GhosttyKit, whose flags refuse it, so the log is scanned instead.
+      - name: No compiler warnings in Workbench sources
+        run: |
+          if grep -E '/(Workbench|WorkbenchTests)/[^/]+\.swift:[0-9]+:[0-9]+: warning:' build.log | sort -u; then
+            exit 1
+          fi
