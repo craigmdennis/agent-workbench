@@ -1,7 +1,7 @@
-import Foundation
 import AppKit
-import UniformTypeIdentifiers
+import Foundation
 import GhosttyKit
+import UniformTypeIdentifiers
 
 @MainActor
 protocol GhosttyRuntimeDelegate: AnyObject {
@@ -53,8 +53,12 @@ final class GhosttyRuntime {
     private static func color(_ cfg: ghostty_config_t, _ key: String) -> NSColor? {
         var color = ghostty_config_color_s()
         guard ghostty_config_get(cfg, &color, key, UInt(key.utf8.count)) else { return nil }
-        return NSColor(srgbRed: CGFloat(color.r) / 255, green: CGFloat(color.g) / 255,
-                       blue: CGFloat(color.b) / 255, alpha: 1)
+        return NSColor(
+            srgbRed: CGFloat(color.r) / 255,
+            green: CGFloat(color.g) / 255,
+            blue: CGFloat(color.b) / 255,
+            alpha: 1
+        )
     }
 
     init() {
@@ -90,11 +94,21 @@ final class GhosttyRuntime {
             wakeup_cb: { userdata in GhosttyRuntime.wakeup(userdata) },
             action_cb: { app, target, action in GhosttyRuntime.action(app, target: target, action: action) },
             read_clipboard_cb: { userdata, loc, state, mimes, mimesLen, list in
-                GhosttyRuntime.readClipboard(userdata, location: loc, state: state, mimes: mimes, mimesLen: mimesLen, list: list) },
+                GhosttyRuntime.readClipboard(
+                    userdata,
+                    location: loc,
+                    state: state,
+                    mimes: mimes,
+                    mimesLen: mimesLen,
+                    list: list
+                )
+            },
             confirm_read_clipboard_cb: { userdata, confirm, state, request in
-                GhosttyRuntime.confirmReadClipboard(userdata, confirm: confirm, state: state, request: request) },
+                GhosttyRuntime.confirmReadClipboard(userdata, confirm: confirm, state: state, request: request)
+            },
             write_clipboard_cb: { userdata, loc, content, len, confirm in
-                GhosttyRuntime.writeClipboard(userdata, location: loc, content: content, len: len, confirm: confirm) },
+                GhosttyRuntime.writeClipboard(userdata, location: loc, content: content, len: len, confirm: confirm)
+            },
             close_surface_cb: nil
         )
 
@@ -119,15 +133,22 @@ final class GhosttyRuntime {
     /// shell (used by Debug fixtures only). `initialInput`, when non-nil, is typed
     /// into the shell after it starts, so the shell stays when a program ends.
     /// `environment` adds variables to the shell's environment.
-    func newSurface(view: TerminalSurface, workingDirectory: String?, command: String?, initialInput: String? = nil,
-                    environment: [(key: String, value: String)] = []) -> ghostty_surface_t? {
+    func newSurface(
+        view: TerminalSurface,
+        workingDirectory: String?,
+        command: String?,
+        initialInput: String? = nil,
+        environment: [(key: String, value: String)] = []
+    ) -> ghostty_surface_t? {
         guard let app else { return nil }
         var cfg = ghostty_surface_config_new()
         cfg.userdata = Unmanaged.passUnretained(view).toOpaque()
         cfg.platform_tag = GHOSTTY_PLATFORM_MACOS
-        cfg.platform = ghostty_platform_u(macos: ghostty_platform_macos_s(
-            nsview: Unmanaged.passUnretained(view).toOpaque()
-        ))
+        cfg.platform = ghostty_platform_u(
+            macos: ghostty_platform_macos_s(
+                nsview: Unmanaged.passUnretained(view).toOpaque()
+            )
+        )
         cfg.scale_factor = Double((NSScreen.main ?? NSScreen.screens.first)?.backingScaleFactor ?? 2.0)
         cfg.wait_after_command = true
         cfg.context = GHOSTTY_SURFACE_CONTEXT_TAB
@@ -142,11 +163,17 @@ final class GhosttyRuntime {
             if let cmd { free(cmd) }
             if let input { free(input) }
         }
-        let variables = environment.compactMap { variable -> (key: UnsafeMutablePointer<CChar>, value: UnsafeMutablePointer<CChar>)? in
+        let variables = environment.compactMap {
+            variable -> (key: UnsafeMutablePointer<CChar>, value: UnsafeMutablePointer<CChar>)? in
             guard let key = strdup(variable.key), let value = strdup(variable.value) else { return nil }
             return (key, value)
         }
-        defer { variables.forEach { free($0.key); free($0.value) } }
+        defer {
+            variables.forEach {
+                free($0.key)
+                free($0.value)
+            }
+        }
         cfg.initial_input = input.map { UnsafePointer($0) }
         cfg.working_directory = cwd.map { UnsafePointer($0) }
         cfg.command = cmd.map { UnsafePointer($0) }
@@ -212,12 +239,16 @@ final class GhosttyRuntime {
             return forward(.notification, from: target)
 
         case GHOSTTY_ACTION_PROGRESS_REPORT:
-            return forward(.progress(active: action.action.progress_report.state != GHOSTTY_PROGRESS_STATE_REMOVE), from: target)
+            return forward(
+                .progress(active: action.action.progress_report.state != GHOSTTY_PROGRESS_STATE_REMOVE),
+                from: target
+            )
 
         case GHOSTTY_ACTION_OPEN_URL:
             // The string is only valid during this call, so copy it before the hop to the main actor.
             let link = action.action.open_url
-            guard let text = String(bytes: UnsafeRawBufferPointer(start: link.url, count: Int(link.len)), encoding: .utf8)
+            guard
+                let text = String(bytes: UnsafeRawBufferPointer(start: link.url, count: Int(link.len)), encoding: .utf8)
             else { return false }
             let action = linkAction(text)
             let confirm = linkNeedsConfirmation(action, osc8: link.kind == GHOSTTY_ACTION_OPEN_URL_KIND_OSC8)
@@ -242,7 +273,11 @@ final class GhosttyRuntime {
             ?? URL(fileURLWithPath: NSString(string: text).standardizingPath)
     }
 
-    enum LinkAction: Equatable { case open(URL), reveal(URL), ignore }
+    enum LinkAction: Equatable {
+        case open(URL)
+        case reveal(URL)
+        case ignore
+    }
 
     /// File types a click opens. A file of any other type is revealed in Finder.
     nonisolated private static let openableTypes: [UTType] = [.text, .image, .pdf, .audiovisualContent]
@@ -273,10 +308,10 @@ final class GhosttyRuntime {
                 return values?.isPackage == true ? .reveal(file) : .open(file)
             }
             guard values?.isExecutable != true,
-                  !launchingExtensions.contains(file.pathExtension.lowercased()),
-                  let type = UTType(filenameExtension: file.pathExtension),
-                  openableTypes.contains(where: type.conforms(to:)),
-                  !launchingTypes.contains(where: type.conforms(to:))
+                !launchingExtensions.contains(file.pathExtension.lowercased()),
+                let type = UTType(filenameExtension: file.pathExtension),
+                openableTypes.contains(where: type.conforms(to:)),
+                !launchingTypes.contains(where: type.conforms(to:))
             else { return .reveal(file) }
             return .open(file)
         default:
@@ -335,7 +370,8 @@ final class GhosttyRuntime {
         for i in 0..<mimesLen {
             let mime = String(cString: mimes[i])
             guard !contents.contains(where: { $0.mime == mime }),
-                  let data = pasteboard.terminalData(forMime: mime) else { continue }
+                let data = pasteboard.terminalData(forMime: mime)
+            else { continue }
             contents.append((mime, data))
         }
 
@@ -400,10 +436,13 @@ final class GhosttyRuntime {
                     buffer.copyMemory(from: base, byteCount: src.count)
                 }
             }
-            cContents.append(ghostty_clipboard_content_s(
-                mime: mime,
-                data: buffer.assumingMemoryBound(to: CChar.self),
-                len: entry.data.count))
+            cContents.append(
+                ghostty_clipboard_content_s(
+                    mime: mime,
+                    data: buffer.assumingMemoryBound(to: CChar.self),
+                    len: entry.data.count
+                )
+            )
         }
 
         var cAvailable: [UnsafePointer<CChar>] = []
@@ -426,7 +465,8 @@ final class GhosttyRuntime {
                     available: availableBuffer.baseAddress,
                     available_len: availableBuffer.count,
                     confirmed: false,
-                    remember: false)
+                    remember: false
+                )
                 ghostty_surface_complete_clipboard_request(surface, &complete, state)
             }
         }

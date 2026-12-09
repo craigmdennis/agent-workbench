@@ -41,9 +41,14 @@ struct ContentView: View {
         .toolbar {
             ToolbarItem(placement: .navigation) {
                 let label = model.sidebarVisible ? L10n.hideSidebar : L10n.showSidebar
-                IconButton(symbol: .sidebar, width: TabBarLayout.plusWidth, height: TabBarLayout.plusHeight,
-                           help: label, label: label) { model.toggleSidebar() }
-                    .probeFrame("toggle")
+                IconButton(
+                    symbol: .sidebar,
+                    width: TabBarLayout.plusWidth,
+                    height: TabBarLayout.plusHeight,
+                    help: label,
+                    label: label
+                ) { model.toggleSidebar() }
+                .probeFrame("toggle")
             }
             .sharedBackgroundVisibility(.hidden)
         }
@@ -75,7 +80,8 @@ struct ContentView: View {
             },
             secondaryButton: .cancel(Text(L10n.cancel)) {
                 model.cancelDuplicate()
-            })
+            }
+        )
     }
 }
 
@@ -140,35 +146,40 @@ struct SidebarView: View {
     /// A double-click edits its name (decision 46).
     private func row(_ project: Project) -> some View {
         let renaming = model.renamingProjectID == project.id
-        return ProjectRowView(project: project, selected: project.id == model.store.selectedProjectID,
-                              renaming: renaming, model: model)
-            .onTapGesture { model.select(projectID: project.id) }
-            .simultaneousGesture(TapGesture(count: 2).onEnded { model.beginRename(projectID: project.id) })
-            .focusRing(RoundedRectangle(cornerRadius: Theme.Radius.row), isFocusable: !renaming)
-            .focused($focusedProject, equals: project.id)
-            .zIndex(focusedProject == project.id ? 1 : 0)
-            .probeFrame("row-\(project.id.uuidString.prefix(4))")
-            // While the name is edited, Return and Space belong to the field.
-            .onKeyPress(keys: [.return, .space]) { _ in
-                guard !renaming else { return .ignored }
-                model.select(projectID: project.id)
-                return .handled
+        return ProjectRowView(
+            project: project,
+            selected: project.id == model.store.selectedProjectID,
+            renaming: renaming,
+            model: model
+        )
+        .onTapGesture { model.select(projectID: project.id) }
+        .simultaneousGesture(TapGesture(count: 2).onEnded { model.beginRename(projectID: project.id) })
+        .focusRing(RoundedRectangle(cornerRadius: Theme.Radius.row), isFocusable: !renaming)
+        .focused($focusedProject, equals: project.id)
+        .zIndex(focusedProject == project.id ? 1 : 0)
+        .probeFrame("row-\(project.id.uuidString.prefix(4))")
+        // While the name is edited, Return and Space belong to the field.
+        .onKeyPress(keys: [.return, .space]) { _ in
+            guard !renaming else { return .ignored }
+            model.select(projectID: project.id)
+            return .handled
+        }
+        .contextMenu {
+            Button(L10n.renameProjectMenu) { model.beginRename(projectID: project.id) }
+            Button(role: .destructive) {
+                model.removeProject(id: project.id)
+            } label: {
+                Text(L10n.removeProject)
             }
-            .contextMenu {
-                Button(L10n.renameProjectMenu) { model.beginRename(projectID: project.id) }
-                Button(role: .destructive) {
-                    model.removeProject(id: project.id)
-                } label: {
-                    Text(L10n.removeProject)
-                }
-            }
+        }
     }
 
     private func moveSelection(by offset: Int) -> KeyPress.Result {
         let projects = model.store.projects
         guard let current = focusedProject ?? model.store.selectedProjectID,
-              let index = projects.firstIndex(where: { $0.id == current }),
-              projects.indices.contains(index + offset) else { return .ignored }
+            let index = projects.firstIndex(where: { $0.id == current }),
+            projects.indices.contains(index + offset)
+        else { return .ignored }
         let next = projects[index + offset].id
         focusedProject = next
         model.select(projectID: next)
@@ -247,8 +258,15 @@ struct ProjectRowView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .probeFrame("project-\(project.id.uuidString.prefix(4))")
                 // One arc, however many of the project's tabs are working.
-                if let status = project.tabs.lazy.compactMap({ model.agentStatus[$0.id] }).first(where: { $0.activity == .working }) {
-                    StatusIndicator(activity: .working, agent: status.agent, since: status.since, forcesStill: model.stillArcs)
+                if let status = project.tabs.lazy.compactMap({ model.agentStatus[$0.id] }).first(where: {
+                    $0.activity == .working
+                }) {
+                    StatusIndicator(
+                        activity: .working,
+                        agent: status.agent,
+                        since: status.since,
+                        forcesStill: model.stillArcs
+                    )
                 }
                 // One loop symbol, however many of the project's tabs run a loop.
                 if project.tabs.contains(where: { model.agentStatus[$0.id]?.isLooping == true }) {

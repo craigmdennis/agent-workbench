@@ -1,5 +1,5 @@
-import SwiftUI
 import AppKit
+import SwiftUI
 
 /// The Feedback sheet (feedback F3 to F7): the report's type, title and
 /// description become a GitHub issue, which the user finishes on GitHub's page
@@ -57,10 +57,16 @@ struct FeedbackSheet: View {
                 }
                 FormRow(L10n.feedbackDescriptionLabel) {
                     VStack(alignment: .leading, spacing: Theme.Spacing.fieldMessage) {
-                        PromptField(text: $draft.description, isEditing: $descriptionEditing,
-                                    accessibilityLabel: L10n.feedbackDescriptionLabel, placeholder: draft.kind.placeholder,
-                                    returnSubmits: false, onCancel: { dismiss() }, style: .textField,
-                                    onSubmit: continueOnGitHub)
+                        PromptField(
+                            text: $draft.description,
+                            isEditing: $descriptionEditing,
+                            accessibilityLabel: L10n.feedbackDescriptionLabel,
+                            placeholder: draft.kind.placeholder,
+                            returnSubmits: false,
+                            onCancel: { dismiss() },
+                            style: .textField,
+                            onSubmit: continueOnGitHub
+                        )
                         if let error {
                             MessageLabel(tone: .error, accessibilityLabel: error) {
                                 Text(error)

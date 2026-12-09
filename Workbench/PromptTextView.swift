@@ -1,5 +1,5 @@
-import SwiftUI
 import AppKit
+import SwiftUI
 
 /// The prompt's text area (concept `textarea.prompt`): a system text view that
 /// fills its box, the padding included, so the pointer is the I-beam anywhere in
@@ -92,7 +92,9 @@ struct PromptTextView: NSViewRepresentable {
         let textWidth = max(1, width - 2 * inset.width)
         var height = (text as NSString).boundingRect(
             with: NSSize(width: textWidth, height: .greatestFiniteMagnitude),
-            options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: [.font: font]).height
+            options: [.usesLineFragmentOrigin, .usesFontLeading],
+            attributes: [.font: font]
+        ).height
         // A trailing newline starts a line the measurement leaves out; an empty text is one line.
         if text.isEmpty || text.hasSuffix("\n") { height += lineHeight }
         let fitted = ceil(height) + 2 * inset.height
@@ -130,7 +132,9 @@ struct PromptTextView: NSViewRepresentable {
             // Shift-Return also arrives as `insertNewline:`; it inserts a line.
             case #selector(NSResponder.insertNewline(_:)):
                 let flags = NSApp.currentEvent?.modifierFlags ?? []
-                guard flags.contains(.command) || (parent.returnSubmits && !flags.contains(.shift)) else { return false }
+                guard flags.contains(.command) || (parent.returnSubmits && !flags.contains(.shift)) else {
+                    return false
+                }
                 parent.onSubmit()
                 return true
             case #selector(NSResponder.insertTab(_:)):

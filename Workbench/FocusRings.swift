@@ -1,5 +1,5 @@
-import SwiftUI
 import AppKit
+import SwiftUI
 
 // Keyboard focus rings (decisions 45 and 48). Workbench draws its own ring in
 // place of the system's, so that the ring shows only when focus moved by
@@ -112,7 +112,9 @@ private struct InputMonitor: NSViewRepresentable {
             if let monitor { NSEvent.removeMonitor(monitor) }
             monitor = nil
             guard window != nil else { return }
-            monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown, .leftMouseUp, .rightMouseDown]) { [weak self] event in
+            monitor = NSEvent.addLocalMonitorForEvents(matching: [
+                .keyDown, .leftMouseDown, .leftMouseUp, .rightMouseDown,
+            ]) { [weak self] event in
                 MainActor.assumeIsolated { self?.handle(event) }
                 return event
             }
@@ -134,11 +136,16 @@ private struct InputMonitor: NSViewRepresentable {
             // (a rename saves, the prompt keeps its text).
             Task { @MainActor [weak window] in
                 guard let window, let responder = window.firstResponder, responder !== window,
-                      !(responder is TerminalSurface) else { return }
+                    !(responder is TerminalSurface)
+                else { return }
                 if responder is NSText {
-                    guard isLeftClick, EditingClick.endsEditing(editedBefore: editedBefore,
-                                                                editedAfter: Self.editedView(in: window),
-                                                                clickInEditRegion: inEditRegion) else { return }
+                    guard isLeftClick,
+                        EditingClick.endsEditing(
+                            editedBefore: editedBefore,
+                            editedAfter: Self.editedView(in: window),
+                            clickInEditRegion: inEditRegion
+                        )
+                    else { return }
                 }
                 window.makeFirstResponder(nil)
             }

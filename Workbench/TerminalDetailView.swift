@@ -1,5 +1,5 @@
-import SwiftUI
 import AppKit
+import SwiftUI
 
 /// The content column: the title bar row, with the selected project's tabs,
 /// over the selected tab's content.
@@ -70,10 +70,17 @@ struct WindowConfigurator: NSViewRepresentable {
                     guard let layer = window.contentView?.superview?.layer else { return }
                     let scale = window.backingScaleFactor
                     let size = layer.bounds.size
-                    guard let context = CGContext(data: nil, width: Int(size.width * scale), height: Int(size.height * scale),
-                                                  bitsPerComponent: 8, bytesPerRow: 0,
-                                                  space: CGColorSpace(name: CGColorSpace.sRGB)!,
-                                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
+                    guard
+                        let context = CGContext(
+                            data: nil,
+                            width: Int(size.width * scale),
+                            height: Int(size.height * scale),
+                            bitsPerComponent: 8,
+                            bytesPerRow: 0,
+                            space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+                        )
+                    else { return }
                     context.scaleBy(x: scale, y: scale)
                     layer.render(in: context)
                     guard let image = context.makeImage() else { return }
@@ -99,7 +106,11 @@ struct EmptyStateView: View {
     var body: some View {
         PanelScrollView {
             ContentUnavailableView {
-                Label { Text(L10n.noProjectsTitle) } icon: { Icon(.terminal) }
+                Label {
+                    Text(L10n.noProjectsTitle)
+                } icon: {
+                    Icon(.terminal)
+                }
             } description: {
                 Text(L10n.noProjectsBody)
             } actions: {
@@ -298,11 +309,13 @@ struct ResumeSessionBar: View {
             Text(L10n.resumeBarText)
                 .foregroundStyle(Theme.Palette.muted)
             Spacer()
-            FocusableButton { model.resumeSession(tabID: tab.id) } label: {
+            FocusableButton {
+                model.resumeSession(tabID: tab.id)
+            } label: {
                 AgentLabel(agent: .claude, title: L10n.resume)
             }
-                .help(L10n.resumeBarTooltip)
-                .accessibilityLabel(L10n.resumeBarAccessible(tab.name))
+            .help(L10n.resumeBarTooltip)
+            .accessibilityLabel(L10n.resumeBarAccessible(tab.name))
         }
         .padding(.horizontal, Theme.Spacing.header.leading)
         .padding(.vertical, Theme.Spacing.m)
@@ -318,8 +331,10 @@ struct MissingFolderView: View {
     let model: AppModel
 
     var body: some View {
-        MessagePanel(title: L10n.missingTitle(folder: project.folderName, parent: project.parentPath),
-                     message: L10n.missingBody) {
+        MessagePanel(
+            title: L10n.missingTitle(folder: project.folderName, parent: project.parentPath),
+            message: L10n.missingBody
+        ) {
             HStack(spacing: Theme.Spacing.l) {
                 FocusableButton(L10n.locateFolder) { model.locateFolder(projectID: project.id) }
                 FocusableButton(L10n.removeProject) { model.removeProject(id: project.id) }

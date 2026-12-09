@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import Workbench
 
 struct FeedbackLinkTests {
@@ -27,8 +28,12 @@ struct FeedbackLinkTests {
     @Test(arguments: FeedbackKind.allCases)
     func `The body is the same for every type`(kind: FeedbackKind) throws {
         let description = "It crashed.\nTwice."
-        let items = try queryItems(FeedbackLink.url(kind: kind, title: "Title", description: description, details: details))
-        #expect(items["body"] == "It crashed.\nTwice.\n\n---\nSent from Workbench 0.2.0 (build 202611281200), macOS 27.2.1")
+        let items = try queryItems(
+            FeedbackLink.url(kind: kind, title: "Title", description: description, details: details)
+        )
+        #expect(
+            items["body"] == "It crashed.\nTwice.\n\n---\nSent from Workbench 0.2.0 (build 202611281200), macOS 27.2.1"
+        )
     }
 
     @Test func `A new report starts as a bug`() {
@@ -47,13 +52,17 @@ struct FeedbackLinkTests {
     }
 
     @Test func `The body is the description, a blank line, a rule and the app details`() {
-        #expect(FeedbackLink.body(description: "It crashed.\nTwice.", details: details)
-                == "It crashed.\nTwice.\n\n---\nSent from Workbench 0.2.0 (build 202611281200), macOS 27.2.1")
+        #expect(
+            FeedbackLink.body(description: "It crashed.\nTwice.", details: details)
+                == "It crashed.\nTwice.\n\n---\nSent from Workbench 0.2.0 (build 202611281200), macOS 27.2.1"
+        )
     }
 
     @Test func `An empty description leaves the rule and the app details`() {
-        #expect(FeedbackLink.body(description: " \n ", details: details)
-                == "---\nSent from Workbench 0.2.0 (build 202611281200), macOS 27.2.1")
+        #expect(
+            FeedbackLink.body(description: " \n ", details: details)
+                == "---\nSent from Workbench 0.2.0 (build 202611281200), macOS 27.2.1"
+        )
     }
 
     @Test func `Special characters and new lines survive the link`() throws {

@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import Workbench
 
 final class LinkURLTests: XCTestCase {
@@ -47,13 +48,17 @@ final class LinkURLTests: XCTestCase {
     }
 
     func testIgnoresOtherSchemes() {
-        for text in ["ssh://host", "x-apple.systempreferences:com.apple.preference.security", "javascript:alert(1)", "vscode://file/x"] {
+        for text in [
+            "ssh://host", "x-apple.systempreferences:com.apple.preference.security", "javascript:alert(1)",
+            "vscode://file/x",
+        ] {
             XCTAssertEqual(GhosttyRuntime.linkAction(text), .ignore, text)
         }
     }
 
     func testOpensAFolderOrATextImagePDFOrMediaFile() throws {
-        for name in ["notes.md", "a.txt", "data.json", "main.swift", "pic.png", "doc.pdf", "clip.mov", "a.c", "b.toml"] {
+        for name in ["notes.md", "a.txt", "data.json", "main.swift", "pic.png", "doc.pdf", "clip.mov", "a.c", "b.toml"]
+        {
             let url = try file(name)
             XCTAssertEqual(action(url.path), "open " + url.path, name)
         }
@@ -67,10 +72,12 @@ final class LinkURLTests: XCTestCase {
         try FileManager.default.createDirectory(at: app, withIntermediateDirectories: true)
         let link = folder.appendingPathComponent("docs.md")
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: app)
-        let names = ["run", "plain-no-extension", "go.command", "go.tool", "a.sh", "a.py", "a.js", "page.html", "s.scpt",
-                     "w.webloc", "i.inetloc", "f.fileloc", "u.url", "x.terminal", "p.mobileconfig", "j.jnlp",
-                     "d.dmg", "s.shortcut", "p.pkg", "a.jar",
-                     "feed.xml", "icon.svg", "card.vcf", "event.ics", "host.rdp", "vpn.ovpn", "list.m3u", "Run.COMMAND"]
+        let names = [
+            "run", "plain-no-extension", "go.command", "go.tool", "a.sh", "a.py", "a.js", "page.html", "s.scpt",
+            "w.webloc", "i.inetloc", "f.fileloc", "u.url", "x.terminal", "p.mobileconfig", "j.jnlp",
+            "d.dmg", "s.shortcut", "p.pkg", "a.jar",
+            "feed.xml", "icon.svg", "card.vcf", "event.ics", "host.rdp", "vpn.ovpn", "list.m3u", "Run.COMMAND",
+        ]
         var urls = [app]
         for name in names { urls.append(try file(name, executable: name == "run")) }
 
@@ -86,7 +93,9 @@ final class LinkURLTests: XCTestCase {
         XCTAssertTrue(GhosttyRuntime.linkNeedsConfirmation(web, osc8: true))
         XCTAssertTrue(GhosttyRuntime.linkNeedsConfirmation(.open(URL(string: "mailto:a@example.com")!), osc8: false))
         XCTAssertTrue(GhosttyRuntime.linkNeedsConfirmation(.open(URL(fileURLWithPath: "/tmp/a.txt")), osc8: false))
-        XCTAssertTrue(GhosttyRuntime.linkNeedsConfirmation(.reveal(URL(fileURLWithPath: "/Applications/Safari.app")), osc8: false))
+        XCTAssertTrue(
+            GhosttyRuntime.linkNeedsConfirmation(.reveal(URL(fileURLWithPath: "/Applications/Safari.app")), osc8: false)
+        )
         XCTAssertFalse(GhosttyRuntime.linkNeedsConfirmation(.ignore, osc8: true))
     }
 }

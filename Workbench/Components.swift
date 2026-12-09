@@ -1,5 +1,5 @@
-import SwiftUI
 import AppKit
+import SwiftUI
 
 // The shared controls (rule 9). A piece of UI that shows in more than one
 // place is one view here.
@@ -128,13 +128,26 @@ struct InlineIconButton: View {
 
     var body: some View {
         if isTabStop {
-            IconButton(symbol: symbol, width: Theme.Size.rowButton, height: Theme.Size.rowButton,
-                       help: help, label: label, fills: true, action: action)
-                .keyboardFocusable(RoundedRectangle(cornerRadius: Theme.Radius.control), action)
+            IconButton(
+                symbol: symbol,
+                width: Theme.Size.rowButton,
+                height: Theme.Size.rowButton,
+                help: help,
+                label: label,
+                fills: true,
+                action: action
+            )
+            .keyboardFocusable(RoundedRectangle(cornerRadius: Theme.Radius.control), action)
         } else {
-            IconButton(symbol: symbol, width: Theme.Size.inlineButton, height: Theme.Size.inlineButton,
-                       help: help, label: label, action: action)
-                .focusable(false)
+            IconButton(
+                symbol: symbol,
+                width: Theme.Size.inlineButton,
+                height: Theme.Size.inlineButton,
+                help: help,
+                label: label,
+                action: action
+            )
+            .focusable(false)
         }
     }
 }
@@ -224,10 +237,12 @@ private struct OutsideClickWatcher: NSViewRepresentable {
             if let monitor { NSEvent.removeMonitor(monitor) }
             monitor = nil
             guard window != nil else { return }
-            monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
+            monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) {
+                [weak self] event in
                 MainActor.assumeIsolated {
                     guard let self, let window = self.window, event.window === window,
-                          !self.convert(self.bounds, to: nil).contains(event.locationInWindow) else { return }
+                        !self.convert(self.bounds, to: nil).contains(event.locationInWindow)
+                    else { return }
                     self.onOutsideClick?()
                 }
                 return event
@@ -244,8 +259,10 @@ struct Hairline: View {
     var body: some View {
         Rectangle()
             .fill(Theme.Palette.line)
-            .frame(width: axis == .vertical ? Theme.Spacing.hairline : nil,
-                   height: axis == .horizontal ? Theme.Spacing.hairline : nil)
+            .frame(
+                width: axis == .vertical ? Theme.Spacing.hairline : nil,
+                height: axis == .horizontal ? Theme.Spacing.hairline : nil
+            )
     }
 }
 
@@ -376,9 +393,14 @@ struct OutlinedButtonStyle: ButtonStyle {
                 .padding(size == .small ? Theme.Spacing.smallButton : Theme.Spacing.button)
                 .background(shape.fill(Theme.Palette.panel))
                 .background(shape.fill(Theme.Palette.text.opacity(configuration.isPressed ? Theme.Fill.pressed : 0)))
-                .overlay(shape.strokeBorder(hovering && isEnabled ? AnyShapeStyle(Theme.Palette.accent)
-                                                                  : AnyShapeStyle(Theme.Palette.line),
-                                            lineWidth: Theme.Spacing.hairline))
+                .overlay(
+                    shape.strokeBorder(
+                        hovering && isEnabled
+                            ? AnyShapeStyle(Theme.Palette.accent)
+                            : AnyShapeStyle(Theme.Palette.line),
+                        lineWidth: Theme.Spacing.hairline
+                    )
+                )
                 .contentShape(shape)
                 .onHover { hovering = $0 }
         }
@@ -469,8 +491,12 @@ struct Pill: View {
         .foregroundStyle(tint.map(AnyShapeStyle.init) ?? AnyShapeStyle(Theme.Palette.muted))
         .padding(text == nil ? EdgeInsets() : Theme.Spacing.pill)
         .frame(width: text == nil ? Theme.Size.pill : nil, height: text == nil ? Theme.Size.pill : nil)
-        .overlay(Capsule().strokeBorder(tint.map(AnyShapeStyle.init) ?? AnyShapeStyle(Theme.Palette.line),
-                                        lineWidth: Theme.Spacing.hairline))
+        .overlay(
+            Capsule().strokeBorder(
+                tint.map(AnyShapeStyle.init) ?? AnyShapeStyle(Theme.Palette.line),
+                lineWidth: Theme.Spacing.hairline
+            )
+        )
         .fixedSize(horizontal: false, vertical: true)
         .help(help)
         .accessibilityElement(children: .ignore)
@@ -502,10 +528,19 @@ struct KindBadge: View {
         case .worktree:
             Pill(symbol: .worktree, help: L10n.badgeWorktree, accessibilityLabel: L10n.badgeWorktree)
         case .branch:
-            Pill(symbol: .branch, help: L10n.badgeBranch(branch ?? ""), accessibilityLabel: L10n.badgeBranch(branch ?? ""))
+            Pill(
+                symbol: .branch,
+                help: L10n.badgeBranch(branch ?? ""),
+                accessibilityLabel: L10n.badgeBranch(branch ?? "")
+            )
         case .mainCheckout:
-            Pill(symbol: .branch, text: branch ?? "", tint: Theme.Palette.mainCheckout,
-                 help: L10n.badgeMainTooltip, accessibilityLabel: L10n.badgeMainAccessible(branch ?? ""))
+            Pill(
+                symbol: .branch,
+                text: branch ?? "",
+                tint: Theme.Palette.mainCheckout,
+                help: L10n.badgeMainTooltip,
+                accessibilityLabel: L10n.badgeMainAccessible(branch ?? "")
+            )
         case .folder:
             Pill(symbol: .folder, help: L10n.badgeFolder, accessibilityLabel: L10n.badgeFolder)
         }
@@ -522,8 +557,11 @@ struct AgentLabel: View {
     var body: some View {
         HStack(spacing: Theme.Spacing.iconGap) {
             Icon(agent.symbol)
-                .foregroundStyle(agent == .claude ? AnyShapeStyle(Theme.Palette.claude)
-                                                  : AnyShapeStyle(Theme.Palette.text))
+                .foregroundStyle(
+                    agent == .claude
+                        ? AnyShapeStyle(Theme.Palette.claude)
+                        : AnyShapeStyle(Theme.Palette.text)
+                )
             Text(title)
         }
     }
@@ -558,28 +596,35 @@ struct PromptField: View {
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: style.cornerRadius) }
 
     var body: some View {
-        PromptTextView(text: $text, isEditing: $isEditing,
-                       accessibilityLabel: accessibilityLabel, placeholder: placeholder,
-                       onSubmit: onSubmit, returnSubmits: returnSubmits, onCancel: onCancel,
-                       font: style.nsFont, inset: NSSize(width: style.inset.leading, height: style.inset.top),
-                       textColor: style.textColor)
-            .overlay(alignment: .topLeading) {
-                if text.isEmpty {
-                    Text(placeholder)
-                        .font(style.font)
-                        .foregroundStyle(style.placeholderColor)
-                        .padding(style.inset)
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
-                }
+        PromptTextView(
+            text: $text,
+            isEditing: $isEditing,
+            accessibilityLabel: accessibilityLabel,
+            placeholder: placeholder,
+            onSubmit: onSubmit,
+            returnSubmits: returnSubmits,
+            onCancel: onCancel,
+            font: style.nsFont,
+            inset: NSSize(width: style.inset.leading, height: style.inset.top),
+            textColor: style.textColor
+        )
+        .overlay(alignment: .topLeading) {
+            if text.isEmpty {
+                Text(placeholder)
+                    .font(style.font)
+                    .foregroundStyle(style.placeholderColor)
+                    .padding(style.inset)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
             }
-            .frame(maxWidth: .infinity)
-            .clipShape(shape)
-            .background { background }
-            .overlay { border }
-            .keepsEditingOnClick()
-            // The first line's baseline, so a label beside the box lines up with the text.
-            .alignmentGuide(.firstTextBaseline) { _ in style.inset.top + style.nsFont.ascender }
+        }
+        .frame(maxWidth: .infinity)
+        .clipShape(shape)
+        .background { background }
+        .overlay { border }
+        .keepsEditingOnClick()
+        // The first line's baseline, so a label beside the box lines up with the text.
+        .alignmentGuide(.firstTextBaseline) { _ in style.inset.top + style.nsFont.ascender }
     }
 
     @ViewBuilder private var background: some View {
@@ -593,8 +638,10 @@ struct PromptField: View {
         switch style {
         // The accent border shows the focus; there is no focus ring.
         case .prompt:
-            shape.strokeBorder(isEditing ? AnyShapeStyle(Theme.Palette.accent) : AnyShapeStyle(Theme.Palette.line),
-                               lineWidth: Theme.Spacing.hairline)
+            shape.strokeBorder(
+                isEditing ? AnyShapeStyle(Theme.Palette.accent) : AnyShapeStyle(Theme.Palette.line),
+                lineWidth: Theme.Spacing.hairline
+            )
         // The focus ring shows while it edits, as on the system text field.
         case .textField:
             FocusRingStroke(shape: shape, isShown: isEditing)

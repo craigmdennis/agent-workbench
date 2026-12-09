@@ -1,5 +1,5 @@
-import Foundation
 import Darwin
+import Foundation
 
 /// Which agent a tab's terminal runs (feasibility question 8). libghostty
 /// starts each tab's shell as a child of Workbench (through `login`), with
@@ -30,14 +30,15 @@ enum ForegroundProcess {
 
     private static func commandName(_ path: String) -> String {
         var name = (path as NSString).lastPathComponent
-        if name.hasPrefix("-") { name.removeFirst() }   // a login shell
+        if name.hasPrefix("-") { name.removeFirst() }  // a login shell
         return name
     }
 
     /// The tab's foreground process, when it is an agent.
     static func agent(inTab tabID: UUID) -> (pid: pid_t, agent: AgentIdentity)? {
         guard let shell = shell(ofTab: tabID), let leader = info(shell)?.kp_eproc.e_tpgid, leader > 0,
-              let argv = arguments(of: leader)?.argv, let agent = agent(argv: argv) else { return nil }
+            let argv = arguments(of: leader)?.argv, let agent = agent(argv: argv)
+        else { return nil }
         return (leader, agent)
     }
 
@@ -55,7 +56,8 @@ enum ForegroundProcess {
     private static func shell(ofTab tabID: UUID) -> pid_t? {
         let marker = "WORKBENCH_TAB=\(tabID.uuidString)"
         let children = childProcesses(of: getpid())
-        for pid in children + children.flatMap(childProcesses) where arguments(of: pid)?.environment.contains(marker) == true {
+        for pid in children + children.flatMap(childProcesses)
+        where arguments(of: pid)?.environment.contains(marker) == true {
             return pid
         }
         return nil

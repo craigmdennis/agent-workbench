@@ -60,11 +60,13 @@ struct AppDetails: Equatable {
     static let current = AppDetails(
         version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "",
         build: Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "",
-        macOS: macOSVersion(ProcessInfo.processInfo.operatingSystemVersion))
+        macOS: macOSVersion(ProcessInfo.processInfo.operatingSystemVersion)
+    )
 
     /// Major and minor, then the patch when it is not 0: "27.2", "27.2.1".
     static func macOSVersion(_ version: OperatingSystemVersion) -> String {
-        let parts = [version.majorVersion, version.minorVersion] + (version.patchVersion == 0 ? [] : [version.patchVersion])
+        let parts =
+            [version.majorVersion, version.minorVersion] + (version.patchVersion == 0 ? [] : [version.patchVersion])
         return parts.map(String.init).joined(separator: ".")
     }
 }
@@ -86,10 +88,11 @@ enum FeedbackLink {
     /// The filled-in page, or nil when its URL passes `maxLength` (F7).
     static func url(kind: FeedbackKind, title: String, description: String, details: AppDetails) -> URL? {
         guard var components = URLComponents(url: newIssue, resolvingAgainstBaseURL: false) else { return nil }
-        components.queryItems = (kind.label.map { [URLQueryItem(name: "labels", value: $0)] } ?? []) + [
-            URLQueryItem(name: "title", value: title.trimmingCharacters(in: .whitespacesAndNewlines)),
-            URLQueryItem(name: "body", value: body(description: description, details: details)),
-        ]
+        components.queryItems =
+            (kind.label.map { [URLQueryItem(name: "labels", value: $0)] } ?? []) + [
+                URLQueryItem(name: "title", value: title.trimmingCharacters(in: .whitespacesAndNewlines)),
+                URLQueryItem(name: "body", value: body(description: description, details: details)),
+            ]
         // URLComponents leaves `+` as it is, and GitHub reads it as a space.
         components.percentEncodedQuery = components.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
         guard let url = components.url, url.absoluteString.count <= maxLength else { return nil }

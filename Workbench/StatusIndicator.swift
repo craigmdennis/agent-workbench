@@ -1,6 +1,6 @@
-import SwiftUI
 import AppKit
 import QuartzCore
+import SwiftUI
 
 /// A tab's agent status, before its name (spec "Tab status"): a turning
 /// green arc (A1), a solid grey ring (A2) or a solid blue dot (A3), each
@@ -118,8 +118,13 @@ private final class ArcView: NSView {
         track.path = CGPath(ellipseIn: rect, transform: nil)
         // The top quarter, as the concept's `border-top`, centred on twelve o'clock.
         let arcPath = CGMutablePath()
-        arcPath.addArc(center: CGPoint(x: bounds.midX, y: bounds.midY), radius: rect.width / 2,
-                       startAngle: .pi * 3 / 4, endAngle: .pi / 4, clockwise: true)
+        arcPath.addArc(
+            center: CGPoint(x: bounds.midX, y: bounds.midY),
+            radius: rect.width / 2,
+            startAngle: .pi * 3 / 4,
+            endAngle: .pi / 4,
+            clockwise: true
+        )
         arc.path = arcPath
     }
 

@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import Workbench
 
 /// The move from `<repo>-worktrees/` into `.worktree/`, against real git
@@ -149,7 +150,8 @@ final class WorktreeMigrationTests {
     }
 
     @Test func `Merging session folders keeps files already at the destination`() throws {
-        let source = root.appendingPathComponent("source"), destination = root.appendingPathComponent("destination")
+        let source = root.appendingPathComponent("source")
+        let destination = root.appendingPathComponent("destination")
         try fm.createDirectory(at: source, withIntermediateDirectories: true)
         try fm.createDirectory(at: destination, withIntermediateDirectories: true)
         try "old".write(to: source.appendingPathComponent("a.jsonl"), atomically: true, encoding: .utf8)

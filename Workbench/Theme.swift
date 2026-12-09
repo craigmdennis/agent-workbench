@@ -206,11 +206,17 @@ enum Theme {
         static let line = color(light: 0xD9DEE6, dark: 0x272C36)
 
         private static func color(light: Int, dark: Int) -> Color {
-            Color(nsColor: NSColor(name: nil) { appearance in
-                let hex = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light
-                return NSColor(srgbRed: CGFloat(hex >> 16 & 0xFF) / 255, green: CGFloat(hex >> 8 & 0xFF) / 255,
-                               blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
-            })
+            Color(
+                nsColor: NSColor(name: nil) { appearance in
+                    let hex = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light
+                    return NSColor(
+                        srgbRed: CGFloat(hex >> 16 & 0xFF) / 255,
+                        green: CGFloat(hex >> 8 & 0xFF) / 255,
+                        blue: CGFloat(hex & 0xFF) / 255,
+                        alpha: 1
+                    )
+                }
+            )
         }
     }
 

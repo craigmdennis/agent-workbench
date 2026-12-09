@@ -20,7 +20,8 @@ struct ClaudeSessions: Sendable {
 
     static let standard: ClaudeSessions = {
         let environment = ProcessInfo.processInfo.environment
-        let config = environment["CLAUDE_CONFIG_DIR"].map { URL(fileURLWithPath: $0) }
+        let config =
+            environment["CLAUDE_CONFIG_DIR"].map { URL(fileURLWithPath: $0) }
             ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude")
         return ClaudeSessions(root: config.appendingPathComponent("projects", isDirectory: true))
     }()
@@ -73,15 +74,20 @@ struct ClaudeSessions: Sendable {
         let resolved = Self.realPath(folder)
         let names = [resolved, folder].map(Self.folderName(for:))
         var seen = Set<String>()
-        return ([root] + extraRoots).flatMap { root in names.map { root.appendingPathComponent($0, isDirectory: true) } }
-            .filter { seen.insert($0.path).inserted }
+        return ([root] + extraRoots).flatMap { root in names.map { root.appendingPathComponent($0, isDirectory: true) }
+        }
+        .filter { seen.insert($0.path).inserted }
     }
 
     /// The session with `id` in `folder`, or nil when its file is gone.
     func session(id: String, in folder: String) -> ClaudeSession? {
         guard let file = file(id: id, in: folder), let date = modificationDate(file) else { return nil }
-        return ClaudeSession(id: id, lastRun: date, firstPrompt: Self.firstPrompt(in: file),
-                             customTitle: Self.latestCustomTitle(in: file))
+        return ClaudeSession(
+            id: id,
+            lastRun: date,
+            firstPrompt: Self.firstPrompt(in: file),
+            customTitle: Self.latestCustomTitle(in: file)
+        )
     }
 
     /// Whether the session's file is still there, without reading it.
@@ -96,21 +102,29 @@ struct ClaudeSessions: Sendable {
             .first { FileManager.default.fileExists(atPath: $0.path) }
     }
 
-
-
     /// The session that ran last in `folder`, if any.
     func newest(in folder: String) -> ClaudeSession? {
         let files = directories(for: folder).flatMap { directory in
-            (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.contentModificationDateKey]))
+            (try? FileManager.default.contentsOfDirectory(
+                at: directory,
+                includingPropertiesForKeys: [.contentModificationDateKey]
+            ))
                 ?? []
         }
-        let newest = files
-            .filter { $0.pathExtension == "jsonl" && UUID(uuidString: $0.deletingPathExtension().lastPathComponent) != nil }
+        let newest =
+            files
+            .filter {
+                $0.pathExtension == "jsonl" && UUID(uuidString: $0.deletingPathExtension().lastPathComponent) != nil
+            }
             .compactMap { file in modificationDate(file).map { (file, $0) } }
             .max { $0.1 < $1.1 }
         guard let (file, date) = newest else { return nil }
-        return ClaudeSession(id: file.deletingPathExtension().lastPathComponent, lastRun: date,
-                             firstPrompt: Self.firstPrompt(in: file), customTitle: Self.latestCustomTitle(in: file))
+        return ClaudeSession(
+            id: file.deletingPathExtension().lastPathComponent,
+            lastRun: date,
+            firstPrompt: Self.firstPrompt(in: file),
+            customTitle: Self.latestCustomTitle(in: file)
+        )
     }
 
     private func modificationDate(_ file: URL) -> Date? {
@@ -151,10 +165,11 @@ struct ClaudeSessions: Sendable {
     // ponytail: reads back at most 16 MB; a title only earlier than that is missed.
     static func latestCustomTitle(in file: URL, limit: Int = 16 << 20) -> String? {
         guard let handle = try? FileHandle(forReadingFrom: file),
-              var position = try? handle.seekToEnd() else { return nil }
+            var position = try? handle.seekToEnd()
+        else { return nil }
         defer { try? handle.close() }
         let chunkSize: UInt64 = 64 << 10
-        var tail = Data()   // the bytes after `position` not yet split into whole lines
+        var tail = Data()  // the bytes after `position` not yet split into whole lines
         var read = 0
         while position > 0, read < limit {
             let start = position > chunkSize ? position - chunkSize : 0
@@ -177,20 +192,22 @@ struct ClaudeSessions: Sendable {
     /// The title of a `custom-title` line, or nil for any other line.
     static func customTitle(inLine line: Data) -> String? {
         guard line.count > 2, line.range(of: Data("custom-title".utf8)) != nil,
-              let object = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
-              object["type"] as? String == "custom-title",
-              let title = (object["customTitle"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !title.isEmpty else { return nil }
+            let object = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
+            object["type"] as? String == "custom-title",
+            let title = (object["customTitle"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+            !title.isEmpty
+        else { return nil }
         return title
     }
 
     static func prompt(inLine line: Data) -> String? {
         guard line.count > 2,
-              let object = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
-              object["type"] as? String == "user",
-              object["isMeta"] as? Bool != true,
-              let message = object["message"] as? [String: Any],
-              let content = message["content"] as? String else { return nil }
+            let object = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
+            object["type"] as? String == "user",
+            object["isMeta"] as? Bool != true,
+            let message = object["message"] as? [String: Any],
+            let content = message["content"] as? String
+        else { return nil }
         let text = content.trimmingCharacters(in: .whitespacesAndNewlines)
         return text.isEmpty || text.hasPrefix("<") ? nil : text
     }
