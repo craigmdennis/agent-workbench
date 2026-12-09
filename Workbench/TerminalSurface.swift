@@ -58,7 +58,7 @@ final class TerminalSurface: NSView, ObservableObject {
 
     override func viewDidChangeBackingProperties() {
         super.viewDidChangeBackingProperties()
-        guard let surface = ghosttySurface, let window else { return }
+        guard let surface = ghosttySurface, window != nil else { return }
         let fbFrame = convertToBacking(frame)
         let xScale = fbFrame.size.width / max(frame.size.width, 1)
         let yScale = fbFrame.size.height / max(frame.size.height, 1)
