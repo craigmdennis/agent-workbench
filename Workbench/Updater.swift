@@ -386,7 +386,7 @@ final class UpdateController {
         let alert = NSAlert()
         alert.messageText = title
         if let body { alert.informativeText = body }
-        buttons.forEach { alert.addButton(withTitle: $0) }
+        for button in buttons { alert.addButton(withTitle: button) }
         guard let window = NSApp.keyWindow ?? NSApp.windows.first(where: { $0.isVisible }) else {
             return alert.runModal()
         }

@@ -171,6 +171,10 @@ struct TabContentView: View {
     @ViewBuilder
     private func panel(for tab: WorkTab) -> some View {
         switch model.phase(of: tab) {
+        case .launching(let progress) where model.agentOpenedTabs.contains(tab.id):
+            PanelScrollView(alignment: .topLeading) {
+                LaunchProgressLine(progress: progress).padding(Theme.Spacing.page)
+            }
         case .newWork, .launching:
             NewWorkTabView(project: project, tab: tab, model: model).id(tab.id)
         case .missingFolder:
@@ -298,16 +302,25 @@ struct RestartShellBar: View {
 
 // MARK: - C10 resume a relaunched Claude tab
 
-/// Above a relaunched Claude tab's terminal: Resume types `claude --resume`
-/// into its shell, and the bar goes (decision 60).
+/// Above a relaunched Claude tab's terminal: Claude's latest recap of the
+/// session, and Resume, which types `claude --resume` into its shell, and the
+/// bar goes (decision 60).
 struct ResumeSessionBar: View {
     let tab: WorkTab
     let model: AppModel
 
     var body: some View {
         HStack(spacing: Theme.Spacing.m) {
-            Text(L10n.resumeBarText)
-                .foregroundStyle(Theme.Palette.muted)
+            VStack(alignment: .leading, spacing: Theme.Spacing.rowLines) {
+                Text(L10n.resumeBarText)
+                    .foregroundStyle(Theme.Palette.muted)
+                if let recap = model.resumeOffers[tab.id]?.recap {
+                    Text(recap)
+                        .foregroundStyle(Theme.Palette.text)
+                        .lineLimit(2)
+                        .help(recap)
+                }
+            }
             Spacer()
             FocusableButton {
                 model.resumeSession(tabID: tab.id)

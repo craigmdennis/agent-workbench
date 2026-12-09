@@ -122,7 +122,13 @@ struct UpdaterTests {
         #expect(fractions.withLock { $0.last } == 1)
     }
 
-    @Test func `A DMG whose app fails the check is detached`() async throws {
+    @Test(
+        .disabled(
+            if: ProcessInfo.processInfo.environment["WORKBENCH_CI"] != nil,
+            "diskutil fails on the macos-26 CI runner: issue #47"
+        )
+    )
+    func `A DMG whose app fails the check is detached`() async throws {
         let (release, installed) = try unsignedRelease()
         await #expect(throws: UpdateError.notSigned) {
             _ = try await Updater.stage(release, replacing: installed)
