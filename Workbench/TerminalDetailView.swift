@@ -160,6 +160,10 @@ struct TabContentView: View {
     @ViewBuilder
     private func panel(for tab: WorkTab) -> some View {
         switch model.phase(of: tab) {
+        case .launching(let progress) where model.agentOpenedTabs.contains(tab.id):
+            PanelScrollView(alignment: .topLeading) {
+                LaunchProgressLine(progress: progress).padding(Theme.Spacing.page)
+            }
         case .newWork, .launching:
             NewWorkTabView(project: project, tab: tab, model: model).id(tab.id)
         case .missingFolder:

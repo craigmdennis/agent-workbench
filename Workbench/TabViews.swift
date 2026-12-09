@@ -322,6 +322,8 @@ struct NewWorkTabView: View {
     private static let agents: [TabAgent] = [.claude, .terminal]
 
     private var isGit: Bool { model.isRepository(project) }
+    /// A repository with no commits has no branch for a worktree to start from.
+    private var canCreateWorktree: Bool { model.canCreateWorktree(project) }
     private var draft: NewWorkDraft { model.draft(for: tab.id) }
     private var launching: LaunchProgress? {
         if case .launching(let progress) = model.phase(of: tab) { return progress }
@@ -373,7 +375,7 @@ struct NewWorkTabView: View {
     // warning in its place, sits beside the checkbox.
     @ViewBuilder
     private var location: some View {
-        if isGit {
+        if canCreateWorktree {
             HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.ml) {
                 Toggle(L10n.createWorktree, isOn: worktreeBinding)
                     .toggleStyle(.checkbox)
@@ -388,6 +390,8 @@ struct NewWorkTabView: View {
                     Hint(draft.createWorktree ? L10n.hintWorktree : L10n.hintMainCheckout)
                 }
             }
+        } else if isGit {
+            Hint(L10n.noCommitsLine)
         } else {
             Hint(L10n.noGitLine)
         }
@@ -410,7 +414,7 @@ struct NewWorkTabView: View {
     }
 
     private func tooltip(for agent: TabAgent) -> String {
-        switch (agent, isGit ? (draft.createWorktree ? 0 : 1) : 2) {
+        switch (agent, isGit ? (canCreateWorktree && draft.createWorktree ? 0 : 1) : 2) {
         case (.terminal, 0): L10n.tipTerminalWorktree
         case (.claude, 0): L10n.tipClaudeWorktree
         case (.terminal, 1): L10n.tipTerminalMain
@@ -424,26 +428,41 @@ struct NewWorkTabView: View {
     @ViewBuilder
     private var status: some View {
         if let launching {
-            HStack(spacing: Theme.Spacing.m) {
-                ProgressView().controlSize(.small)
-                switch launching {
-                case .worktree(let remote):
-                    Text(L10n.progressWorktree(remote))
-                        .accessibilityLabel(L10n.progressWorktreeAccessible)
-                case .starting(let agent):
-                    Text(L10n.progressStarting(agent))
-                }
-            }
-            .font(Theme.Typography.hint)
-            .foregroundStyle(Theme.Palette.muted)
-        } else if let error = model.launchErrors[tab.id] {
+            LaunchProgressLine(progress: launching)
+        } else if let failure = model.launchErrors[tab.id] {
             VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
-                Text(error.isEmpty ? L10n.worktreeErrorEmpty : L10n.worktreeError(error))
+                Text(failure.noCommits ? L10n.worktreeNoCommits : L10n.worktreeErrorTitle)
                     .foregroundStyle(Theme.Palette.error)
-                    .textSelection(.enabled)
-                Hint(L10n.worktreeErrorBody)
+                if !failure.message.isEmpty {
+                    Text(failure.message)
+                        .font(Theme.Typography.hint)
+                        .foregroundStyle(Theme.Palette.muted)
+                        .textSelection(.enabled)
+                }
+                Hint(failure.noCommits ? L10n.worktreeNoCommitsBody : L10n.worktreeErrorBody)
             }
         }
+    }
+}
+
+/// S5 progress: a spinner and the launch's current step. A tab an agent
+/// opened shows this line alone while it launches.
+struct LaunchProgressLine: View {
+    let progress: LaunchProgress
+
+    var body: some View {
+        HStack(spacing: Theme.Spacing.m) {
+            ProgressView().controlSize(.small)
+            switch progress {
+            case .worktree(let remote):
+                Text(L10n.progressWorktree(remote))
+                    .accessibilityLabel(L10n.progressWorktreeAccessible)
+            case .starting(let agent):
+                Text(L10n.progressStarting(agent))
+            }
+        }
+        .font(Theme.Typography.hint)
+        .foregroundStyle(Theme.Palette.muted)
     }
 }
 

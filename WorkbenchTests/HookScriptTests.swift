@@ -82,6 +82,110 @@ final class HookScriptTests {
         #expect(message.signal == .needsPermission(tool: "Bash", requester: nil))
     }
 
+    // MARK: - The workbench command
+
+    private struct CommandRun {
+        let status: Int32
+        let seconds: Double
+        let output: String
+        let error: String
+    }
+
+    /// Runs `workbench.sh` off the main thread, as the server answers from the main queue.
+    private func command(_ arguments: [String], environment: [String: String], input: String = "") async throws -> CommandRun {
+        let url = AgentHooks.commandURL(in: folder)
+        return try await Task.detached {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/bin/sh")
+            process.arguments = [url.path] + arguments
+            process.environment = ["PATH": "/usr/bin:/bin"].merging(environment) { $1 }
+            let stdin = Pipe(), stdout = Pipe(), stderr = Pipe()
+            process.standardInput = stdin
+            process.standardOutput = stdout
+            process.standardError = stderr
+            let start = Date.now
+            try process.run()
+            stdin.fileHandleForWriting.write(Data(input.utf8))
+            try stdin.fileHandleForWriting.close()
+            process.waitUntilExit()
+            return CommandRun(status: process.terminationStatus, seconds: Date.now.timeIntervalSince(start),
+                              output: String(decoding: stdout.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self),
+                              error: String(decoding: stderr.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self))
+        }.value
+    }
+
+    @Test func `The command outside Workbench exits 1 at once`() async throws {
+        let result = try await command(["open-tab"], environment: [:], input: "Fix it")
+        #expect(result.status == 1)
+        #expect(result.seconds < 1)
+        #expect(result.error.contains("Not in a Workbench tab"))
+    }
+
+    @Test func `The command with no socket exits 1 within a few seconds`() async throws {
+        let result = try await command(["open-tab"], environment: ["WORKBENCH_TAB": UUID().uuidString,
+                                                                 "WORKBENCH_SOCKET": folder.appendingPathComponent("gone.sock").path],
+                                       input: "Fix it")
+        #expect(result.status == 1)
+        #expect(result.seconds < 6)
+    }
+
+    @Test func `The command sends the text and reports ok`() async throws {
+        let tab = UUID()
+        let socket = folder.appendingPathComponent("hooks.sock").path
+        let (requests, continuation) = AsyncStream<OpenTabRequest>.makeStream()
+        let server = try HookServer.start(path: socket, onMessage: { _ in }, onOpenTab: {
+            continuation.yield($0)
+            return nil
+        }).get()
+        defer { server.stop() }
+        let text = "Fix it\nwith 'quotes' and $(date)"
+
+        let result = try await command(["open-tab"], environment: ["WORKBENCH_TAB": tab.uuidString, "WORKBENCH_SOCKET": socket],
+                                       input: text)
+        #expect(result.status == 0)
+        continuation.finish()
+        var received: OpenTabRequest?
+        for await request in requests { received = request; break }
+        #expect(received == OpenTabRequest(Data("\(tab.uuidString) open-tab\n\(text)".utf8)))
+    }
+
+    @Test func `The command reports Workbench's reason`() async throws {
+        let socket = folder.appendingPathComponent("hooks.sock").path
+        let server = try HookServer.start(path: socket, onMessage: { _ in }, onOpenTab: { _ in "The tab is no longer open." }).get()
+        defer { server.stop() }
+
+        let result = try await command(["open-tab"], environment: ["WORKBENCH_TAB": UUID().uuidString, "WORKBENCH_SOCKET": socket],
+                                       input: "Fix it")
+        #expect(result.status == 1)
+        #expect(result.error.contains("The tab is no longer open."))
+    }
+
+    @Test func `The command needs open-tab`() async throws {
+        #expect(try await command(["close-tab"], environment: [:]).status == 2)
+    }
+
+    @Test func `Install writes the command and the skill`() throws {
+        let command = AgentHooks.commandURL(in: folder)
+        let attributes = try FileManager.default.attributesOfItem(atPath: command.path)
+        #expect((attributes[.posixPermissions] as? Int) == 0o755)
+        let skill = try String(contentsOf: folder.appendingPathComponent("skills/open-tab/SKILL.md"), encoding: .utf8)
+        #expect(skill.hasPrefix("---\nname: open-tab\n"))
+        // Claude Code puts the session's ID in place of the variable.
+        #expect(skill.contains("${CLAUDE_SESSION_ID}"))
+        // A fenced block: an indented closing HANDOFF would not end the heredoc.
+        #expect(skill.contains("```sh\n\"$WORKBENCH_COMMAND\" open-tab <<'HANDOFF'\n<handoff text>\nHANDOFF\n```"))
+        // A request for a tab opens it at once, and the new session asks the open questions.
+        #expect(skill.contains("The request is the acceptance."))
+        #expect(skill.contains("Ask for the new name of the file."))
+        #expect(!skill.contains("Show the handoff text in full."))
+        // Separate work always gets a new tab and its own worktree, never a branch in this one.
+        #expect(skill.contains("Never create a branch or a worktree for separate work in this session"))
+        // A project that is not a git repository gets no worktree.
+        #expect(!skill.contains("with a new worktree from the default branch, and"))
+        let environment = AgentHooks.environment(tabID: UUID(), socketPath: "/s", folder: folder)
+        #expect(environment.contains { $0.key == "WORKBENCH_COMMAND" && $0.value == command.path })
+    }
+
     @Test func `A socket path too long for macOS is E1 with the system's text`() {
         let path = "/tmp/" + String(repeating: "x", count: 120)
         guard case .failure(let error) = HookServer.start(path: path, onMessage: { _ in }) else {
