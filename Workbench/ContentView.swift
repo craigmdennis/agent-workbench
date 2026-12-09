@@ -83,6 +83,16 @@ struct SidebarView: View {
     let model: AppModel
     let titleRowHeight: CGFloat
     @FocusState private var focusedProject: UUID?
+    /// The project being dragged, how far the pointer has moved, where the
+    /// pointer is, and the list's scroll offset when the drag began.
+    @State private var drag: (id: UUID, translation: CGFloat, pointerY: CGFloat, scrollStart: CGFloat)?
+    @State private var scroll = ScrollPosition()
+    @State private var scrollOffset: CGFloat = 0
+    @State private var scrollRange: ClosedRange<CGFloat> = 0...0
+    /// The list's frame in the window, for the pointer's distance from its edges.
+    @State private var listFrame: CGRect = .zero
+    /// Each row's height: a row with its folder's parent is taller.
+    @State private var rowHeights: [UUID: CGFloat] = [:]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -109,6 +119,14 @@ struct SidebarView: View {
                 .padding(.bottom, Theme.Spacing.sidebar.bottom)
             }
             .scrollIndicators(.automatic)
+            .scrollPosition($scroll)
+            .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y } action: { scrollOffset = $1 }
+            .onScrollGeometryChange(for: ClosedRange<CGFloat>.self) { g in
+                -g.contentInsets.top...max(-g.contentInsets.top, g.contentSize.height + g.contentInsets.bottom - g.containerSize.height)
+            } action: { scrollRange = $1 }
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { listFrame = $0 }
+            // While a dragged row is near the list's top or bottom edge, the list scrolls.
+            .task(id: drag != nil) { await autoScroll() }
             // Up and Down move the selection, as in a list (rule 7).
             .onKeyPress(.upArrow) { moveSelection(by: -1) }
             .onKeyPress(.downArrow) { moveSelection(by: 1) }
@@ -139,17 +157,79 @@ struct SidebarView: View {
         .onTab(model.focusTabBar)
     }
 
+    /// How far the dragged row has moved in the list: the pointer's movement
+    /// and the scrolling since the drag began.
+    private var dragTravel: CGFloat {
+        guard let drag else { return 0 }
+        return drag.translation + scrollOffset - drag.scrollStart
+    }
+
+    /// Scrolls the list once a frame while the drag lasts and the pointer is
+    /// near an edge.
+    private func autoScroll() async {
+        while drag != nil, !Task.isCancelled {
+            if let drag {
+                let step = TabBarLayout.autoScrollStep(pointerY: drag.pointerY, top: listFrame.minY,
+                                                       bottom: listFrame.maxY, zone: 40, maxStep: 12)
+                let y = min(max(scrollOffset + step, scrollRange.lowerBound), scrollRange.upperBound)
+                if y != scrollOffset { scroll.scrollTo(y: y) }
+            }
+            try? await Task.sleep(for: .milliseconds(16))
+        }
+    }
+
+    /// The dragged project's start and landing indexes, and how far the rows
+    /// it passes slide: its own height and the gap after it.
+    private func dragIndexes() -> (from: Int, to: Int, step: CGFloat)? {
+        let projects = model.store.projects
+        guard let drag, let from = projects.firstIndex(where: { $0.id == drag.id }) else { return nil }
+        let heights = projects.map { rowHeights[$0.id] ?? 0 }
+        let to = TabBarLayout.dropIndex(from: from, translation: dragTravel,
+                                        heights: heights, gap: Theme.Spacing.rowGap)
+        return (from, to, heights[from] + Theme.Spacing.rowGap)
+    }
+
+    /// The tab bar's reorder, vertical: the dragged row follows the pointer,
+    /// the rows it passes slide aside, and on release it settles into the gap.
+    private func reorderGesture(_ project: Project) -> some Gesture {
+        DragGesture(minimumDistance: 4, coordinateSpace: .global)
+            .onChanged {
+                let start = drag?.id == project.id ? drag!.scrollStart : scrollOffset
+                drag = (project.id, $0.translation.height, $0.location.y, start)
+            }
+            .onEnded { _ in
+                let to = dragIndexes()?.to
+                withAnimation(TabBarView.motion) {
+                    drag = nil
+                    if let to { model.moveProject(project.id, to: to) }
+                }
+            }
+    }
+
     /// Each row is a Tab stop; a click, Return or Space selects it (rule 7).
-    /// A double-click edits its name (decision 46).
+    /// A double-click edits its name (decision 46). A drag moves it.
     private func row(_ project: Project) -> some View {
         let renaming = model.renamingProjectID == project.id
+        let dragged = project.id == drag?.id
+        let slide: CGFloat = dragIndexes().map { d in
+            model.store.projects.firstIndex(where: { $0.id == project.id }).map {
+                TabBarLayout.slide(index: $0, from: d.from, to: d.to, step: d.step)
+            } ?? 0
+        } ?? 0
+        let canDrag = model.store.projects.count > 1 && !renaming
         return ProjectRowView(project: project, selected: project.id == model.store.selectedProjectID,
                               renaming: renaming, model: model)
             .onTapGesture { model.select(projectID: project.id) }
             .simultaneousGesture(TapGesture(count: 2).onEnded { model.beginRename(projectID: project.id) })
             .focusRing(RoundedRectangle(cornerRadius: Theme.Radius.row), isFocusable: !renaming)
             .focused($focusedProject, equals: project.id)
-            .zIndex(focusedProject == project.id ? 1 : 0)
+            // The dragged row covers the rows it passes.
+            .background { if dragged { RoundedRectangle(cornerRadius: Theme.Radius.row).fill(Theme.Palette.sidebar) } }
+            .offset(y: dragged ? dragTravel : slide)
+            .animation(dragged ? nil : TabBarView.motion, value: slide)
+            .zIndex(dragged ? 2 : focusedProject == project.id ? 1 : 0)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { rowHeights[project.id] = $0 }
+            .simultaneousGesture(reorderGesture(project), including: canDrag ? .all : .subviews)
             .probeFrame("row-\(project.id.uuidString.prefix(4))")
             // While the name is edited, Return and Space belong to the field.
             .onKeyPress(keys: [.return, .space]) { _ in

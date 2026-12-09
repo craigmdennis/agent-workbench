@@ -417,6 +417,12 @@ final class AppModel: GhosttyRuntimeDelegate {
         persist()
     }
 
+    /// A dragged project dropped at `index` in the sidebar.
+    func moveProject(_ projectID: UUID, to index: Int) {
+        store.moveProject(projectID, to: index)
+        persist()
+    }
+
     /// Command-1 to 9 and Command-Shift-[ and ]: selects a tab of the selected project.
     func selectTab(_ selection: TabSelection) {
         guard let tab = store.selectedProject?.tab(for: selection) else { return }

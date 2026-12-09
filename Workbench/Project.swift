@@ -292,6 +292,13 @@ extension ProjectStore {
         return true
     }
 
+    /// Moves the project to `index` in the sidebar, clamped to the ends.
+    mutating func moveProject(_ projectID: UUID, to index: Int) {
+        guard let from = projects.firstIndex(where: { $0.id == projectID }) else { return }
+        let project = projects.remove(at: from)
+        projects.insert(project, at: min(max(index, 0), projects.count))
+    }
+
     /// Moves the tab to `index` among its project's tabs, clamped to the ends (issue 3).
     mutating func moveTab(_ tabID: UUID, to index: Int) {
         guard let p = projects.firstIndex(where: { $0.tabs.contains { $0.id == tabID } }),
