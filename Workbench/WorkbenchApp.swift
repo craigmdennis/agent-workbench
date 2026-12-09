@@ -1,5 +1,5 @@
-import SwiftUI
 import AppKit
+import SwiftUI
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -16,7 +16,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let alert = NSAlert()
         alert.messageText = L10n.quitAlertTitle
         alert.informativeText = Updater.quitAlertBody(updateVersion: updates.stagedVersion)
-        alert.addButton(withTitle: L10n.quitAlertQuit)   // default
+        alert.addButton(withTitle: L10n.quitAlertQuit)  // default
         alert.addButton(withTitle: L10n.cancel)
         let answer: (NSApplication.ModalResponse) -> Void = { response in
             NSApp.reply(toApplicationShouldTerminate: response == .alertFirstButtonReturn)

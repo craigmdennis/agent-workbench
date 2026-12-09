@@ -5,7 +5,8 @@ enum WorkNaming {
     /// The first words of `prompt` as a slug, such as `add-steer-button`;
     /// nil when the prompt has no letter or digit a branch name can hold.
     static func slug(from prompt: String, maxWords: Int = 5, maxLength: Int = 40) -> String? {
-        let words = prompt
+        let words =
+            prompt
             .folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current)
             .lowercased()
             .split(whereSeparator: { !($0.isASCII && ($0.isLetter || $0.isNumber)) })
@@ -54,7 +55,9 @@ enum WorkNaming {
     /// `<repo parent>/<repo>-worktrees`: where Workbench 0.1 put worktrees,
     /// which `WorktreeMigration` empties.
     static func legacyWorktreeFolder(repositoryRoot: String) -> String {
-        let folder = repositoryRoot.hasSuffix("/") && repositoryRoot.count > 1 ? String(repositoryRoot.dropLast()) : repositoryRoot
+        let folder =
+            repositoryRoot.hasSuffix("/") && repositoryRoot.count > 1
+            ? String(repositoryRoot.dropLast()) : repositoryRoot
         let parent = (folder as NSString).deletingLastPathComponent
         let repo = (folder as NSString).lastPathComponent
         return (parent as NSString).appendingPathComponent("\(repo)-worktrees")
@@ -70,8 +73,12 @@ enum WorkNaming {
     /// to a block and erases `promptVariable` before the agent starts.
     /// The shell stays when the agent exits. The only agent with a command is
     /// Claude, which starts in auto mode (issue 5).
-    static func commandLine(command: String, prompt: String, sessionID: String? = nil,
-                            shell: String = ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh") -> String {
+    static func commandLine(
+        command: String,
+        prompt: String,
+        sessionID: String? = nil,
+        shell: String = ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh"
+    ) -> String {
         let trimmed = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         let auto = "\(command) \(autoMode)"
         let start = sessionID.map { "\(auto) --session-id \($0)" } ?? auto

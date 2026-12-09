@@ -1,6 +1,6 @@
 import AppKit
-import SwiftUI
 import GhosttyKit
+import SwiftUI
 
 /// The AppKit view that hosts one Ghostty terminal surface, with input and IME
 /// handling ported from the Ghostty macOS app's `SurfaceView` /
@@ -58,7 +58,7 @@ final class TerminalSurface: NSView, ObservableObject {
 
     override func viewDidChangeBackingProperties() {
         super.viewDidChangeBackingProperties()
-        guard let surface = ghosttySurface, let window else { return }
+        guard let surface = ghosttySurface, window != nil else { return }
         let fbFrame = convertToBacking(frame)
         let xScale = fbFrame.size.width / max(frame.size.width, 1)
         let yScale = fbFrame.size.height / max(frame.size.height, 1)
@@ -71,8 +71,10 @@ final class TerminalSurface: NSView, ObservableObject {
         ghostty_surface_set_size(surface, UInt32(scaled.width), UInt32(scaled.height))
         let info = ghostty_surface_size(surface)
         let scale = (window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2.0)
-        cellSize = CGSize(width: CGFloat(info.cell_width_px) / scale,
-                          height: CGFloat(info.cell_height_px) / scale)
+        cellSize = CGSize(
+            width: CGFloat(info.cell_width_px) / scale,
+            height: CGFloat(info.cell_height_px) / scale
+        )
     }
 
     /// Sets the surface's visibility. libghostty's `ghostty_surface_set_occlusion`
@@ -110,12 +112,15 @@ final class TerminalSurface: NSView, ObservableObject {
     // MARK: - Tracking areas (mouse moved)
 
     override func updateTrackingAreas() {
-        trackingAreas.forEach { removeTrackingArea($0) }
-        addTrackingArea(NSTrackingArea(
-            rect: bounds,
-            options: [.mouseEnteredAndExited, .mouseMoved, .inVisibleRect, .activeAlways],
-            owner: self,
-            userInfo: nil))
+        for area in trackingAreas { removeTrackingArea(area) }
+        addTrackingArea(
+            NSTrackingArea(
+                rect: bounds,
+                options: [.mouseEnteredAndExited, .mouseMoved, .inVisibleRect, .activeAlways],
+                owner: self,
+                userInfo: nil
+            )
+        )
     }
 
     // MARK: - Mouse
@@ -207,29 +212,35 @@ final class TerminalSurface: NSView, ObservableObject {
         }
 
         let translationModsGhostty = InputSupport.eventModifierFlags(
-            ghostty_surface_key_translation_mods(surface, InputSupport.ghosttyMods(event.modifierFlags)))
+            ghostty_surface_key_translation_mods(surface, InputSupport.ghosttyMods(event.modifierFlags))
+        )
 
         var translationMods = event.modifierFlags
         for flag in [NSEvent.ModifierFlags.shift, .control, .option, .command] {
-            if translationModsGhostty.contains(flag) { translationMods.insert(flag) } else { translationMods.remove(flag) }
+            if translationModsGhostty.contains(flag) {
+                translationMods.insert(flag)
+            } else {
+                translationMods.remove(flag)
+            }
         }
 
         let translationEvent: NSEvent
         if translationMods == event.modifierFlags {
             translationEvent = event
         } else {
-            translationEvent = NSEvent.keyEvent(
-                with: event.type,
-                location: event.locationInWindow,
-                modifierFlags: translationMods,
-                timestamp: event.timestamp,
-                windowNumber: event.windowNumber,
-                context: nil,
-                characters: event.characters(byApplyingModifiers: translationMods) ?? "",
-                charactersIgnoringModifiers: event.charactersIgnoringModifiers ?? "",
-                isARepeat: event.isARepeat,
-                keyCode: event.keyCode
-            ) ?? event
+            translationEvent =
+                NSEvent.keyEvent(
+                    with: event.type,
+                    location: event.locationInWindow,
+                    modifierFlags: translationMods,
+                    timestamp: event.timestamp,
+                    windowNumber: event.windowNumber,
+                    context: nil,
+                    characters: event.characters(byApplyingModifiers: translationMods) ?? "",
+                    charactersIgnoringModifiers: event.charactersIgnoringModifiers ?? "",
+                    isARepeat: event.isARepeat,
+                    keyCode: event.keyCode
+                ) ?? event
         }
 
         let action: ghostty_input_action_e = event.isARepeat ? GHOSTTY_ACTION_REPEAT : GHOSTTY_ACTION_PRESS
@@ -253,7 +264,8 @@ final class TerminalSurface: NSView, ObservableObject {
                 event: event,
                 translationEvent: translationEvent,
                 text: InputSupport.ghosttyCharacters(translationEvent),
-                composing: composing)
+                composing: composing
+            )
         }
     }
 
@@ -479,7 +491,9 @@ extension TerminalSurface {
     }
 
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
-        guard let surface = ghosttySurface, let text = sender.draggingPasteboard.terminalDropText() else { return false }
+        guard let surface = ghosttySurface, let text = sender.draggingPasteboard.terminalDropText() else {
+            return false
+        }
         ghostty_surface_text(surface, text, UInt(text.utf8.count))
         window?.makeFirstResponder(self)
         return true
@@ -496,7 +510,8 @@ extension TerminalSurface: NSMenuItemValidation {
         guard let surface = ghosttySurface else { return }
         // An image with no text pastes as the path of a PNG holding it.
         if edit != .copy, edit != .selectAll, let png = NSPasteboard.general.imageOnlyPNG,
-           let path = TerminalPasteboard.imageFilePath(png: png) {
+            let path = TerminalPasteboard.imageFilePath(png: png)
+        {
             ghostty_surface_text(surface, path, UInt(path.utf8.count))
             return
         }

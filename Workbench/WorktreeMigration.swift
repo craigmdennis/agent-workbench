@@ -35,28 +35,40 @@ enum WorktreeMigration {
             let legacy = WorkNaming.legacyWorktreeFolder(repositoryRoot: root)
             guard fm.fileExists(atPath: legacy) else { continue }
             let worktrees = ClosedWork.worktreeList(in: root).dropFirst()
-                .filter { !$0.isMissing && (resolved($0.path) as NSString).deletingLastPathComponent == resolved(legacy) }
+                .filter {
+                    !$0.isMissing && (resolved($0.path) as NSString).deletingLastPathComponent == resolved(legacy)
+                }
             if !worktrees.isEmpty, let refusal = Git.worktreeFolderRefusal(in: root) {
                 skips += worktrees.map { Skip(path: $0.path, reason: .failed(refusal.message)) }
                 continue
             }
             if !worktrees.isEmpty { Git.excludeWorktreeFolder(in: root) }
             // A tab's folder can be the project's folder inside the worktree.
-            let insides = Set([""] + projectRoots.filter { $0.root == root }.map { Git.relativePath(of: $0.project, in: root) })
+            let insides = Set(
+                [""] + projectRoots.filter { $0.root == root }.map { Git.relativePath(of: $0.project, in: root) }
+            )
 
             for worktree in worktrees {
-                let target = WorkNaming.worktreePath(repositoryRoot: root, name: (worktree.path as NSString).lastPathComponent)
+                let target = WorkNaming.worktreePath(
+                    repositoryRoot: root,
+                    name: (worktree.path as NSString).lastPathComponent
+                )
                 guard !fm.fileExists(atPath: target) else {
-                    skips.append(Skip(path: worktree.path, reason: .exists(target))); continue
+                    skips.append(Skip(path: worktree.path, reason: .exists(target)))
+                    continue
                 }
                 // Claude names a session folder after the path, so the old names are taken before the move.
                 let moves = insides.map { inside in
                     (from: sessions.directory(for: join(worktree.path, inside)), to: join(target, inside))
                 }
-                try? fm.createDirectory(atPath: (target as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+                try? fm.createDirectory(
+                    atPath: (target as NSString).deletingLastPathComponent,
+                    withIntermediateDirectories: true
+                )
                 let moved = Git.run(["worktree", "move", worktree.path, target], in: root)
                 guard moved.succeeded else {
-                    skips.append(Skip(path: worktree.path, reason: .failed(moved.error))); continue
+                    skips.append(Skip(path: worktree.path, reason: .failed(moved.error)))
+                    continue
                 }
                 for move in moves { merge(move.from, into: sessions.directory(for: move.to)) }
             }
@@ -93,7 +105,9 @@ enum WorktreeMigration {
             let rest = String(path.dropFirst(legacy.count + 1))
             let name = String(rest.prefix { $0 != "/" })
             let worktree = WorkNaming.worktreePath(repositoryRoot: root, name: name)
-            if !fm.fileExists(atPath: (legacy as NSString).appendingPathComponent(name)), fm.fileExists(atPath: worktree) {
+            if !fm.fileExists(atPath: (legacy as NSString).appendingPathComponent(name)),
+                fm.fileExists(atPath: worktree)
+            {
                 // The rest is empty or starts with "/".
                 return worktree + rest.dropFirst(name.count)
             }
@@ -106,9 +120,12 @@ enum WorktreeMigration {
     /// `source` from being deleted.
     static func merge(_ source: URL, into destination: URL) {
         let fm = FileManager.default
-        guard source.standardizedFileURL != destination.standardizedFileURL, fm.fileExists(atPath: source.path) else { return }
+        guard source.standardizedFileURL != destination.standardizedFileURL, fm.fileExists(atPath: source.path) else {
+            return
+        }
         guard fm.fileExists(atPath: destination.path) else {
-            try? fm.moveItem(at: source, to: destination); return
+            try? fm.moveItem(at: source, to: destination)
+            return
         }
         for item in (try? fm.contentsOfDirectory(at: source, includingPropertiesForKeys: nil)) ?? [] {
             let target = destination.appendingPathComponent(item.lastPathComponent)

@@ -211,23 +211,38 @@ enum L10n {
     // its argument. A date in the future (clock skew) reads as now.
 
     static func lastRan(_ date: Date) -> String {
-        String(localized: "lastRan", defaultValue: "last ran \(min(date, .now), format: .relative(presentation: .named))",
-               comment: "Closed work row with a Claude session: follows the agent's mark and name, as in “Claude last ran yesterday”. The argument is a relative time.")
+        String(
+            localized: "lastRan",
+            defaultValue: "last ran \(min(date, .now), format: .relative(presentation: .named))",
+            comment:
+                "Closed work row with a Claude session: follows the agent's mark and name, as in “Claude last ran yesterday”. The argument is a relative time."
+        )
     }
 
     static func lastRanAccessible(_ date: Date) -> String {
-        String(localized: "lastRanAccessible", defaultValue: "Claude last ran \(min(date, .now), format: .relative(presentation: .named))",
-               comment: "Accessible name of a Closed work row's time with a Claude session. The argument is a relative time.")
+        String(
+            localized: "lastRanAccessible",
+            defaultValue: "Claude last ran \(min(date, .now), format: .relative(presentation: .named))",
+            comment:
+                "Accessible name of a Closed work row's time with a Claude session. The argument is a relative time."
+        )
     }
 
     static func committed(_ date: Date) -> String {
-        String(localized: "committed", defaultValue: "Committed \(min(date, .now), format: .relative(presentation: .named))",
-               comment: "Closed work row with no session: the last commit, as in “Committed 3 hours ago”. The argument is a relative time.")
+        String(
+            localized: "committed",
+            defaultValue: "Committed \(min(date, .now), format: .relative(presentation: .named))",
+            comment:
+                "Closed work row with no session: the last commit, as in “Committed 3 hours ago”. The argument is a relative time."
+        )
     }
 
     static func committedAccessible(_ date: Date) -> String {
-        String(localized: "committedAccessible", defaultValue: "Last committed \(min(date, .now), format: .relative(presentation: .named))",
-               comment: "Accessible name of a Closed work row's last commit time. The argument is a relative time.")
+        String(
+            localized: "committedAccessible",
+            defaultValue: "Last committed \(min(date, .now), format: .relative(presentation: .named))",
+            comment: "Accessible name of a Closed work row's last commit time. The argument is a relative time."
+        )
     }
 
     static func removeAccessible(_ a0: String) -> String {
@@ -250,13 +265,23 @@ enum L10n {
     static func deleteConfirmBody(_ loss: ClosedWork.Loss) -> String {
         var parts: [String] = []
         if loss.changedFiles > 0 {
-            parts.append(String.localizedStringWithFormat(NSLocalizedString("deleteConfirmChanges", comment: ""), loss.changedFiles))
+            parts.append(
+                String.localizedStringWithFormat(
+                    NSLocalizedString("deleteConfirmChanges", comment: ""),
+                    loss.changedFiles
+                )
+            )
         }
         if loss.isUnreadable {
             parts.append(String(localized: "deleteConfirmUnreadable"))
         }
         if loss.unmergedCommits > 0 {
-            parts.append(String.localizedStringWithFormat(NSLocalizedString("deleteConfirmCommits", comment: ""), loss.unmergedCommits))
+            parts.append(
+                String.localizedStringWithFormat(
+                    NSLocalizedString("deleteConfirmCommits", comment: ""),
+                    loss.unmergedCommits
+                )
+            )
         }
         return parts.joined(separator: " ")
     }
@@ -300,12 +325,18 @@ enum L10n {
     static func statusNeedsYouLabel(_ agent: String) -> String { format("statusNeedsYouLabel", agent) }
     static func notifyTurnEndedTitle(_ tab: String) -> String { format("notifyTurnEndedTitle", tab) }
     static func notifyTurnEndedSubtitle(_ project: String) -> String { format("notifyTurnEndedSubtitle", project) }
-    static func notifyTurnEndedBodyWithMessage(_ message: String) -> String { format("notifyTurnEndedBodyWithMessage", message) }
+    static func notifyTurnEndedBodyWithMessage(_ message: String) -> String {
+        format("notifyTurnEndedBodyWithMessage", message)
+    }
     static func notifyTurnEndedBody(_ agent: String) -> String { format("notifyTurnEndedBody", agent) }
     static func notifyNeedsYouTitle(_ tab: String) -> String { format("notifyNeedsYouTitle", tab) }
     static func notifyNeedsYouSubtitle(_ project: String) -> String { format("notifyNeedsYouSubtitle", project) }
-    static func notifyNeedsYouBodyWithMessage(_ message: String) -> String { format("notifyNeedsYouBodyWithMessage", message) }
-    static func notifyNeedsYouBodyTool(_ agent: String, _ tool: String) -> String { format("notifyNeedsYouBodyTool", agent, tool) }
+    static func notifyNeedsYouBodyWithMessage(_ message: String) -> String {
+        format("notifyNeedsYouBodyWithMessage", message)
+    }
+    static func notifyNeedsYouBodyTool(_ agent: String, _ tool: String) -> String {
+        format("notifyNeedsYouBodyTool", agent, tool)
+    }
     static func notifyNeedsYouBody(_ agent: String) -> String { format("notifyNeedsYouBody", agent) }
     static func hooksOffTitle(_ error: String) -> String { format("hooksOffTitle", error) }
     static func errorAccessible(_ title: String) -> String { format("errorAccessible", title) }
@@ -351,7 +382,9 @@ enum L10n {
     static func updateCheckingTitle(_ version: String) -> String { format("updateCheckingTitle", version) }
     static func quitAlertUpdateNote(_ version: String) -> String { format("quitAlertUpdateNote", version) }
 
-    static func updateErrorVersion(found: String, expected: String) -> String { format("updateErrorVersion", found, expected) }
+    static func updateErrorVersion(found: String, expected: String) -> String {
+        format("updateErrorVersion", found, expected)
+    }
     static func updateErrorCommand(_ tool: String) -> String { format("updateErrorCommand", tool) }
     static func updateErrorStatus(_ status: Int) -> String { format("updateErrorStatus", status) }
 

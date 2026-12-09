@@ -1,0 +1,5 @@
+#!/bin/sh
+# Runs the Lint step of .github/workflows/checks.yml before a push.
+# shortcut: lints the working tree, not the commits being pushed; stash or commit unrelated edits first.
+cd "$(git rev-parse --show-toplevel)" || exit 1
+exec xcrun swift-format lint --strict --recursive Workbench WorkbenchTests

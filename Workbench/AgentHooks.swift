@@ -130,22 +130,30 @@ enum AgentHooks {
     }
 
     private static func pluginManifest() throws -> Data {
-        try JSONSerialization.data(withJSONObject: [
-            "name": "workbench",
-            "version": "1.0.0",
-            "description": "Shows this session's status on its Workbench tab, notifies when it ends a turn or needs you, and opens separate work in a new tab.",
-        ], options: [.prettyPrinted, .sortedKeys])
+        try JSONSerialization.data(
+            withJSONObject: [
+                "name": "workbench",
+                "version": "1.0.0",
+                "description":
+                    "Shows this session's status on its Workbench tab, notifies when it ends a turn or needs you, and opens separate work in a new tab.",
+            ],
+            options: [.prettyPrinted, .sortedKeys]
+        )
     }
 
     /// The plugin's `hooks/hooks.json`: every event runs the script.
     static func claudeHooks() throws -> Data {
         var hooks: [String: Any] = [:]
         for (event, matcher) in claudeEvents {
-            var group: [String: Any] = ["hooks": [[
-                "type": "command",
-                "command": #"/bin/sh "${CLAUDE_PLUGIN_ROOT}/hook.sh" claude"#,
-                "timeout": timeout,
-            ]]]
+            var group: [String: Any] = [
+                "hooks": [
+                    [
+                        "type": "command",
+                        "command": #"/bin/sh "${CLAUDE_PLUGIN_ROOT}/hook.sh" claude"#,
+                        "timeout": timeout,
+                    ]
+                ]
+            ]
             if let matcher { group["matcher"] = matcher }
             hooks[event] = [group]
         }

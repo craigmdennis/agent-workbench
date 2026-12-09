@@ -5,7 +5,7 @@ import AppKit
 @MainActor
 enum LinkConfirmation {
     static func perform(_ action: GhosttyRuntime.LinkAction, confirm: Bool, window: NSWindow?) {
-        guard case let .some(alert, run) = prepare(action) else { return }
+        guard case let (alert, run)? = prepare(action) else { return }
         guard confirm else { return run() }
         // With no window, or another sheet already showing, the click does nothing.
         guard let window, window.attachedSheet == nil else { return }
@@ -42,7 +42,8 @@ enum LinkConfirmation {
                 alert.addButton(withTitle: L10n.showInFinder)
                 run = { reveal(url) }
             default:
-                alert.messageText = !url.isFileURL ? L10n.linkOpenTitle : isFolder ? L10n.folderOpenTitle : L10n.fileOpenTitle
+                alert.messageText =
+                    !url.isFileURL ? L10n.linkOpenTitle : isFolder ? L10n.folderOpenTitle : L10n.fileOpenTitle
                 let name = app.map { $0.deletingPathExtension().lastPathComponent } ?? "Finder"
                 alert.informativeText = target + "\n" + L10n.linkOpensIn(name)
                 alert.addButton(withTitle: L10n.open)

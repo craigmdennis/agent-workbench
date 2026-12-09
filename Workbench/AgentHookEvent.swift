@@ -24,7 +24,9 @@ enum AgentHookEvent {
             guard let tool, questionTools.contains(tool) else { return nil }
             return .needsAnswer(message: firstQuestion(json["tool_input"]), requester: requester)
         case "PostToolUse", "PostToolUseFailure":
-            let loop = event == "PostToolUse" ? loopChange(tool: tool, input: json["tool_input"], response: json["tool_response"]) : nil
+            let loop =
+                event == "PostToolUse"
+                ? loopChange(tool: tool, input: json["tool_input"], response: json["tool_response"]) : nil
             return .toolFinished(requester: requester, loop: loop)
         case "Notification":
             guard let type = json["notification_type"] as? String, inputNotifications.contains(type) else { return nil }
@@ -84,7 +86,8 @@ struct HookMessage: Sendable, Equatable {
         guard let newline = data.firstIndex(of: UInt8(ascii: "\n")) else { return nil }
         let fields = String(decoding: data[..<newline], as: UTF8.self).split(separator: " ")
         guard fields.count == 3, let tabID = UUID(uuidString: String(fields[0])),
-              let pid = pid_t(fields[1]), pid > 1, let agent = AgentIdentity(hookName: String(fields[2])) else { return nil }
+            let pid = pid_t(fields[1]), pid > 1, let agent = AgentIdentity(hookName: String(fields[2]))
+        else { return nil }
         self.tabID = tabID
         self.pid = pid
         self.agent = agent
@@ -106,7 +109,9 @@ struct OpenTabRequest: Sendable, Equatable {
     init?(_ data: Data) {
         guard let newline = data.firstIndex(of: UInt8(ascii: "\n")) else { return nil }
         let fields = String(decoding: data[..<newline], as: UTF8.self).split(separator: " ")
-        guard fields.count == 2, fields[1] == "open-tab", let tabID = UUID(uuidString: String(fields[0])) else { return nil }
+        guard fields.count == 2, fields[1] == "open-tab", let tabID = UUID(uuidString: String(fields[0])) else {
+            return nil
+        }
         self.tabID = tabID
         self.text = String(decoding: data[data.index(after: newline)...], as: UTF8.self)
     }
