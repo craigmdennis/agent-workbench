@@ -138,6 +138,8 @@ final class AppModel: GhosttyRuntimeDelegate {
     @ObservationIgnored var focusedProjectID: UUID?
     /// Per project, the root of the git repository its folder is in; empty when it is in none (S3).
     private(set) var repositoryRoots: [UUID: String] = [:]
+    /// Whether each project's repository has a commit, from the same refresh as its root.
+    private(set) var repositoryHasCommits: [UUID: Bool] = [:]
 
     /// One surface per tab, created when the tab starts and kept alive until it closes.
     private(set) var surfaces: [UUID: TerminalSurface] = [:]
@@ -298,13 +300,23 @@ final class AppModel: GhosttyRuntimeDelegate {
         repositoryRoots[project.id].map { !$0.isEmpty } ?? project.isGitRepository
     }
 
+    /// Whether new work in the project can have a worktree: a git repository
+    /// with a commit to start from. Until git answers, a repository is assumed to have one.
+    func canCreateWorktree(_ project: Project) -> Bool {
+        isRepository(project) && repositoryHasCommits[project.id] != false
+    }
+
     /// Asks git again, off the main actor. Called when a new-work tab opens.
     func refreshRepository(of project: Project) {
         let id = project.id, folder = project.folderPath
         guard FileManager.default.fileExists(atPath: folder) else { return }
         Task { [weak self] in
-            let root = await Task.detached { Git.repositoryRoot(of: folder) ?? "" }.value
+            let (root, hasCommits) = await Task.detached { () -> (String, Bool) in
+                let root = Git.repositoryRoot(of: folder) ?? ""
+                return (root, !root.isEmpty && Git.hasCommits(in: root))
+            }.value
             self?.repositoryRoots[id] = root
+            self?.repositoryHasCommits[id] = hasCommits
         }
     }
 
@@ -488,7 +500,7 @@ final class AppModel: GhosttyRuntimeDelegate {
         let draft = draft(for: tabID)
         let prompt = draft.prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         let isRepository = isRepository(project)
-        let useWorktree = isRepository && draft.createWorktree
+        let useWorktree = canCreateWorktree(project) && draft.createWorktree
         let projectFolder = project.folderPath
         // The worktree is of the whole repository; the tab starts in the project's folder inside it.
         let repositoryRoot = repositoryRoots[project.id].flatMap { $0.isEmpty ? nil : $0 } ?? projectFolder

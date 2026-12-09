@@ -35,6 +35,7 @@ enum L10n {
     static let tipTerminalFolder = String(localized: "tipTerminalFolder")
     static let tipClaudeFolder = String(localized: "tipClaudeFolder")
     static let noGitLine = String(localized: "noGitLine")
+    static let noCommitsLine = String(localized: "noCommitsLine")
     static let mainInUseBody = String(localized: "mainInUseBody")
     static let progressWorktreeAccessible = String(localized: "progressWorktreeAccessible")
     static let badgeWorktree = String(localized: "badgeWorktree")

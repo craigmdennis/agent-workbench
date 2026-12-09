@@ -124,6 +124,15 @@ final class GitWorktreesTests: XCTestCase {
         XCTAssertEqual(Git.defaultBranch(in: repo.path), "main")
     }
 
+    func testHasCommitsIsFalseUntilTheFirstCommit() {
+        let repo = root.appendingPathComponent("fresh", isDirectory: true)
+        try? FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
+        git(["init", "-b", "main"], in: repo)
+        XCTAssertFalse(Git.hasCommits(in: repo.path))
+        git(["commit", "--allow-empty", "-m", "first"], in: repo)
+        XCTAssertTrue(Git.hasCommits(in: repo.path))
+    }
+
     /// A worktree starts from a commit, and a new repository has none.
     func testRepositoryWithNoCommitsFailsAsNoCommits() {
         let repo = root.appendingPathComponent("empty", isDirectory: true)
