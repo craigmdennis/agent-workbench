@@ -12,10 +12,16 @@ struct PromptTextView: NSViewRepresentable {
     @Binding var isEditing: Bool
     let accessibilityLabel: String
     let placeholder: String
-    /// Return: starts the work (issue 7).
+    /// Return: starts the work (issue 7). Command-Return always runs it.
     var onSubmit: () -> Void = {}
+    /// False: Return adds a line, and only Command-Return runs `onSubmit` (the Feedback sheet).
+    var returnSubmits = true
+    /// Escape, when the text view's container closes on it (the Feedback sheet).
+    var onCancel: (() -> Void)?
     var font = NSFont.systemFont(ofSize: Theme.Typography.promptSize)
     var inset = NSSize(width: Theme.Spacing.prompt.leading, height: Theme.Spacing.prompt.top)
+    /// Nil: the window's text colour, from the terminal's.
+    var textColor: NSColor?
     var minHeight = Theme.Size.promptMinHeight
     var maxLines = Theme.Size.promptMaxLines
 
@@ -61,8 +67,14 @@ struct PromptTextView: NSViewRepresentable {
         if textView.string != text {
             textView.string = text
         }
-        textView.textColor = NSColor(context.environment.chrome[.text])
-        textView.insertionPointColor = NSColor(context.environment.chrome[.text])
+        if let textColor {
+            // A system text field's colours, with the system's insertion point.
+            textView.textColor = textColor
+        } else {
+            let color = NSColor(context.environment.chrome[.text])
+            textView.textColor = color
+            textView.insertionPointColor = color
+        }
         if isEditing, let window = scrollView.window, window.firstResponder !== textView {
             DispatchQueue.main.async {
                 guard window.firstResponder !== textView else { return }
@@ -112,13 +124,17 @@ struct PromptTextView: NSViewRepresentable {
         }
 
         /// Return submits; Shift-Return and Option-Return insert a line (issue 7).
-        /// Tab and Shift-Tab move the focus, as the field did; Escape does
-        /// nothing, as before (no completion list).
+        /// With `returnSubmits` off, Return inserts a line too. Command-Return
+        /// submits. Tab and Shift-Tab move the focus, as the field did; Escape
+        /// runs `onCancel`, or does nothing (no completion list).
         func textView(_ textView: NSTextView, doCommandBy selector: Selector) -> Bool {
             switch selector {
             // Shift-Return also arrives as `insertNewline:`; it inserts a line.
-            case #selector(NSResponder.insertNewline(_:))
-            where NSApp.currentEvent?.modifierFlags.contains(.shift) != true:
+            case #selector(NSResponder.insertNewline(_:)):
+                let flags = NSApp.currentEvent?.modifierFlags ?? []
+                guard flags.contains(.command) || (parent.returnSubmits && !flags.contains(.shift)) else {
+                    return false
+                }
                 parent.onSubmit()
                 return true
             case #selector(NSResponder.insertTab(_:)):
@@ -128,6 +144,7 @@ struct PromptTextView: NSViewRepresentable {
                 textView.window?.selectPreviousKeyView(nil)
                 return true
             case #selector(NSResponder.cancelOperation(_:)), #selector(NSResponder.complete(_:)):
+                parent.onCancel?()
                 return true
             default:
                 return false

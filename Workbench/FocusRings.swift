@@ -61,10 +61,20 @@ private struct FocusRing<S: InsettableShape>: View {
     @Environment(\.showsFocusRings) private var showsFocusRings
 
     var body: some View {
+        FocusRingStroke(shape: shape, isShown: isFocused && showsFocusRings)
+    }
+}
+
+/// Workbench's focus ring: `Theme.Focus.outset` wide, outside `shape`.
+struct FocusRingStroke<S: InsettableShape>: View {
+    let shape: S
+    let isShown: Bool
+
+    var body: some View {
         shape
             .inset(by: -Theme.Focus.outset / 2)
             .stroke(Theme.Palette.focusRing, lineWidth: Theme.Focus.outset)
-            .opacity(isFocused && showsFocusRings ? 1 : 0)
+            .opacity(isShown ? 1 : 0)
             .allowsHitTesting(false)
     }
 }

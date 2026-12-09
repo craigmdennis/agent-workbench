@@ -74,6 +74,8 @@ struct AppInitialState {
     var scheduledSignals: [ScheduledSignal] = []  // N1 to N4 fixtures
     var scheduledNotifications: [AgentNotification] = []  // N3 fixture: a tab gone after a relaunch
     var worktreeSkips: [WorktreeMigration.Skip] = []  // worktrees the launch left in their old folder
+    var sidebarVisible = true  // feedback F2 fixture: the sidebar hidden
+    var feedback: FeedbackDraft? = nil  // feedback F3 to F7 fixtures: the sheet open
     var checkoutStates: [String: CheckoutState] = [:]  // W1 to W6 fixtures: checkouts that git does not read
 
     static func fromPersistence() -> AppInitialState {
@@ -138,7 +140,9 @@ final class AppModel: GhosttyRuntimeDelegate {
     var duplicateAlert: DuplicateAlert?
     var isPresentingPicker = false
     /// Whether the projects sidebar shows.
-    var sidebarVisible = true
+    var sidebarVisible: Bool
+    /// The Feedback sheet's opening text while the sheet shows (feedback S3 to S7).
+    var feedbackDraft: FeedbackDraft?
     /// Command-Shift-E: the projects list takes keyboard focus when it next can.
     var sidebarFocusRequested = false
     /// Tab from the sidebar's last control: the first tab takes keyboard focus (rule 7).
@@ -226,6 +230,7 @@ final class AppModel: GhosttyRuntimeDelegate {
     private let presentPickerOnStart: Bool
     private let duplicateOnStart: DuplicateAlert?
     private let closeAlertOnStart: UUID?
+    private let feedbackOnStart: FeedbackDraft?
     private let renameOnStart: UUID?
     private let persistsStore: Bool
     private let removesMergedWork: Bool
@@ -242,6 +247,8 @@ final class AppModel: GhosttyRuntimeDelegate {
         self.presentPickerOnStart = initial.presentPicker
         self.duplicateOnStart = initial.duplicateToPresent
         self.closeAlertOnStart = initial.closeAlertTab
+        self.sidebarVisible = initial.sidebarVisible
+        self.feedbackOnStart = initial.feedback
         self.renameOnStart = initial.renamingTab
         self.persistsStore = initial.persistsStore
         self.removesMergedWork = initial.removesMergedWork
@@ -304,6 +311,9 @@ final class AppModel: GhosttyRuntimeDelegate {
         }
         if let id = closeAlertOnStart {
             DispatchQueue.main.async { [weak self] in self?.presentCloseAlert(tabID: id) }
+        }
+        if let draft = feedbackOnStart {
+            DispatchQueue.main.async { [weak self] in self?.feedbackDraft = draft }
         }
         renamingTabID = renameOnStart
         #if DEBUG
@@ -507,6 +517,12 @@ final class AppModel: GhosttyRuntimeDelegate {
     func toggleSidebar() {
         let motion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? nil : Theme.Motion.sidebar
         withAnimation(motion) { sidebarVisible.toggle() }
+    }
+
+    /// The sidebar's Feedback button and Help > Send Feedback…: opens the
+    /// Feedback sheet empty, with Bug selected (feedback S3).
+    func presentFeedback() {
+        if feedbackDraft == nil { feedbackDraft = FeedbackDraft() }
     }
 
     /// Whether any sidebar shows. The folder panel and the folding header join

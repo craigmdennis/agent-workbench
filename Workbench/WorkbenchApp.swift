@@ -136,6 +136,12 @@ struct WorkbenchApp: App {
                 .disabled(model.store.selectedProject == nil)
             }
 
+            // Rule 7: the sidebar's Feedback button, also with the sidebar hidden.
+            CommandGroup(after: .help) {
+                Button(L10n.sendFeedbackMenu, action: model.presentFeedback)
+                    .disabled(model.feedbackDraft != nil)
+            }
+
             // The system Edit menu stays whole (rule 11): its items go to the
             // first responder, a text field or the terminal (`TerminalSurface`).
             // Find, Spelling and Grammar, Substitutions, Transformations and Speech.

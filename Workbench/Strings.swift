@@ -381,6 +381,33 @@ enum L10n {
         }
     }
 
+    // MARK: - Feedback (S1 to S7)
+
+    static let feedbackButton = String(localized: "feedbackButton")
+    static let sendFeedbackMenu = String(localized: "sendFeedbackMenu")
+    static let feedbackSheetTitle = String(localized: "feedbackSheetTitle")
+    static let feedbackTypeLabel = String(localized: "feedbackTypeLabel")
+    static let feedbackBug = String(localized: "feedbackBug")
+    static let feedbackFeatureRequest = String(localized: "feedbackFeatureRequest")
+    static let feedbackOther = String(localized: "feedbackOther")
+    static let feedbackTitleLabel = String(localized: "feedbackTitleLabel")
+    static let feedbackTitlePlaceholder = String(localized: "feedbackTitlePlaceholder")
+    static let feedbackDescriptionLabel = String(localized: "feedbackDescriptionLabel")
+    static let feedbackBugPlaceholder = String(localized: "feedbackBugPlaceholder")
+    static let feedbackFeaturePlaceholder = String(localized: "feedbackFeaturePlaceholder")
+    static let feedbackOtherPlaceholder = String(localized: "feedbackOtherPlaceholder")
+    static let feedbackContinue = String(localized: "feedbackContinue")
+    static let feedbackOpenFailed = String(localized: "feedbackOpenFailed")
+    static let feedbackTooLong = String(localized: "feedbackTooLong")
+
+    static func feedbackDetails(_ details: AppDetails) -> String {
+        format("feedbackDetails", details.version, details.build, details.macOS)
+    }
+
+    static func feedbackSentFrom(_ details: AppDetails) -> String {
+        format("feedbackSentFrom", details.version, details.build, details.macOS)
+    }
+
     // MARK: - Updates
 
     static let updateErrorNoDMG = String(localized: "updateErrorNoDMG")

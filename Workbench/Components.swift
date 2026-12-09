@@ -662,3 +662,119 @@ extension TabAgent {
         }
     }
 }
+
+/// Concept `textarea.prompt`: a box in the panel colour with a hairline
+/// border, several lines tall, the placeholder at its top left, and an accent
+/// border while it is edited. The whole box inside the border is the text view
+/// (rule 11, decision 80). The new-work tab's prompt, and, in the text field
+/// style, the Feedback sheet's description.
+struct PromptField: View {
+    @Binding var text: String
+    @Binding var isEditing: Bool
+    let accessibilityLabel: String
+    let placeholder: String
+    /// False: Return adds a line, and Command-Return runs `onSubmit`.
+    var returnSubmits = true
+    var onCancel: (() -> Void)?
+    var style = PromptFieldStyle.prompt
+    let onSubmit: () -> Void
+
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: style.cornerRadius) }
+
+    var body: some View {
+        PromptTextView(
+            text: $text,
+            isEditing: $isEditing,
+            accessibilityLabel: accessibilityLabel,
+            placeholder: placeholder,
+            onSubmit: onSubmit,
+            returnSubmits: returnSubmits,
+            onCancel: onCancel,
+            font: style.nsFont,
+            inset: NSSize(width: style.inset.leading, height: style.inset.top),
+            textColor: style.textColor
+        )
+        .overlay(alignment: .topLeading) {
+            if text.isEmpty {
+                Text(placeholder)
+                    .font(style.font)
+                    .foregroundStyle(style.placeholderColor)
+                    .padding(style.inset)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .clipShape(shape)
+        .background { background }
+        .overlay { border }
+        .keepsEditingOnClick()
+        // The first line's baseline, so a label beside the box lines up with the text.
+        .alignmentGuide(.firstTextBaseline) { _ in style.inset.top + style.nsFont.ascender }
+    }
+
+    @ViewBuilder private var background: some View {
+        switch style {
+        case .prompt: shape.fill(Theme.Palette.panel)
+        case .textField: TextFieldBezel()
+        }
+    }
+
+    @ViewBuilder private var border: some View {
+        switch style {
+        // The accent border shows the focus; there is no focus ring.
+        case .prompt:
+            shape.strokeBorder(
+                isEditing ? AnyShapeStyle(Theme.Palette.accent) : AnyShapeStyle(Theme.Palette.line),
+                lineWidth: Theme.Spacing.hairline
+            )
+        // The focus ring shows while it edits, as on the system text field.
+        case .textField:
+            FocusRingStroke(shape: shape, isShown: isEditing)
+        }
+    }
+}
+
+/// How a `PromptField` looks: the new-work prompt's box (concept
+/// `textarea.prompt`), or a system text field's look, so that it matches the
+/// text fields beside it (the Feedback sheet's description).
+enum PromptFieldStyle {
+    case prompt, textField
+
+    var nsFont: NSFont {
+        NSFont.systemFont(ofSize: self == .prompt ? Theme.Typography.promptSize : Theme.Typography.textFieldSize)
+    }
+
+    var font: Font { self == .prompt ? Theme.Typography.prompt : Theme.Typography.textField }
+    var inset: EdgeInsets { self == .prompt ? Theme.Spacing.prompt : Theme.Spacing.textField }
+    var cornerRadius: CGFloat { self == .prompt ? Theme.Radius.field : Theme.Radius.textField }
+    /// Nil: the window's text colour, from the terminal's.
+    var textColor: NSColor? { self == .prompt ? nil : Theme.Palette.textFieldText }
+
+    var placeholderColor: AnyShapeStyle {
+        self == .prompt ? AnyShapeStyle(Theme.Palette.muted) : AnyShapeStyle(Theme.Palette.textFieldPlaceholder)
+    }
+}
+
+/// A system text field's bezel, drawn by AppKit at any height, behind a text
+/// view that takes the typing: the same background and border as the text
+/// fields beside it, in light and dark.
+private struct TextFieldBezel: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSTextField {
+        let field = NSTextField(string: "")
+        field.isEditable = false
+        field.isSelectable = false
+        field.refusesFirstResponder = true
+        field.isBezeled = true
+        field.bezelStyle = .squareBezel
+        field.setAccessibilityElement(false)
+        return field
+    }
+
+    func updateNSView(_ field: NSTextField, context: Context) {}
+
+    /// The size it is given, not the field's one-line height.
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSTextField, context: Context) -> CGSize? {
+        proposal.replacingUnspecifiedDimensions()
+    }
+}

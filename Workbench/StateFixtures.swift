@@ -10,6 +10,7 @@ enum Fixture: String, CaseIterable {
     case c1, c2, c3, c4, c5, c8, c9, c10, c11
     case a1, a2, a3, a4, a5, a6, n1, n2, n3, n4, e1
     case m1
+    case f1, f2, f3, f4, f5, f6, f7
 
     static func fromLaunchArguments() -> Fixture? {
         guard let state = UserDefaults.standard.string(forKey: "state") else { return nil }
@@ -381,6 +382,13 @@ enum FixtureFactory {
                 sessions: ClaudeSessions(root: fixtureSessionsRoot)
             )
 
+        // MARK: Feedback (the project's S1 to S7)
+
+        case .f1, .f2, .f3, .f4, .f5, .f6, .f7:
+            initial.store = store(project(repo))
+            initial.sidebarVisible = fixture != .f2
+            initial.feedback = feedbackDraft(for: fixture)
+
         case .e1:
             // A socket path longer than macOS allows, so the socket cannot start.
             initial.hookSocketPath =
@@ -389,6 +397,28 @@ enum FixtureFactory {
             initial.store = store(project(repo, tabs: [tab]))
         }
         return initial
+    }
+
+    // MARK: - Feedback
+
+    /// F3 empty; F4 and F5 filled in (select Continue on GitHub for S5); F6
+    /// after macOS did not open the link; F7 too long for the link.
+    private static func feedbackDraft(for fixture: Fixture) -> FeedbackDraft? {
+        var draft = FeedbackDraft()
+        switch fixture {
+        case .f3: return draft
+        case .f4, .f5, .f6, .f7: break
+        default: return nil
+        }
+        draft.title = "Tab bar flickers while dragging a tab"
+        draft.description =
+            "1. Open two tabs.\n2. Drag the second tab over the first.\n\nThe tab bar flickers. I expected the tabs to slide aside."
+        draft.openFailed = fixture == .f6
+        if fixture == .f7 {
+            draft.description +=
+                "\n\n" + String(repeating: "The tab bar flickers again when the tab passes the sidebar. ", count: 120)
+        }
+        return draft
     }
 
     // MARK: - Agent status
