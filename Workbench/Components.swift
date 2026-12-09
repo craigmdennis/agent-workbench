@@ -371,14 +371,17 @@ struct Hint: View {
 struct OutlinedButtonStyle: ButtonStyle {
     enum Size { case regular, small }
     var size = Size.regular
+    /// A dashed outline with no fill, even when pressed, so the background behind it shows: the Add button after the launch buttons.
+    var dashed = false
 
     func makeBody(configuration: Configuration) -> some View {
-        OutlinedBody(configuration: configuration, size: size)
+        OutlinedBody(configuration: configuration, size: size, dashed: dashed)
     }
 
     private struct OutlinedBody: View {
         let configuration: ButtonStyleConfiguration
         let size: Size
+        let dashed: Bool
         @State private var hovering = false
         @Environment(\.isEnabled) private var isEnabled
 
@@ -391,14 +394,16 @@ struct OutlinedButtonStyle: ButtonStyle {
                 .font(size == .small ? Theme.Typography.small : Theme.Typography.emphasis)
                 .foregroundStyle(Theme.Palette.text)
                 .padding(size == .small ? Theme.Spacing.smallButton : Theme.Spacing.button)
-                .background(shape.fill(Theme.Palette.panel))
-                .background(shape.fill(Theme.Palette.text.opacity(configuration.isPressed ? Theme.Fill.pressed : 0)))
+                .background(shape.fill(Theme.Palette.panel.opacity(dashed ? 0 : 1)))
+                .background(
+                    shape.fill(Theme.Palette.text.opacity(configuration.isPressed && !dashed ? Theme.Fill.pressed : 0))
+                )
                 .overlay(
                     shape.strokeBorder(
                         hovering && isEnabled
                             ? AnyShapeStyle(Theme.Palette.accent)
                             : AnyShapeStyle(Theme.Palette.line),
-                        lineWidth: Theme.Spacing.hairline
+                        style: StrokeStyle(lineWidth: Theme.Spacing.hairline, dash: dashed ? [4, 3] : [])
                     )
                 )
                 .contentShape(shape)
@@ -563,6 +568,38 @@ struct AgentLabel: View {
                         : AnyShapeStyle(Theme.Palette.text)
                 )
             Text(title)
+        }
+    }
+}
+
+/// A launch button's label. Claude and Terminal draw `AgentLabel`. A custom
+/// agent draws its brand's logo, or the `terminal` symbol for a command with no logo.
+/// The logos are the one exception to rule 8 (SF Symbols only), approved on 2026-12-09.
+struct LauncherLabel: View {
+    let launcher: Launcher
+    let title: String
+    /// The logo's side: the text's cap height plus room, as an SF Symbol at this size draws.
+    @ScaledMetric(relativeTo: .body) private var logoSize: CGFloat = 14
+
+    var body: some View {
+        switch launcher {
+        case .claude: AgentLabel(agent: .claude, title: title)
+        case .terminal: AgentLabel(agent: .terminal, title: title)
+        case .custom:
+            HStack(spacing: Theme.Spacing.iconGap) {
+                if let brand = launcher.brand {
+                    Image(brand.logo)
+                        .renderingMode(.template)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: logoSize, height: logoSize)
+                        .accessibilityHidden(true)
+                } else {
+                    Icon(.terminal)
+                }
+                Text(title)
+            }
+            .foregroundStyle(Theme.Palette.text)
         }
     }
 }

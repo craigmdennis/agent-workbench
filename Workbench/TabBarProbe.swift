@@ -289,7 +289,7 @@ extension AppModel {
         }
         model.drafts[tab.id, default: NewWorkDraft()].createWorktree = false
         model.drafts[tab.id, default: NewWorkDraft()].prompt = ""
-        model.launch(tabID: tab.id, agent: .claude)
+        model.launch(tabID: tab.id, launcher: .claude)
         var out = "== REAL CLAUDE\n  launched: \(state())\n"
         for _ in 0..<40 where model.surfaces[tab.id] == nil { try? await Task.sleep(for: .milliseconds(250)) }
         try? await Task.sleep(for: .seconds(10))

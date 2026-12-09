@@ -373,9 +373,6 @@ struct NewWorkTabView: View {
     let model: AppModel
     @State private var promptEditing = false
 
-    /// The launch buttons in order. Return in the prompt starts the first.
-    private static let agents: [TabAgent] = [.claude, .terminal]
-
     private var isGit: Bool { model.isRepository(project) }
     /// A repository with no commits has no branch for a worktree to start from.
     private var canCreateWorktree: Bool { model.canCreateWorktree(project) }
@@ -396,17 +393,15 @@ struct NewWorkTabView: View {
         PanelScrollView(alignment: .topLeading) {
             VStack(alignment: .leading, spacing: Theme.Spacing.section) {
                 PromptField(text: promptBinding, isEditing: $promptEditing) {
-                    model.launch(tabID: tab.id, agent: Self.agents[0])
+                    model.launch(tabID: tab.id, launcher: model.store.launchers.first ?? .terminal)
                 }
                 .probeFrame("prompt")
 
                 location
 
-                // Claude comes first; Return in the prompt starts it, and its
-                // button shows the Return key (issues 6 and 7).
-                HStack(spacing: Theme.Spacing.m) {
-                    ForEach(Self.agents, id: \.self) { launchButton($0) }
-                }
+                // Return in the prompt starts the first button, which shows
+                // the Return key (issues 6 and 7). The user sets the order by dragging.
+                LaunchButtons(model: model, tabID: tab.id, tooltip: tooltip(for:))
 
                 status
 
@@ -455,30 +450,32 @@ struct NewWorkTabView: View {
         }
     }
 
-    private func launchButton(_ agent: TabAgent) -> some View {
-        FocusableButton(focusShape: RoundedRectangle(cornerRadius: Theme.Radius.button)) {
-            model.launch(tabID: tab.id, agent: agent)
-        } label: {
-            HStack(spacing: Theme.Spacing.iconGap) {
-                AgentLabel(agent: agent, title: agent.displayName)
-                if agent == Self.agents[0] {
-                    Icon(.returnKey, scale: .small).foregroundStyle(Theme.Palette.muted)
-                }
-            }
-        }
-        .buttonStyle(OutlinedButtonStyle())
-        .help(tooltip(for: agent))
-        .accessibilityLabel(agent == .terminal ? L10n.startTerminalLabel : L10n.startClaudeLabel)
+    private func tooltip(for launcher: Launcher) -> String {
+        Self.tooltip(
+            for: launcher,
+            isGit: isGit,
+            canCreateWorktree: canCreateWorktree,
+            createWorktree: draft.createWorktree
+        )
     }
 
-    private func tooltip(for agent: TabAgent) -> String {
-        switch (agent, isGit ? (canCreateWorktree && draft.createWorktree ? 0 : 1) : 2) {
-        case (.terminal, 0): L10n.tipTerminalWorktree
-        case (.claude, 0): L10n.tipClaudeWorktree
-        case (.terminal, 1): L10n.tipTerminalMain
-        case (.claude, 1): L10n.tipClaudeMain
-        case (.terminal, _): L10n.tipTerminalFolder
-        case (.claude, _): L10n.tipClaudeFolder
+    /// A launch button's tooltip: where it starts the work. A repository with
+    /// no commit gets no worktree, so its tooltips name the main checkout (1ec1c94).
+    static func tooltip(for launcher: Launcher, isGit: Bool, canCreateWorktree: Bool, createWorktree: Bool) -> String {
+        let place = isGit ? (canCreateWorktree && createWorktree ? 0 : 1) : 2
+        switch (launcher, place) {
+        case (.terminal, 0): return L10n.tipTerminalWorktree
+        case (.claude, 0): return L10n.tipClaudeWorktree
+        case (.terminal, 1): return L10n.tipTerminalMain
+        case (.claude, 1): return L10n.tipClaudeMain
+        case (.terminal, _): return L10n.tipTerminalFolder
+        case (.claude, _): return L10n.tipClaudeFolder
+        case (.custom(let line), _):
+            let name = launcher.displayName
+            let tip =
+                place == 0
+                ? L10n.tipAgentWorktree(name) : place == 1 ? L10n.tipAgentMain(name) : L10n.tipAgentFolder(name)
+            return "\(tip)\n\(line)"
         }
     }
 
