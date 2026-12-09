@@ -45,22 +45,22 @@
         }
       }
     },
+    "agentFilesRequestThenTask" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Before you start my task: this checkout is on %1$@, %2$@, and has %3$@. Deal with these files first. List each file, propose what to do with it, and wait for my answer. Do not start, plan or research my task until the files are dealt with. When they are, start this task: %4$@"
+          }
+        }
+      }
+    },
     "agentTerminal" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Terminal"
-          }
-        }
-      }
-    },
-    "agentThen" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Then: %@"
           }
         }
       }

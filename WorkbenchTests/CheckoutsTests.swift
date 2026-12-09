@@ -143,9 +143,10 @@ final class CheckoutsTests: XCTestCase {
     func testAgentStartsWithTheMainCheckoutsFiles() throws {
         let off = state(branch: "perf/homepod-latency", count: 2, merged: nil, path: "/Users/test/Projects/AirBeam")
         XCTAssertEqual(CheckoutWarningText.agentPrompt("fix the bug", main: off, createsWorktree: false, remote: "origin"),
-                       "Before you start: this checkout is on perf/homepod-latency, a branch other than the default branch (origin/main), "
-                       + "and has 2 uncommitted files. List each file and propose what to do with it, and wait for my answer before "
-                       + "you change anything. Then: fix the bug")
+                       "Before you start my task: this checkout is on perf/homepod-latency, a branch other than the default branch "
+                       + "(origin/main), and has 2 uncommitted files. Deal with these files first. List each file, propose what to do "
+                       + "with it, and wait for my answer. Do not start, plan or research my task until the files are dealt with. "
+                       + "When they are, start this task: fix the bug")
         XCTAssertTrue(CheckoutWarningText.agentPrompt("", main: off, createsWorktree: false, remote: "origin").hasPrefix("Before you start:"))
         XCTAssertTrue(CheckoutWarningText.agentPrompt("x", main: state(count: 2), createsWorktree: false, remote: "origin")
             .contains("a branch that pull request #22 merged"))

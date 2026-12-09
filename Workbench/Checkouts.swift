@@ -261,7 +261,8 @@ struct CheckoutWarningText: Equatable, Sendable {
             return L10n.agentWorktreeNote(folder: folder, files: files, branch: branch) + " " + prompt
         }
         let which = state.merged.map { L10n.branchMergedForAgent($0.number) } ?? L10n.branchOther("\(remote)/\(base)")
-        let request = L10n.agentFilesRequest(branch: branch, which: which, files: files)
-        return prompt.isEmpty ? request : request + " " + L10n.agentThen(prompt)
+        return prompt.isEmpty
+            ? L10n.agentFilesRequest(branch: branch, which: which, files: files)
+            : L10n.agentFilesRequest(branch: branch, which: which, files: files, task: prompt)
     }
 }

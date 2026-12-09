@@ -338,7 +338,9 @@ extension L10n {
     static func agentFilesRequest(branch: String, which: String, files: String) -> String {
         format("agentFilesRequest", branch, which, files)
     }
-    static func agentThen(_ prompt: String) -> String { format("agentThen", prompt) }
+    static func agentFilesRequest(branch: String, which: String, files: String, task: String) -> String {
+        format("agentFilesRequestThenTask", branch, which, files, task)
+    }
     static func agentWorktreeNote(folder: String, files: String, branch: String) -> String {
         format("agentWorktreeNote", folder, files, branch)
     }
