@@ -19,6 +19,14 @@ enum LaunchProgress: Equatable {
     case starting(agent: String)
 }
 
+/// What the Add modal's check found.
+enum AddLauncherResult: Equatable {
+    case added
+    case notFound(String)  // the command name
+    case invalid
+    case duplicate
+}
+
 /// The prompt and checkbox of a new-work tab, kept while the user switches tabs.
 struct NewWorkDraft: Equatable {
     var prompt = ""
@@ -199,6 +207,9 @@ final class AppModel: GhosttyRuntimeDelegate {
     @ObservationIgnored private var commandLines: [UUID: String] = [:]
     /// A starting agent's prompt, which its shell holds in `WorkNaming.promptVariable`.
     @ObservationIgnored private var launchPrompts: [UUID: String] = [:]
+    /// A starting custom agent's command line, for its progress and S15. The tab
+    /// itself is a Terminal tab, so a relaunch starts its shell (decision: custom agents).
+    @ObservationIgnored private var customCommands: [UUID: String] = [:]
     private let presetPhases: [UUID: TabPhase]
     private let presentPickerOnStart: Bool
     private let duplicateOnStart: DuplicateAlert?
@@ -531,7 +542,7 @@ final class AppModel: GhosttyRuntimeDelegate {
 
     /// Starts the new-work tab's work: names it, creates the worktree when
     /// asked, then starts the terminal in the folder.
-    func launch(tabID: UUID, agent: TabAgent) {
+    func launch(tabID: UUID, launcher: Launcher) {
         guard let project = store.project(containingTab: tabID),
             let tab = store.tab(tabID), phase(of: tab) == .newWork
         else { return }
@@ -545,10 +556,18 @@ final class AppModel: GhosttyRuntimeDelegate {
         let used = Set(project.tabs.filter { $0.id != tabID }.map(\.name))
 
         launchErrors[tabID] = nil
+        // A custom agent's tab is a Terminal tab, so the release build reads the store.
+        let agent: TabAgent = launcher == .claude ? .claude : .terminal
         // Claude starts with a session ID Workbench chooses, so Resume knows it.
         let sessionID = agent == .claude ? UUID().uuidString.lowercased() : nil
-        commandLines[tabID] = agent.command.map {
-            WorkNaming.commandLine(command: $0, prompt: prompt, sessionID: sessionID)
+        if case .custom(let line) = launcher {
+            customCommands[tabID] = line
+            commandLines[tabID] = WorkNaming.customLine(command: line)
+        } else {
+            customCommands[tabID] = nil
+            commandLines[tabID] = agent.command.map {
+                WorkNaming.commandLine(command: $0, prompt: prompt, sessionID: sessionID)
+            }
         }
         launchPrompts[tabID] = prompt
         store.updateTab(tabID) {
@@ -558,7 +577,7 @@ final class AppModel: GhosttyRuntimeDelegate {
         tabPhases[tabID] = .launching(
             useWorktree
                 ? .worktree(remote: Git.remote)
-                : .starting(agent: agent.displayName)
+                : .starting(agent: launcher.displayName)
         )
 
         Task { [weak self] in
@@ -633,11 +652,14 @@ final class AppModel: GhosttyRuntimeDelegate {
     /// shell finds the command (S15), then types the command into the login shell.
     private func startAgent(tabID: UUID) {
         guard let tab = store.tab(tabID) else { return }
-        guard let command = tab.agent.command else {
+        let custom = customCommands[tabID]
+        guard let command = custom.flatMap(Launcher.commandName(in:)) ?? tab.agent.command else {
             startSurface(for: tab)
             return
         }
-        tabPhases[tabID] = .launching(.starting(agent: tab.agent.displayName))
+        tabPhases[tabID] = .launching(
+            .starting(agent: custom.map { Launcher.custom($0).displayName } ?? tab.agent.displayName)
+        )
         let line = commandLines[tabID] ?? WorkNaming.commandLine(command: command, prompt: "")
         Task { [weak self] in
             let availability = await Task.detached { AgentCommand.check(command) }.value
@@ -666,10 +688,51 @@ final class AppModel: GhosttyRuntimeDelegate {
         }
         drafts[tab.id] = NewWorkDraft(prompt: request.text, createWorktree: true)
         agentOpenedTabs.insert(tab.id)
-        launch(tabID: tab.id, agent: .claude)
+        launch(tabID: tab.id, launcher: .claude)
         store.selectedProjectID = project.id
         select(tabID: tab.id)
         return nil
+    }
+
+    // MARK: - Launch buttons
+
+    /// Adds a launch button for `command` once the user's login shell finds it.
+    /// Exactly `claude` brings back the built-in Claude button.
+    func addLauncher(command: String) async -> AddLauncherResult {
+        let line = command.trimmingCharacters(in: .whitespacesAndNewlines)
+        let launcher: Launcher = line == "claude" ? .claude : .custom(line)
+        guard !store.launchers.contains(launcher) else { return .duplicate }
+        guard let name = Launcher.commandName(in: line) else { return .invalid }
+        // A check that timed out adds nothing: the button would start a command the shell may not have.
+        guard await Task.detached(operation: { AgentCommand.check(name) }).value == .found else {
+            return .notFound(name)
+        }
+        guard store.addLauncher(launcher) else { return .duplicate }
+        persist()
+        return .added
+    }
+
+    /// The installed agents the Add modal offers, from one login-shell call.
+    func installedAgentSuggestions() async -> [Launcher] {
+        let names = ["claude"] + AgentBrand.all.map(\.command)
+        let installed = await Task.detached { AgentCommand.installed(names) }.value
+        return AgentBrand.suggestions(installed: installed, current: store.launchers)
+    }
+
+    /// An agent the shell just found: added with no second check.
+    func addInstalled(_ launcher: Launcher) {
+        guard store.addLauncher(launcher) else { return }
+        persist()
+    }
+
+    func removeLauncher(_ launcher: Launcher) {
+        store.removeLauncher(launcher)
+        persist()
+    }
+
+    func moveLauncher(_ launcher: Launcher, to index: Int) {
+        store.moveLauncher(launcher, to: index)
+        persist()
     }
 
     /// S15 "Try Again": the same command with the same prompt.
@@ -818,6 +881,7 @@ final class AppModel: GhosttyRuntimeDelegate {
         fetchWarnings.removeValue(forKey: tabID)
         commandLines.removeValue(forKey: tabID)
         launchPrompts.removeValue(forKey: tabID)
+        customCommands.removeValue(forKey: tabID)
         resumeOffers.removeValue(forKey: tabID)
         unnamedTabs.removeValue(forKey: tabID)
         store.closeTab(tabID)
@@ -889,6 +953,7 @@ final class AppModel: GhosttyRuntimeDelegate {
             fetchWarnings.removeValue(forKey: tab.id)
             commandLines.removeValue(forKey: tab.id)
             launchPrompts.removeValue(forKey: tab.id)
+            customCommands.removeValue(forKey: tab.id)
             resumeOffers.removeValue(forKey: tab.id)
         }
         store.removeProject(id: id)
@@ -1016,6 +1081,7 @@ final class AppModel: GhosttyRuntimeDelegate {
         }
         commandLines[tabID] = line
         launchPrompts[tabID] = nil
+        customCommands[tabID] = nil
         persist()
         startAgent(tabID: tabID)
         refreshClosedWork(of: project.id)

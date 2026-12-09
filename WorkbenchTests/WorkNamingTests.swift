@@ -104,6 +104,40 @@ final class WorkNamingTests: XCTestCase {
         XCTAssertEqual(String(decoding: output, as: UTF8.self), prompt)
     }
 
+    /// A custom agent's line: the prompt moves to a shell-only variable, and
+    /// `WORKBENCH_PROMPT` is gone before any command of the line runs.
+    func testCustomLine() {
+        XCTAssertEqual(
+            WorkNaming.customLine(command: #"opencode --prompt "$WORKBENCH_PROMPT""#, shell: "/bin/zsh"),
+            #"workbench_prompt=$WORKBENCH_PROMPT; unset WORKBENCH_PROMPT; opencode --prompt "$workbench_prompt"; unset workbench_prompt"#
+                + "\n"
+        )
+        XCTAssertEqual(
+            WorkNaming.customLine(command: #"pi "${WORKBENCH_PROMPT}""#, shell: "/opt/homebrew/bin/fish"),
+            #"begin; set -l workbench_prompt $WORKBENCH_PROMPT; set -e WORKBENCH_PROMPT; pi "${workbench_prompt}"; end"#
+                + "\n"
+        )
+    }
+
+    /// A compound line gets the whole prompt, and no command of it has the variable in its environment.
+    func testCustomLineRunsInARealShell() throws {
+        let command = #"cd / && printf '%s|%s' "$WORKBENCH_PROMPT" "$(printenv WORKBENCH_PROMPT)""#
+        func run(prompt: String) throws -> String {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/bin/sh")
+            process.arguments = ["-c", WorkNaming.customLine(command: command, shell: "/bin/sh")]
+            process.environment = [WorkNaming.promptVariable: prompt, "PATH": "/usr/bin:/bin"]
+            let out = Pipe()
+            process.standardOutput = out
+            try process.run()
+            let output = out.fileHandleForReading.readDataToEndOfFile()
+            process.waitUntilExit()
+            return String(decoding: output, as: UTF8.self)
+        }
+        XCTAssertEqual(try run(prompt: #"it's "$HOME" ; done"#), #"it's "$HOME" ; done|"#)
+        XCTAssertEqual(try run(prompt: ""), "|")
+    }
+
     /// Issue 11: the tab title has no dashes; the worktree name keeps them.
     func testTitleHasNoDashes() {
         XCTAssertEqual(WorkNaming.title(for: "image-paste-fix-2"), "Image paste fix 2")

@@ -274,6 +274,8 @@ enum Theme {
         case add = "plus"
         case sidebar = "sidebar.left"
         case close = "xmark"
+        case copy = "doc.on.doc"
+        case copied = "checkmark"
         case delete = "trash"
         case rename = "pencil"
         case terminal
