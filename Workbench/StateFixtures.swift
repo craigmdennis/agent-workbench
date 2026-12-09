@@ -125,7 +125,10 @@ enum FixtureFactory {
             let tab = WorkTab()
             initial.store = store(project(repo, tabs: [tab]))
             initial.drafts[tab.id] = NewWorkDraft(prompt: "Add steer button")
-            initial.launchErrors[tab.id] = "fatal: '\(root.path)/alpha/.worktree/add-steer-button' already exists"
+            initial.drafts[tab.id]?.createWorktree = false
+            initial.launchErrors[tab.id] = GitFailure(
+                message: "fatal: '\(root.path)/alpha/.worktree/add-steer-button' already exists"
+            )
 
         case .s14:
             let unreachable = makeRepository("beta", origin: .unreachable)
