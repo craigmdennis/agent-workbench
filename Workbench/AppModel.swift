@@ -113,6 +113,9 @@ final class AppModel: GhosttyRuntimeDelegate {
     var tabPhases: [UUID: TabPhase] = [:]
     var drafts: [UUID: NewWorkDraft] = [:]
     var launchErrors: [UUID: String] = [:]
+    /// Tabs an agent's open-tab request opened. While one launches, it shows
+    /// only the progress, so its handoff text cannot be edited.
+    var agentOpenedTabs: Set<UUID> = []
     var fetchWarnings: [UUID: FetchWarning] = [:]
     var configErrors: [String] = []
     var renamingTabID: UUID?
@@ -536,7 +539,8 @@ final class AppModel: GhosttyRuntimeDelegate {
     private func finishLaunch(tabID: UUID, _ prepared: PreparedFolder) {
         switch prepared {
         case .failed(let failure):
-            // S13: back to the new-work tab, with the prompt kept.
+            // S13: back to the new-work tab, with the prompt kept, also for an agent's tab.
+            agentOpenedTabs.remove(tabID)
             store.updateTab(tabID) { $0.name = "" }
             launchErrors[tabID] = failure.message
             tabPhases[tabID] = .newWork
@@ -584,6 +588,7 @@ final class AppModel: GhosttyRuntimeDelegate {
             return "The tab that asked is no longer open in Workbench."
         }
         drafts[tab.id] = NewWorkDraft(prompt: request.text, createWorktree: true)
+        agentOpenedTabs.insert(tab.id)
         launch(tabID: tab.id, agent: .claude)
         store.selectedProjectID = project.id
         select(tabID: tab.id)
@@ -721,6 +726,7 @@ final class AppModel: GhosttyRuntimeDelegate {
         freeSurface(for: tabID)
         tabPhases.removeValue(forKey: tabID)
         drafts.removeValue(forKey: tabID)
+        agentOpenedTabs.remove(tabID)
         launchErrors.removeValue(forKey: tabID)
         fetchWarnings.removeValue(forKey: tabID)
         commandLines.removeValue(forKey: tabID)
@@ -791,6 +797,7 @@ final class AppModel: GhosttyRuntimeDelegate {
             freeSurface(for: tab.id)
             tabPhases.removeValue(forKey: tab.id)
             drafts.removeValue(forKey: tab.id)
+            agentOpenedTabs.remove(tab.id)
             launchErrors.removeValue(forKey: tab.id)
             fetchWarnings.removeValue(forKey: tab.id)
             commandLines.removeValue(forKey: tab.id)
