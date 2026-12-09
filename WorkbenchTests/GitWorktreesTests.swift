@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import Workbench
 
 final class GitWorktreesTests: XCTestCase {
@@ -56,22 +57,34 @@ final class GitWorktreesTests: XCTestCase {
         let repo = makeRepo()
         let elsewhere = root.appendingPathComponent("elsewhere", isDirectory: true)
         try FileManager.default.createDirectory(at: elsewhere, withIntermediateDirectories: true)
-        try FileManager.default.createSymbolicLink(at: repo.appendingPathComponent(".worktree"), withDestinationURL: elsewhere)
+        try FileManager.default.createSymbolicLink(
+            at: repo.appendingPathComponent(".worktree"),
+            withDestinationURL: elsewhere
+        )
 
-        guard case .failure = Git.createWorktree(name: "work", projectFolder: repo.path) else { return XCTFail("created through a link") }
-        guard case .failure = ClosedWork.addWorktree(branch: "main", root: repo.path) else { return XCTFail("added through a link") }
+        guard case .failure = Git.createWorktree(name: "work", projectFolder: repo.path) else {
+            return XCTFail("created through a link")
+        }
+        guard case .failure = ClosedWork.addWorktree(branch: "main", root: repo.path) else {
+            return XCTFail("added through a link")
+        }
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: elsewhere.path), [])
     }
 
     func testRefusesWorktreeFolderThatGitTracks() throws {
         let repo = makeRepo()
-        try FileManager.default.createDirectory(at: repo.appendingPathComponent(".worktree"), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(
+            at: repo.appendingPathComponent(".worktree"),
+            withIntermediateDirectories: true
+        )
         try "x".write(to: repo.appendingPathComponent(".worktree/file"), atomically: true, encoding: .utf8)
         git(["add", "."], in: repo)
         git(["commit", "-m", "tracked"], in: repo)
 
         XCTAssertNotNil(Git.worktreeFolderRefusal(in: repo.path))
-        guard case .failure = Git.createWorktree(name: "work", projectFolder: repo.path) else { return XCTFail("created in a tracked folder") }
+        guard case .failure = Git.createWorktree(name: "work", projectFolder: repo.path) else {
+            return XCTFail("created in a tracked folder")
+        }
     }
 
     func testExcludeWorktreeFolderAddsLineOnce() throws {
@@ -122,6 +135,27 @@ final class GitWorktreesTests: XCTestCase {
         XCTAssertEqual(Git.defaultBranch(in: repo.path), "master")
         git(["branch", "main"], in: repo)
         XCTAssertEqual(Git.defaultBranch(in: repo.path), "main")
+    }
+
+    func testHasCommitsIsFalseUntilTheFirstCommit() {
+        let repo = root.appendingPathComponent("fresh", isDirectory: true)
+        try? FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
+        git(["init", "-b", "main"], in: repo)
+        XCTAssertFalse(Git.hasCommits(in: repo.path))
+        git(["commit", "--allow-empty", "-m", "first"], in: repo)
+        XCTAssertTrue(Git.hasCommits(in: repo.path))
+    }
+
+    /// A worktree starts from a commit, and a new repository has none.
+    func testRepositoryWithNoCommitsFailsAsNoCommits() {
+        let repo = root.appendingPathComponent("empty", isDirectory: true)
+        try? FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
+        git(["init", "-b", "main"], in: repo)
+        guard case .failure(let failure) = Git.createWorktree(name: "fix-it", projectFolder: repo.path) else {
+            return XCTFail("expected a failure")
+        }
+        XCTAssertTrue(failure.noCommits)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: repo.appendingPathComponent(".worktree/fix-it").path))
     }
 
     func testFailureReturnsGitsMessage() throws {

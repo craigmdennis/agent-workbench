@@ -35,13 +35,15 @@ enum Git {
         environment["GIT_TERMINAL_PROMPT"] = "0"
         if environment["GIT_SSH_COMMAND"] == nil { environment["GIT_SSH_COMMAND"] = "ssh -o BatchMode=yes" }
         process.environment = environment
-        let out = Pipe(), err = Pipe()
+        let out = Pipe()
+        let err = Pipe()
         process.standardOutput = out
         process.standardError = err
         do { try process.run() } catch {
             return GitResult(status: -1, output: "", error: error.localizedDescription)
         }
-        let errBox = Box(), group = DispatchGroup()
+        let errBox = Box()
+        let group = DispatchGroup()
         group.enter()
         // A thread of its own: with many git calls blocking at once (Closed
         // work, the tests), a global-queue block could wait for a thread that
@@ -62,7 +64,8 @@ enum Git {
         return GitResult(
             status: process.terminationStatus,
             output: String(decoding: outData, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines),
-            error: String(decoding: errBox.data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines))
+            error: String(decoding: errBox.data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        )
     }
 
     /// The root of the repository that contains `folder` (S3): the folder itself
@@ -70,6 +73,11 @@ enum Git {
     static func repositoryRoot(of folder: String) -> String? {
         let result = run(["rev-parse", "--show-toplevel"], in: folder)
         return result.succeeded && !result.output.isEmpty ? result.output : nil
+    }
+
+    /// Whether the repository has a commit: a worktree needs one to start from.
+    static func hasCommits(in folder: String) -> Bool {
+        run(["rev-parse", "--verify", "--quiet", "HEAD^{commit}"], in: folder).succeeded
     }
 
     /// `folder` relative to `root`, with no leading slash; empty when they are the same folder.
@@ -116,7 +124,9 @@ enum Git {
         let exclude = info.appendingPathComponent("exclude")
         let line = "/\(WorkNaming.worktreeFolder)/"
         let existing = (try? String(contentsOf: exclude, encoding: .utf8)) ?? ""
-        if existing.split(separator: "\n").contains(where: { $0.trimmingCharacters(in: .whitespaces) == line }) { return true }
+        if existing.split(separator: "\n").contains(where: { $0.trimmingCharacters(in: .whitespaces) == line }) {
+            return true
+        }
         try? FileManager.default.createDirectory(at: info, withIntermediateDirectories: true)
         let text = existing + (existing.isEmpty || existing.hasSuffix("\n") ? "" : "\n") + line + "\n"
         return (try? text.write(to: exclude, atomically: true, encoding: .utf8)) != nil
@@ -154,6 +164,10 @@ enum Git {
                 warning = FetchWarning(remote: remote, defaultBranch: base)
             }
         }
+        // A new repository's branch has no commit yet, and git's "invalid reference" does not say so.
+        guard run(["rev-parse", "--verify", "--quiet", "\(start)^{commit}"], in: projectFolder).succeeded else {
+            return .failure(GitFailure(message: "", noCommits: true))
+        }
         let path = WorkNaming.worktreePath(repositoryRoot: projectFolder, name: name)
         excludeWorktreeFolder(in: projectFolder)
         // --no-track: the new branch must not pull from, or push to, the default branch.
@@ -166,6 +180,8 @@ enum Git {
 struct GitFailure: Error, Equatable, Sendable {
     /// git's message; empty when git returned none.
     let message: String
+    /// The repository has no commit for a worktree to start from.
+    var noCommits = false
 }
 
 /// Finds an agent's command the way the user's own shell does (S15).
@@ -179,8 +195,11 @@ enum AgentCommand {
     /// Whether the user's login shell finds `command`: it reads the PATH the
     /// user's profile sets (`claude` lives in `~/.local/bin`), and an alias or
     /// function counts as found, as it does when typed.
-    static func check(_ command: String, shell: String = ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh",
-                      timeout: TimeInterval = 10) -> Availability {
+    static func check(
+        _ command: String,
+        shell: String = ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh",
+        timeout: TimeInterval = 10
+    ) -> Availability {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: shell)
         process.arguments = ["-l", "-i", "-c", "command -v \(command)"]
@@ -190,7 +209,10 @@ enum AgentCommand {
         do { try process.run() } catch { return .missing }
         let timedOut = Box()
         DispatchQueue.global().asyncAfter(deadline: .now() + timeout) {
-            if process.isRunning { timedOut.value = true; process.terminate() }
+            if process.isRunning {
+                timedOut.value = true
+                process.terminate()
+            }
         }
         process.waitUntilExit()
         if timedOut.value { return .timedOut }

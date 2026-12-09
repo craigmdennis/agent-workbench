@@ -1,13 +1,18 @@
 import XCTest
+
 @testable import Workbench
 
 final class ShellEnvironmentTests: XCTestCase {
 
     func testHidesOnlyVariablesStartingWithClaude() {
-        let env = ["CLAUDECODE": "1", "CLAUDE_CODE_ENTRYPOINT": "cli", "PATH": "/bin",
-                   "MY_CLAUDE": "x", "claude_lower": "y"]
-        XCTAssertEqual(ShellEnvironment.hiddenVariableNames(in: env),
-                       ["CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT"])
+        let env = [
+            "CLAUDECODE": "1", "CLAUDE_CODE_ENTRYPOINT": "cli", "PATH": "/bin",
+            "MY_CLAUDE": "x", "claude_lower": "y",
+        ]
+        XCTAssertEqual(
+            ShellEnvironment.hiddenVariableNames(in: env),
+            ["CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT"]
+        )
     }
 
     func testNoClaudeVariablesHidesNothing() {
@@ -32,7 +37,9 @@ final class ShellEnvironmentTests: XCTestCase {
         let home = FileManager.default.temporaryDirectory
             .appendingPathComponent("FakeHome-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(
-            at: home.appendingPathComponent("Applications"), withIntermediateDirectories: true)
+            at: home.appendingPathComponent("Applications"),
+            withIntermediateDirectories: true
+        )
         defer { try? FileManager.default.removeItem(at: home) }
         func trusted(_ path: String) -> Bool {
             ShellEnvironment.isInstalledApplication(URL(fileURLWithPath: path), home: home)

@@ -5,7 +5,8 @@ enum WorkNaming {
     /// The first words of `prompt` as a slug, such as `add-steer-button`;
     /// nil when the prompt has no letter or digit a branch name can hold.
     static func slug(from prompt: String, maxWords: Int = 5, maxLength: Int = 40) -> String? {
-        let words = prompt
+        let words =
+            prompt
             .folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current)
             .lowercased()
             .split(whereSeparator: { !($0.isASCII && ($0.isLetter || $0.isNumber)) })
@@ -54,7 +55,9 @@ enum WorkNaming {
     /// `<repo parent>/<repo>-worktrees`: where Workbench 0.1 put worktrees,
     /// which `WorktreeMigration` empties.
     static func legacyWorktreeFolder(repositoryRoot: String) -> String {
-        let folder = repositoryRoot.hasSuffix("/") && repositoryRoot.count > 1 ? String(repositoryRoot.dropLast()) : repositoryRoot
+        let folder =
+            repositoryRoot.hasSuffix("/") && repositoryRoot.count > 1
+            ? String(repositoryRoot.dropLast()) : repositoryRoot
         let parent = (folder as NSString).deletingLastPathComponent
         let repo = (folder as NSString).lastPathComponent
         return (parent as NSString).appendingPathComponent("\(repo)-worktrees")
@@ -64,16 +67,27 @@ enum WorkNaming {
     /// session ID Workbench chose, when it chose one, and the prompt as its
     /// argument. The prompt itself is in the shell's `promptVariable`: a typed
     /// line over 1,024 bytes loses its end before the shell reads it (MAX_CANON).
-    /// The shell expands the argument first, so the agent and its tools get the
-    /// variable empty, and the shell unsets it when the agent exits.
+    /// zsh and bash expand the argument before the empty assignment, so the
+    /// agent and its tools get the variable empty, and unset it when the agent
+    /// exits. fish assigns first, so it copies the prompt into a variable local
+    /// to a block and erases `promptVariable` before the agent starts.
     /// The shell stays when the agent exits. The only agent with a command is
     /// Claude, which starts in auto mode (issue 5).
-    static func commandLine(command: String, prompt: String, sessionID: String? = nil) -> String {
+    static func commandLine(
+        command: String,
+        prompt: String,
+        sessionID: String? = nil,
+        shell: String = ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh"
+    ) -> String {
         let trimmed = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         let auto = "\(command) \(autoMode)"
         let start = sessionID.map { "\(auto) --session-id \($0)" } ?? auto
         let v = promptVariable
-        return trimmed.isEmpty ? "\(start)\n" : "\(v)= \(start) \"$\(v)\"; unset \(v)\n"
+        if trimmed.isEmpty { return "\(start)\n" }
+        if (shell as NSString).lastPathComponent == "fish" {
+            return "begin; set -l workbench_prompt $\(v); set -e \(v); \(start) \"$workbench_prompt\"; end\n"
+        }
+        return "\(v)= \(start) \"$\(v)\"; unset \(v)\n"
     }
 
     /// The line typed into the login shell to resume a Claude session. The

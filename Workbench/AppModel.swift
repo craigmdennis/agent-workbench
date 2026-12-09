@@ -1,21 +1,21 @@
-import Foundation
-import SwiftUI
 import AppKit
+import Foundation
 import GhosttyKit
+import SwiftUI
 
 /// What a tab shows, beyond the live terminal. A tab with a folder and no entry runs.
 enum TabPhase: Equatable {
-    case newWork                      // S1 to S4, S13
-    case launching(LaunchProgress)    // S5
-    case running                      // S6, S7
-    case exited                       // S12: shell ended, output stays, "Restart Shell" below
-    case missingFolder                // S17
-    case commandNotFound(String)      // S15: the command name
-    case failedToStart(String)        // the terminal could not start, with the error
+    case newWork  // S1 to S4, S13
+    case launching(LaunchProgress)  // S5
+    case running  // S6, S7
+    case exited  // S12: shell ended, output stays, "Restart Shell" below
+    case missingFolder  // S17
+    case commandNotFound(String)  // S15: the command name
+    case failedToStart(String)  // the terminal could not start, with the error
 }
 
 enum LaunchProgress: Equatable {
-    case worktree(remote: String)     // fetching and creating the worktree
+    case worktree(remote: String)  // fetching and creating the worktree
     case starting(agent: String)
 }
 
@@ -44,34 +44,36 @@ enum CloseRequest: Equatable {
 /// from a `-state` fixture).
 struct AppInitialState {
     var store: ProjectStore
-    var configErrors: [String] = []                    // fixtures: the Ghostty messages to show
-    var commands: [UUID: String] = [:]                 // per-tab command override (fixtures)
-    var phases: [UUID: TabPhase] = [:]                 // per-tab phase (fixtures)
-    var launchErrors: [UUID: String] = [:]             // S13 fixtures
-    var fetchWarnings: [UUID: FetchWarning] = [:]      // S14 fixtures
-    var drafts: [UUID: NewWorkDraft] = [:]             // S2 to S4 fixtures
-    var closeAlertTab: UUID? = nil                     // S11 fixture
-    var renamingTab: UUID? = nil                       // S10 fixture
+    var configErrors: [String] = []  // fixtures: the Ghostty messages to show
+    var commands: [UUID: String] = [:]  // per-tab command override (fixtures)
+    var phases: [UUID: TabPhase] = [:]  // per-tab phase (fixtures)
+    var launchErrors: [UUID: GitFailure] = [:]  // S13 fixtures
+    var fetchWarnings: [UUID: FetchWarning] = [:]  // S14 fixtures
+    var drafts: [UUID: NewWorkDraft] = [:]  // S2 to S4 fixtures
+    var closeAlertTab: UUID? = nil  // S11 fixture
+    var renamingTab: UUID? = nil  // S10 fixture
     var presentPicker: Bool = false
     var duplicateToPresent: DuplicateAlert? = nil
-    var persistsStore = true                           // fixtures never overwrite the user's store
-    var removesMergedWork = true                       // a unit test run never deletes the user's worktrees
-    var sessions = ClaudeSessions.standard             // fixtures: a temporary session folder
-    var closedWorkMessages: [String: ClosedWorkMessage] = [:]   // C4, C6 to C8 fixtures
-    var agentStatus: [UUID: AgentStatus] = [:]          // A1 to A6, N1 to N4 fixtures
-    var hookSocketPath = HookServer.defaultPath         // E1 fixture: a path the socket cannot take
-    var codexHooksURL = CodexHooks.defaultURL           // fixtures: a temporary file, never the user's
-    var asksNotificationPermission = true               // fixtures other than N4 never ask
-    var stillArcs = false                               // A5 fixture: Reduce Motion's still arc
-    var scheduledSignals: [ScheduledSignal] = []        // N1 to N4 fixtures
-    var scheduledNotifications: [AgentNotification] = []   // N3 fixture: a tab gone after a relaunch
-    var worktreeSkips: [WorktreeMigration.Skip] = []    // worktrees the launch left in their old folder
+    var persistsStore = true  // fixtures never overwrite the user's store
+    var removesMergedWork = true  // a unit test run never deletes the user's worktrees
+    var sessions = ClaudeSessions.standard  // fixtures: a temporary session folder
+    var closedWorkMessages: [String: ClosedWorkMessage] = [:]  // C4, C6 to C8 fixtures
+    var agentStatus: [UUID: AgentStatus] = [:]  // A1 to A6, N1 to N4 fixtures
+    var hookSocketPath = HookServer.defaultPath  // E1 fixture: a path the socket cannot take
+    var codexHooksURL = CodexHooks.defaultURL  // fixtures: a temporary file, never the user's
+    var asksNotificationPermission = true  // fixtures other than N4 never ask
+    var stillArcs = false  // A5 fixture: Reduce Motion's still arc
+    var scheduledSignals: [ScheduledSignal] = []  // N1 to N4 fixtures
+    var scheduledNotifications: [AgentNotification] = []  // N3 fixture: a tab gone after a relaunch
+    var worktreeSkips: [WorktreeMigration.Skip] = []  // worktrees the launch left in their old folder
 
     static func fromPersistence() -> AppInitialState {
         var initial = AppInitialState(store: ProjectPersistence.loadStore())
         // A unit test run hosts the app: it never writes the user's Codex hooks file or asks for permission.
         if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
-            initial.codexHooksURL = FileManager.default.temporaryDirectory.appendingPathComponent("WorkbenchTestCodex/hooks.json")
+            initial.codexHooksURL = FileManager.default.temporaryDirectory.appendingPathComponent(
+                "WorkbenchTestCodex/hooks.json"
+            )
             initial.asksNotificationPermission = false
             initial.removesMergedWork = false
         } else if !UserDefaults.standard.bool(forKey: WorktreeMigration.doneKey) {
@@ -112,7 +114,10 @@ final class AppModel: GhosttyRuntimeDelegate {
     let runtime: GhosttyRuntime
     var tabPhases: [UUID: TabPhase] = [:]
     var drafts: [UUID: NewWorkDraft] = [:]
-    var launchErrors: [UUID: String] = [:]
+    var launchErrors: [UUID: GitFailure] = [:]
+    /// Tabs an agent's open-tab request opened. While one launches, it shows
+    /// only the progress, so its handoff text cannot be edited.
+    var agentOpenedTabs: Set<UUID> = []
     var fetchWarnings: [UUID: FetchWarning] = [:]
     var configErrors: [String] = []
     var renamingTabID: UUID?
@@ -135,6 +140,8 @@ final class AppModel: GhosttyRuntimeDelegate {
     @ObservationIgnored var focusedProjectID: UUID?
     /// Per project, the root of the git repository its folder is in; empty when it is in none (S3).
     private(set) var repositoryRoots: [UUID: String] = [:]
+    /// Whether each project's repository has a commit, from the same refresh as its root.
+    private(set) var repositoryHasCommits: [UUID: Bool] = [:]
 
     /// One surface per tab, created when the tab starts and kept alive until it closes.
     private(set) var surfaces: [UUID: TerminalSurface] = [:]
@@ -143,8 +150,9 @@ final class AppModel: GhosttyRuntimeDelegate {
     private(set) var closedWork: [UUID: [ClosedWorkItem]] = [:]
     /// Per row ID, what the row shows in place (C4, C6 to C8).
     var closedWorkMessages: [String: ClosedWorkMessage] = [:]
-    /// Relaunched Claude tabs that offer Resume above the terminal (C10), with the session.
-    private(set) var resumeOffers: [UUID: String] = [:]
+    /// Relaunched Claude tabs that offer Resume above the terminal (C10), with
+    /// the session, whose recap the bar shows.
+    private(set) var resumeOffers: [UUID: ClaudeSession] = [:]
     /// Claude's session files.
     let sessions: ClaudeSessions
     @ObservationIgnored private var closedWorkGeneration: [UUID: Int] = [:]
@@ -227,8 +235,10 @@ final class AppModel: GhosttyRuntimeDelegate {
         runtime.delegate = self
         AppDelegate.model = self
         // The centre's delegate from the start, so banners and clicks reach Workbench.
-        notifier = AgentNotifier(isInFocus: { [weak self] in self?.isInFocus(tabID: $0) ?? false },
-                                 open: { [weak self] in self?.reveal(tabID: $0) })
+        notifier = AgentNotifier(
+            isInFocus: { [weak self] in self?.isInFocus(tabID: $0) ?? false },
+            open: { [weak self] in self?.reveal(tabID: $0) }
+        )
     }
 
     /// Starts every tab's terminal. Called once the window is up, so the
@@ -241,7 +251,7 @@ final class AppModel: GhosttyRuntimeDelegate {
 
         store.ensureTabs()
         startAgentHooks()
-        store.projects.forEach { refreshRepository(of: $0) }
+        for project in store.projects { refreshRepository(of: project) }
         for tab in store.allTabs where !tab.isNewWork && presetPhases[tab.id] == nil {
             startSurface(for: tab)
         }
@@ -295,13 +305,24 @@ final class AppModel: GhosttyRuntimeDelegate {
         repositoryRoots[project.id].map { !$0.isEmpty } ?? project.isGitRepository
     }
 
+    /// Whether new work in the project can have a worktree: a git repository
+    /// with a commit to start from. Until git answers, a repository is assumed to have one.
+    func canCreateWorktree(_ project: Project) -> Bool {
+        isRepository(project) && repositoryHasCommits[project.id] != false
+    }
+
     /// Asks git again, off the main actor. Called when a new-work tab opens.
     func refreshRepository(of project: Project) {
-        let id = project.id, folder = project.folderPath
+        let id = project.id
+        let folder = project.folderPath
         guard FileManager.default.fileExists(atPath: folder) else { return }
         Task { [weak self] in
-            let root = await Task.detached { Git.repositoryRoot(of: folder) ?? "" }.value
+            let (root, hasCommits) = await Task.detached { () -> (String, Bool) in
+                let root = Git.repositoryRoot(of: folder) ?? ""
+                return (root, !root.isEmpty && Git.hasCommits(in: root))
+            }.value
             self?.repositoryRoots[id] = root
+            self?.repositoryHasCommits[id] = hasCommits
         }
     }
 
@@ -332,8 +353,13 @@ final class AppModel: GhosttyRuntimeDelegate {
             workingDirectory: folder,
             command: commands[tab.id],
             initialInput: initialInput,
-            environment: AgentHooks.environment(tabID: tab.id, socketPath: hookSocketPath, folder: AgentHooks.defaultFolder)
-                + (launchPrompts[tab.id].map { [(WorkNaming.promptVariable, $0)] } ?? []))
+            environment: AgentHooks.environment(
+                tabID: tab.id,
+                socketPath: hookSocketPath,
+                folder: AgentHooks.defaultFolder
+            )
+                + (launchPrompts[tab.id].map { [(WorkNaming.promptVariable, $0)] } ?? [])
+        )
         guard let surface else {
             tabPhases[tab.id] = .failedToStart("")
             return
@@ -372,7 +398,10 @@ final class AppModel: GhosttyRuntimeDelegate {
         // A key press on a focused project row or tab keeps the focus there,
         // so the keyboard can move on from it (rule 7).
         if NSApp.currentEvent?.type == .keyDown,
-           focusedProjectID != nil || focusedTabID != nil { return }
+            focusedProjectID != nil || focusedTabID != nil
+        {
+            return
+        }
         // A name being edited keeps the keyboard.
         if renamingTabID != nil || renamingProjectID != nil { return }
         if let activeID, let view = surfaces[activeID] {
@@ -477,7 +506,8 @@ final class AppModel: GhosttyRuntimeDelegate {
     /// Tab from `plus`: the selected tab's terminal, when it shows one.
     func focusTerminal() -> Bool {
         guard let tab = activeTab, showsTerminal(tab), let view = surfaces[tab.id],
-              let window = view.window else { return false }
+            let window = view.window
+        else { return false }
         return window.makeFirstResponder(view)
     }
 
@@ -487,11 +517,12 @@ final class AppModel: GhosttyRuntimeDelegate {
     /// asked, then starts the terminal in the folder.
     func launch(tabID: UUID, agent: TabAgent) {
         guard let project = store.project(containingTab: tabID),
-              let tab = store.tab(tabID), phase(of: tab) == .newWork else { return }
+            let tab = store.tab(tabID), phase(of: tab) == .newWork
+        else { return }
         let draft = draft(for: tabID)
         let prompt = draft.prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         let isRepository = isRepository(project)
-        let useWorktree = isRepository && draft.createWorktree
+        let useWorktree = canCreateWorktree(project) && draft.createWorktree
         let projectFolder = project.folderPath
         // The worktree is of the whole repository; the tab starts in the project's folder inside it.
         let repositoryRoot = repositoryRoots[project.id].flatMap { $0.isEmpty ? nil : $0 } ?? projectFolder
@@ -500,12 +531,19 @@ final class AppModel: GhosttyRuntimeDelegate {
         launchErrors[tabID] = nil
         // Claude starts with a session ID Workbench chooses, so Resume knows it.
         let sessionID = agent == .claude ? UUID().uuidString.lowercased() : nil
-        commandLines[tabID] = agent.command.map { WorkNaming.commandLine(command: $0, prompt: prompt, sessionID: sessionID) }
+        commandLines[tabID] = agent.command.map {
+            WorkNaming.commandLine(command: $0, prompt: prompt, sessionID: sessionID)
+        }
         launchPrompts[tabID] = prompt
-        store.updateTab(tabID) { $0.agent = agent; $0.sessionID = sessionID }
-        tabPhases[tabID] = .launching(useWorktree
-            ? .worktree(remote: Git.remote)
-            : .starting(agent: agent.displayName))
+        store.updateTab(tabID) {
+            $0.agent = agent
+            $0.sessionID = sessionID
+        }
+        tabPhases[tabID] = .launching(
+            useWorktree
+                ? .worktree(remote: Git.remote)
+                : .starting(agent: agent.displayName)
+        )
 
         Task { [weak self] in
             // Claude names the work from the prompt's intent; without a name
@@ -513,9 +551,12 @@ final class AppModel: GhosttyRuntimeDelegate {
             let intent = prompt.isEmpty ? nil : await Task.detached { IntentName.ask(prompt) }.value
             guard let self else { return }
             let name = WorkNaming.name(prompt: intent ?? prompt, agent: agent) { candidate in
-                used.contains(WorkNaming.title(for: candidate)) || (useWorktree
-                    && (Git.branchExists(candidate, in: projectFolder)
-                        || FileManager.default.fileExists(atPath: WorkNaming.worktreePath(repositoryRoot: repositoryRoot, name: candidate))))
+                used.contains(WorkNaming.title(for: candidate))
+                    || (useWorktree
+                        && (Git.branchExists(candidate, in: projectFolder)
+                            || FileManager.default.fileExists(
+                                atPath: WorkNaming.worktreePath(repositoryRoot: repositoryRoot, name: candidate)
+                            )))
             }
             self.store.updateTab(tabID) { $0.name = WorkNaming.title(for: name) }
             if prompt.isEmpty { self.unnamedTabs[tabID] = (WorkNaming.title(for: name), []) }
@@ -524,14 +565,25 @@ final class AppModel: GhosttyRuntimeDelegate {
                     switch Git.createWorktree(name: name, projectFolder: repositoryRoot) {
                     case .success(let created):
                         let inside = Git.relativePath(of: projectFolder, in: repositoryRoot)
-                        let path = inside.isEmpty ? created.path : (created.path as NSString).appendingPathComponent(inside)
-                        return .ready(path: path, branch: created.branch, kind: .worktree, warning: created.fetchWarning)
+                        let path =
+                            inside.isEmpty ? created.path : (created.path as NSString).appendingPathComponent(inside)
+                        return .ready(
+                            path: path,
+                            branch: created.branch,
+                            kind: .worktree,
+                            warning: created.fetchWarning
+                        )
                     case .failure(let failure):
                         return .failed(failure)
                     }
                 }
                 if isRepository {
-                    return .ready(path: projectFolder, branch: Git.currentBranch(in: projectFolder), kind: .mainCheckout, warning: nil)
+                    return .ready(
+                        path: projectFolder,
+                        branch: Git.currentBranch(in: projectFolder),
+                        kind: .mainCheckout,
+                        warning: nil
+                    )
                 }
                 return .ready(path: projectFolder, branch: nil, kind: .folder, warning: nil)
             }.value
@@ -542,12 +594,19 @@ final class AppModel: GhosttyRuntimeDelegate {
     private func finishLaunch(tabID: UUID, _ prepared: PreparedFolder) {
         switch prepared {
         case .failed(let failure):
-            // S13: back to the new-work tab, with the prompt kept.
+            // S13: back to the new-work tab, with the prompt kept, also for an agent's tab.
+            agentOpenedTabs.remove(tabID)
             store.updateTab(tabID) { $0.name = "" }
-            launchErrors[tabID] = failure.message
+            launchErrors[tabID] = failure
+            // The worktree failed, so the option goes off: Claude and Terminal then start in the main checkout.
+            drafts[tabID, default: NewWorkDraft()].createWorktree = false
             tabPhases[tabID] = .newWork
         case .ready(let path, let branch, let kind, let warning):
-            store.updateTab(tabID) { $0.folderPath = path; $0.branch = branch; $0.kind = kind }
+            store.updateTab(tabID) {
+                $0.folderPath = path
+                $0.branch = branch
+                $0.kind = kind
+            }
             fetchWarnings[tabID] = warning
             persist()
             startAgent(tabID: tabID)
@@ -574,6 +633,27 @@ final class AppModel: GhosttyRuntimeDelegate {
                 self.startSurface(for: tab, initialInput: line)
             }
         }
+    }
+
+    /// An agent's open-tab request: a tab in the asking tab's project that
+    /// starts Claude with the handoff text. Workbench switches to the new tab.
+    /// Returns nil when the tab starts launching, or the reason it did not.
+    func openTab(_ request: OpenTabRequest) -> String? {
+        guard let project = store.project(containingTab: request.tabID) else {
+            return "The tab that asked is no longer open in Workbench."
+        }
+        guard !request.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return "The handoff text is empty."
+        }
+        guard let tab = store.addNewWorkTab(to: project.id) else {
+            return "The tab that asked is no longer open in Workbench."
+        }
+        drafts[tab.id] = NewWorkDraft(prompt: request.text, createWorktree: true)
+        agentOpenedTabs.insert(tab.id)
+        launch(tabID: tab.id, agent: .claude)
+        store.selectedProjectID = project.id
+        select(tabID: tab.id)
+        return nil
     }
 
     /// S15 "Try Again": the same command with the same prompt.
@@ -666,13 +746,13 @@ final class AppModel: GhosttyRuntimeDelegate {
     /// process could not close.
     private func presentCloseAlert(tabID: UUID) {
         guard closeAlert == nil,
-              let window = surfaces[tabID]?.window ?? NSApp.keyWindow ?? NSApp.windows.first(where: \.isVisible)
+            let window = surfaces[tabID]?.window ?? NSApp.keyWindow ?? NSApp.windows.first(where: \.isVisible)
         else { return }
         closeAlert = CloseTabAlert(tabID: tabID)
         let alert = NSAlert()
         alert.messageText = L10n.closeAlertTitle
         alert.informativeText = CloseAlertBody(tab: store.tab(tabID)).text
-        alert.addButton(withTitle: L10n.closeAlertClose)   // default
+        alert.addButton(withTitle: L10n.closeAlertClose)  // default
         alert.addButton(withTitle: L10n.cancel)
         alert.beginSheetModal(for: window) { [weak self] response in
             self?.closeAlert = nil
@@ -694,10 +774,20 @@ final class AppModel: GhosttyRuntimeDelegate {
     func closeTab(tabID: UUID) {
         guard canClose(tabID: tabID), let project = store.project(containingTab: tabID) else { return }
         if let tab = store.tab(tabID), tab.agent == .claude, let sessionID = tab.sessionID,
-           let folder = tab.folderPath, let kind = tab.kind, kind != .worktree,
-           sessions.exists(id: sessionID, in: folder) {
-            store.addClosedTab(ClosedTab(name: tab.name, folderPath: folder, branch: tab.branch, kind: kind,
-                                         sessionID: sessionID, claudeTitle: tab.claudeTitle), to: project.id)
+            let folder = tab.folderPath, let kind = tab.kind, kind != .worktree,
+            sessions.exists(id: sessionID, in: folder)
+        {
+            store.addClosedTab(
+                ClosedTab(
+                    name: tab.name,
+                    folderPath: folder,
+                    branch: tab.branch,
+                    kind: kind,
+                    sessionID: sessionID,
+                    claudeTitle: tab.claudeTitle
+                ),
+                to: project.id
+            )
         }
         if let tab = store.tab(tabID), tab.kind == .worktree, let branch = tab.branch {
             store.restoreClosedWork(branch: branch, in: project.id)
@@ -707,6 +797,7 @@ final class AppModel: GhosttyRuntimeDelegate {
         freeSurface(for: tabID)
         tabPhases.removeValue(forKey: tabID)
         drafts.removeValue(forKey: tabID)
+        agentOpenedTabs.remove(tabID)
         launchErrors.removeValue(forKey: tabID)
         fetchWarnings.removeValue(forKey: tabID)
         commandLines.removeValue(forKey: tabID)
@@ -777,6 +868,7 @@ final class AppModel: GhosttyRuntimeDelegate {
             freeSurface(for: tab.id)
             tabPhases.removeValue(forKey: tab.id)
             drafts.removeValue(forKey: tab.id)
+            agentOpenedTabs.remove(tab.id)
             launchErrors.removeValue(forKey: tab.id)
             fetchWarnings.removeValue(forKey: tab.id)
             commandLines.removeValue(forKey: tab.id)
@@ -795,10 +887,13 @@ final class AppModel: GhosttyRuntimeDelegate {
     /// latest answer is kept.
     func refreshClosedWork(of projectID: UUID) {
         guard let project = store.projects.first(where: { $0.id == projectID }) else { return }
-        let context = ClosedWork.Context(projectFolder: project.folderPath,
-                                         openFolders: store.allTabs.compactMap(\.folderPath),
-                                         stored: project.closedTabs, removed: Set(project.removedWork),
-                                         sessions: sessions)
+        let context = ClosedWork.Context(
+            projectFolder: project.folderPath,
+            openFolders: store.allTabs.compactMap(\.folderPath),
+            stored: project.closedTabs,
+            removed: Set(project.removedWork),
+            sessions: sessions
+        )
         let generation = closedWorkGeneration[projectID, default: 0] + 1
         closedWorkGeneration[projectID] = generation
         let removesMerged = removesMergedWork
@@ -808,7 +903,8 @@ final class AppModel: GhosttyRuntimeDelegate {
                 if removesMerged {
                     // Workbench and Workbench Beta keep separate stores: the other build's tabs count too.
                     var cleanup = context
-                    cleanup.keptFolders = kept + ProjectPersistence.folders(inStoreAt: ProjectPersistence.otherBuildProjectsURL)
+                    cleanup.keptFolders =
+                        kept + ProjectPersistence.folders(inStoreAt: ProjectPersistence.otherBuildProjectsURL)
                     ClosedWork.removeMergedWorktrees(cleanup)
                 }
                 return ClosedWork.list(context)
@@ -831,8 +927,14 @@ final class AppModel: GhosttyRuntimeDelegate {
                 self.closedWorkMessages[item.id] = .resumeFailed(session.id)
                 return
             }
-            self.openTab(tabID, for: item, folder: folder, agent: .claude, sessionID: session.id,
-                         line: WorkNaming.resumeLine(sessionID: session.id))
+            self.openTab(
+                tabID,
+                for: item,
+                folder: folder,
+                agent: .claude,
+                sessionID: session.id,
+                line: WorkNaming.resumeLine(sessionID: session.id)
+            )
         }
     }
 
@@ -865,22 +967,34 @@ final class AppModel: GhosttyRuntimeDelegate {
     }
 
     /// Turns the new-work tab into a running tab for the row, named after it.
-    private func openTab(_ tabID: UUID, for item: ClosedWorkItem, folder: String, agent: TabAgent,
-                         sessionID: String?, line: String?) {
+    private func openTab(
+        _ tabID: UUID,
+        for item: ClosedWorkItem,
+        folder: String,
+        agent: TabAgent,
+        sessionID: String?,
+        line: String?
+    ) {
         guard let project = store.project(containingTab: tabID), let tab = store.tab(tabID),
-              phase(of: tab) == .newWork else { return }
+            phase(of: tab) == .newWork
+        else { return }
         let used = Set(project.tabs.filter { $0.id != tabID }.map(\.name))
         let name = WorkNaming.unique(item.name, isTaken: used.contains)
-        let kind: FolderKind = switch item.kind {
-        case .mainCheckout: item.storedKind ?? .mainCheckout
-        case .folder: .folder
-        case .worktree, .branch, .missingWorktree: .worktree
-        }
+        let kind: FolderKind =
+            switch item.kind {
+            case .mainCheckout: item.storedKind ?? .mainCheckout
+            case .folder: .folder
+            case .worktree, .branch, .missingWorktree: .worktree
+            }
         closedWorkMessages[item.id] = nil
         if let stored = item.storedSessionID { store.removeClosedTab(sessionID: stored, from: project.id) }
         store.updateTab(tabID) {
-            $0.name = name; $0.folderPath = folder; $0.branch = item.branch
-            $0.kind = kind; $0.agent = agent; $0.sessionID = sessionID
+            $0.name = name
+            $0.folderPath = folder
+            $0.branch = item.branch
+            $0.kind = kind
+            $0.agent = agent
+            $0.sessionID = sessionID
             // The row's name already holds the session's `/rename` title, if any.
             $0.claudeTitle = sessionID == nil ? nil : item.session?.customTitle
         }
@@ -905,7 +1019,9 @@ final class AppModel: GhosttyRuntimeDelegate {
         }
         closedWorkMessages[item.id] = .busy
         Task { [weak self] in
-            let loss = await Task.detached { Git.repositoryRoot(of: folder).map { ClosedWork.loss(of: item, root: $0) } }.value
+            let loss = await Task.detached {
+                Git.repositoryRoot(of: folder).map { ClosedWork.loss(of: item, root: $0) }
+            }.value
             guard let self else { return }
             if loss?.isEmpty ?? true {
                 self.confirmDelete(item, from: projectID)
@@ -949,13 +1065,14 @@ final class AppModel: GhosttyRuntimeDelegate {
             .map { ($0.id, $0.folderPath ?? "", $0.sessionID, $0.kind) }
         let sessions = sessions
         Task { [weak self] in
-            let offers = await Task.detached { () -> [UUID: String] in
-                var offers: [UUID: String] = [:]
+            let offers = await Task.detached { () -> [UUID: ClaudeSession] in
+                var offers: [UUID: ClaudeSession] = [:]
                 for (id, folder, sessionID, kind) in tabs {
-                    if let sessionID, sessions.exists(id: sessionID, in: folder) {
-                        offers[id] = sessionID
+                    // A session with no prompt, as after `/clear`, holds nothing to resume.
+                    if let sessionID, let session = sessions.session(id: sessionID, in: folder) {
+                        if session.firstPrompt != nil { offers[id] = session }
                     } else if sessionID == nil, kind == .worktree, let newest = sessions.newest(in: folder) {
-                        offers[id] = newest.id
+                        offers[id] = newest
                     }
                 }
                 return offers
@@ -974,7 +1091,7 @@ final class AppModel: GhosttyRuntimeDelegate {
 
     /// C10 Resume: types `claude --resume <id>` into the tab's shell, and the bar goes.
     func resumeSession(tabID: UUID) {
-        guard let sessionID = resumeOffers[tabID], let surface = surfaces[tabID]?.ghosttySurface else { return }
+        guard let sessionID = resumeOffers[tabID]?.id, let surface = surfaces[tabID]?.ghosttySurface else { return }
         // Ghostty's `text:` action writes to the shell; `\n` is Zig string syntax for Return.
         let action = "text:" + WorkNaming.resumeLine(sessionID: sessionID).replacingOccurrences(of: "\n", with: "\\n")
         _ = action.withCString { ghostty_surface_binding_action(surface, $0, UInt(action.utf8.count)) }
@@ -1072,13 +1189,24 @@ final class AppModel: GhosttyRuntimeDelegate {
         }
         let codexHooksURL = codexHooksURL
         Task.detached(priority: .utility) { CodexHooks.install(at: codexHooksURL) }
-        switch HookServer.start(path: hookSocketPath, onMessage: { [weak self] in self?.receiveHook($0) }) {
+        switch HookServer.start(
+            path: hookSocketPath,
+            onMessage: { [weak self] in self?.receiveHook($0) },
+            onOpenTab: { [weak self] request in
+                // Not `self?.openTab(request) ?? …`: nil is also openTab's success.
+                guard let self else { return "Workbench is closing." }
+                return self.openTab(request)
+            }
+        ) {
         case .success(let server): hookServer = server
         case .failure(let error): hooksOffError = hooksOffError ?? error
         }
         // Coming back to Workbench shows the selected tab: its notifications go.
-        NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil,
-                                               queue: .main) { [weak self] _ in
+        NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self, let tab = self.activeTab else { return }
                 self.notifier?.removeDelivered(forTab: tab.id)
@@ -1100,8 +1228,10 @@ final class AppModel: GhosttyRuntimeDelegate {
     /// such as a `claude -p` the agent runs, are ignored while it lives.
     private func receiveHook(_ message: HookMessage) {
         #if DEBUG
-        signalLog?("hook \(message.agent) pid \(message.pid) foreground=\(ForegroundProcess.isForeground(message.pid)) "
-                   + String(decoding: message.json.prefix(300), as: UTF8.self).replacingOccurrences(of: "\n", with: " "))
+        signalLog?(
+            "hook \(message.agent) pid \(message.pid) foreground=\(ForegroundProcess.isForeground(message.pid)) "
+                + String(decoding: message.json.prefix(300), as: UTF8.self).replacingOccurrences(of: "\n", with: " ")
+        )
         #endif
         guard store.tab(message.tabID) != nil, let signal = message.signal else { return }
         if let current = agentStatus[message.tabID], current.pid == message.pid {
@@ -1153,9 +1283,11 @@ final class AppModel: GhosttyRuntimeDelegate {
             agentStatus[tabID] = next
         }
         guard let notice, let tab = store.tab(tabID), let project = store.project(containingTab: tabID),
-              AgentNotificationRule.shouldPost(notice, appIsActive: NSApp.isActive, tabInFocus: isInFocus(tabID: tabID))
+            AgentNotificationRule.shouldPost(notice, appIsActive: NSApp.isActive, tabInFocus: isInFocus(tabID: tabID))
         else { return }
-        notifier?.post(AgentNotification(notice, tabID: tabID, tabName: tab.name, projectName: project.name, agent: status.agent))
+        notifier?.post(
+            AgentNotification(notice, tabID: tabID, tabName: tab.name, projectName: project.name, agent: status.agent)
+        )
     }
 
     /// Whether the user looks at the tab now: Workbench is active, a window
@@ -1181,7 +1313,7 @@ final class AppModel: GhosttyRuntimeDelegate {
             try? await Task.sleep(for: ScheduledSignal.delay)
             guard let self else { return }
             for scheduled in self.scheduledSignals { self.apply(scheduled.signal, toTab: scheduled.tabID) }
-            self.scheduledNotifications.forEach { self.notifier?.post($0) }
+            for notification in self.scheduledNotifications { self.notifier?.post(notification) }
         }
     }
 
@@ -1202,7 +1334,9 @@ final class AppModel: GhosttyRuntimeDelegate {
     /// hand, so its `/rename` names the tab. A tab that closes drops its watcher.
     private func syncTitleWatchers() {
         let running = store.allTabs.filter { surfaces[$0.id] != nil && $0.folderPath != nil }
-        let directories = Dictionary(uniqueKeysWithValues: running.map { ($0.id, sessions.directory(for: $0.folderPath!)) })
+        let directories = Dictionary(
+            uniqueKeysWithValues: running.map { ($0.id, sessions.directory(for: $0.folderPath!)) }
+        )
         let tabsPerDirectory = Dictionary(grouping: directories.values, by: \.path).mapValues(\.count)
         var wanted: [UUID: (directory: URL, adoptSince: Date?)] = [:]
         for tab in running {
@@ -1221,33 +1355,49 @@ final class AppModel: GhosttyRuntimeDelegate {
                 continue
             }
             let id = tab.id
-            let watcher = SessionTitleWatcher(directory: directory, preferredID: tab.sessionID, adoptSince: adoptSince,
-                                              onSession: { [weak self] session in
-                                                  Task { @MainActor in self?.adoptSession(session, forTab: id) }
-                                              },
-                                              onPrompt: { [weak self] prompt in
-                                                  Task { @MainActor in self?.nameFromPrompt(prompt, tab: id) }
-                                              },
-                                              onTitle: { [weak self] title in
-                                                  Task { @MainActor in self?.applyClaudeTitle(title, toTab: id) }
-                                              })
+            let watcher = SessionTitleWatcher(
+                directory: directory,
+                preferredID: tab.sessionID,
+                adoptSince: adoptSince,
+                onSession: { [weak self] session in
+                    Task { @MainActor in self?.adoptSession(session, forTab: id) }
+                },
+                onPrompt: { [weak self] prompt in
+                    Task { @MainActor in self?.nameFromPrompt(prompt, tab: id) }
+                },
+                onTitle: { [weak self] title in
+                    Task { @MainActor in self?.applyClaudeTitle(title, toTab: id) }
+                }
+            )
             titleWatchers[id] = (adoptSince, watcher)
         }
     }
 
-    /// A Claude tab follows a session started by hand in its folder, so Resume
-    /// and Closed work use it. A terminal tab only takes its `/rename`.
+    /// A Claude tab follows a session started by hand in its folder, or the
+    /// new session after `/clear`, so Resume and Closed work use it. The
+    /// session it replaces is listed under Closed work: each session is its
+    /// own piece of work. A terminal tab only takes its `/rename`.
     private func adoptSession(_ sessionID: String, forTab tabID: UUID) {
         guard let tab = store.tab(tabID), tab.agent == .claude, tab.sessionID != sessionID else { return }
-        // Issue 15: a new session instead of Resume ends the offer, and the
-        // offered session is listed under Closed work.
-        if let offered = resumeOffers[tabID], offered != sessionID {
-            resumeOffers[tabID] = nil
-            if let project = store.project(containingTab: tabID), let folder = tab.folderPath, let kind = tab.kind {
-                store.addClosedTab(ClosedTab(name: tab.name, folderPath: folder, branch: tab.branch, kind: kind,
-                                             sessionID: offered, claudeTitle: tab.claudeTitle), to: project.id)
-                refreshClosedWork(of: project.id)
-            }
+        // Issue 15: a new session instead of Resume ends the offer, and the offered session is the one replaced.
+        let replaced = resumeOffers[tabID]?.id ?? tab.sessionID
+        resumeOffers[tabID] = nil
+        // Closed work leaves out a replaced session with no prompt in it.
+        if let replaced, replaced != sessionID, let project = store.project(containingTab: tabID),
+            let folder = tab.folderPath, let kind = tab.kind, sessions.exists(id: replaced, in: folder)
+        {
+            store.addClosedTab(
+                ClosedTab(
+                    name: tab.name,
+                    folderPath: folder,
+                    branch: tab.branch,
+                    kind: kind,
+                    sessionID: replaced,
+                    claudeTitle: tab.claudeTitle
+                ),
+                to: project.id
+            )
+            refreshClosedWork(of: project.id)
         }
         store.updateTab(tabID) { $0.sessionID = sessionID }
         persist()
@@ -1260,19 +1410,27 @@ final class AppModel: GhosttyRuntimeDelegate {
         guard var entry = unnamedTabs[tabID] else { return }
         entry.prompts.append(prompt)
         let text = entry.prompts.joined(separator: "\n\n")
-        guard text.split(whereSeparator: \.isWhitespace).count >= 6 || entry.prompts.count >= SessionTitleWatcher.reportedPrompts else {
+        guard
+            text.split(whereSeparator: \.isWhitespace).count >= 6
+                || entry.prompts.count >= SessionTitleWatcher.reportedPrompts
+        else {
             unnamedTabs[tabID] = entry
             return
         }
         unnamedTabs[tabID] = nil
         Task { [weak self] in
             guard let intent = await Task.detached(operation: { IntentName.ask(text) }).value,
-                  let self, let tab = self.store.tab(tabID), tab.name == entry.name, tab.claudeTitle == nil,
-                  let project = self.store.project(containingTab: tabID) else { return }
+                let self, let tab = self.store.tab(tabID), tab.name == entry.name, tab.claudeTitle == nil,
+                let project = self.store.project(containingTab: tabID)
+            else { return }
             let used = Set(project.tabs.filter { $0.id != tabID }.map(\.name))
             // A taken name gets a number after a space, never a dash: `Fix tab drag 2`.
-            var name = intent, n = 2
-            while used.contains(name) { name = "\(intent) \(n)"; n += 1 }
+            var name = intent
+            var n = 2
+            while used.contains(name) {
+                name = "\(intent) \(n)"
+                n += 1
+            }
             self.store.updateTab(tabID) { $0.name = name }
             self.persist()
         }

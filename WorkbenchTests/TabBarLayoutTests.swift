@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import Workbench
 
 final class TabBarLayoutTests: XCTestCase {
@@ -40,7 +41,7 @@ final class TabBarLayoutTests: XCTestCase {
         XCTAssertEqual(step(140), 0)
         XCTAssertEqual(step(120), -6)
         XCTAssertEqual(step(100), -12)
-        XCTAssertEqual(step(20), -12)    // above the list: full speed
+        XCTAssertEqual(step(20), -12)  // above the list: full speed
         XCTAssertEqual(step(480), 6)
         XCTAssertEqual(step(900), 12)
     }
@@ -64,8 +65,11 @@ final class TabBarLayoutTests: XCTestCase {
                 let width = TabBarLayout.tabWidth(barWidth: bar, leadingInset: inset, count: count)
                 XCTAssertGreaterThanOrEqual(width, 0)
                 XCTAssertLessThanOrEqual(width, TabBarLayout.maxTabWidth)
-                XCTAssertLessThanOrEqual(rowWidth(barWidth: bar, inset: inset, count: count), bar + 0.001,
-                                         "\(count) tabs overflow a \(bar) pt bar")
+                XCTAssertLessThanOrEqual(
+                    rowWidth(barWidth: bar, inset: inset, count: count),
+                    bar + 0.001,
+                    "\(count) tabs overflow a \(bar) pt bar"
+                )
             }
         }
         XCTAssertLessThan(TabBarLayout.tabWidth(barWidth: 1284, leadingInset: 0, count: 20), 80)

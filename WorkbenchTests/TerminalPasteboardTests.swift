@@ -1,5 +1,6 @@
-import XCTest
 import AppKit
+import XCTest
+
 @testable import Workbench
 
 final class TerminalPasteboardTests: XCTestCase {
@@ -25,8 +26,10 @@ final class TerminalPasteboardTests: XCTestCase {
         XCTAssertEqual(pasteboard.terminalString(), "/tmp/a\\ b.png")
         XCTAssertNil(pasteboard.imageOnlyPNG)
         XCTAssertEqual(pasteboard.terminalMimes().prefix(2), ["text/plain", "text/uri-list"])
-        XCTAssertEqual(pasteboard.terminalData(forMime: "text/uri-list").flatMap { String(data: $0, encoding: .utf8) },
-                       "file:///tmp/a%20b.png\r\n")
+        XCTAssertEqual(
+            pasteboard.terminalData(forMime: "text/uri-list").flatMap { String(data: $0, encoding: .utf8) },
+            "file:///tmp/a%20b.png\r\n"
+        )
     }
 
     func testTextPastesAsText() {
@@ -39,7 +42,10 @@ final class TerminalPasteboardTests: XCTestCase {
     /// A screenshot on the clipboard becomes a PNG file whose path is pasted.
     func testImageOnlyPastesAsAPNGPath() throws {
         let image = NSImage(size: NSSize(width: 4, height: 4))
-        image.lockFocus(); NSColor.red.setFill(); NSRect(x: 0, y: 0, width: 4, height: 4).fill(); image.unlockFocus()
+        image.lockFocus()
+        NSColor.red.setFill()
+        NSRect(x: 0, y: 0, width: 4, height: 4).fill()
+        image.unlockFocus()
         pasteboard.clearContents()
         pasteboard.writeObjects([image])
         XCTAssertNil(pasteboard.terminalString())
@@ -64,7 +70,10 @@ final class TerminalPasteboardTests: XCTestCase {
         XCTAssertEqual(pasteboard.terminalDropText(folder: folder), "/tmp/a\\ b.png")
 
         let image = NSImage(size: NSSize(width: 4, height: 4))
-        image.lockFocus(); NSColor.red.setFill(); NSRect(x: 0, y: 0, width: 4, height: 4).fill(); image.unlockFocus()
+        image.lockFocus()
+        NSColor.red.setFill()
+        NSRect(x: 0, y: 0, width: 4, height: 4).fill()
+        image.unlockFocus()
         pasteboard.clearContents()
         pasteboard.writeObjects([image])
         pasteboard.addTypes([.string], owner: nil)
