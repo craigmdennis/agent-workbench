@@ -60,8 +60,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 @MainActor
 struct WorkbenchApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
-    // A private `@State` defers its initial value until SwiftUI installs the
-    // state, after NSApplication exists; the Ghostty runtime needs `NSApp`.
+    // On macOS 26 this runs before NSApplication exists, so `NSApp` is nil in
+    // AppModel.init and in everything it calls, such as GhosttyRuntime.init.
     @State private var model = AppModel(initial: initialState())
 
     private static func initialState() -> AppInitialState {
