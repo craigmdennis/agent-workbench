@@ -75,9 +75,11 @@ enum Git {
         return result.succeeded && !result.output.isEmpty ? result.output : nil
     }
 
-    /// Whether the repository has a commit: a worktree needs one to start from.
+    /// Whether the repository has a commit: a worktree needs one to start from. `HEAD^{commit}`
+    /// would read the commit, and a partial clone fetches a missing one with a command that its
+    /// own configuration names.
     static func hasCommits(in folder: String) -> Bool {
-        run(["rev-parse", "--verify", "--quiet", "HEAD^{commit}"], in: folder).succeeded
+        run(["rev-parse", "--verify", "--quiet", "HEAD"], in: folder).succeeded
     }
 
     /// `folder` relative to `root`, with no leading slash; empty when they are the same folder.

@@ -40,7 +40,9 @@ extension AppModel {
 
     /// Reads the tab's current folder again, and updates its branch and kind.
     func refreshCheckout(forTab tabID: UUID) {
-        guard let tab = store.tab(tabID), let folder = tab.liveFolderPath else { return }
+        guard let tab = store.tab(tabID), let folder = tab.liveFolderPath,
+            store.project(containingTab: tabID)?.addedByFile != true
+        else { return }
         // Any text printed in a terminal can carry OSC 7, and git runs commands
         // that a repository's own config names. So a terminal tab's folder is
         // read with git only in its start folder or inside its project's repository.
@@ -180,7 +182,8 @@ extension AppModel {
     }
 
     /// Log in to GitHub: a new terminal tab in the project's folder, with
-    /// `gh auth login` pasted and no Return.
+    /// `gh auth login` pasted and no Return. In a project that opening a file added, the tab
+    /// is in the home folder, since a shell's prompt can run git.
     func logInToGitHub(projectID: UUID) {
         guard let project = store.projects.first(where: { $0.id == projectID }),
             let tab = store.addNewWorkTab(to: projectID)
@@ -188,8 +191,9 @@ extension AppModel {
         let used = Set(project.tabs.map(\.name))
         store.updateTab(tab.id) {
             $0.name = WorkNaming.unique(L10n.gitHubLogInTab, isTaken: used.contains)
-            $0.folderPath = project.folderPath
-            $0.kind = isRepository(project) ? .mainCheckout : .folder
+            let staysOut = project.addedByFile == true
+            $0.folderPath = staysOut ? NSHomeDirectory() : project.folderPath
+            $0.kind = !staysOut && isRepository(project) ? .mainCheckout : .folder
             $0.agent = .terminal
         }
         commandLines[tab.id] = CheckoutWarningText.gitHubLogIn

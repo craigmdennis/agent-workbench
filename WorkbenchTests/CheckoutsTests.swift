@@ -453,6 +453,48 @@ final class CheckoutsTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: ran.path))
     }
 
+    /// A partial clone's configuration names the command that fetches a missing commit.
+    func testLookingForACommitRunsNoFetchCommand() throws {
+        let folder = root.appendingPathComponent("partial")
+        let ran = root.appendingPathComponent("fetched")
+        let command = root.appendingPathComponent("upload-pack.sh")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data("#!/bin/sh\ntouch '\(ran.path)'\n".utf8).write(to: command)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: command.path)
+        XCTAssertTrue(Git.run(["init", "-b", "main"], in: folder.path).succeeded)
+        XCTAssertFalse(Git.hasCommits(in: folder.path))
+        for (key, value) in [
+            ("core.repositoryformatversion", "1"), ("extensions.partialClone", "origin"),
+            ("remote.origin.url", root.path), ("remote.origin.promisor", "true"),
+            ("remote.origin.uploadpack", command.path),
+        ] {
+            XCTAssertTrue(Git.run(["config", key, value], in: folder.path).succeeded)
+        }
+        try Data((String(repeating: "1", count: 40) + "\n").utf8)
+            .write(to: folder.appendingPathComponent(".git/refs/heads/main"))
+        _ = Git.hasCommits(in: folder.path)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: ran.path))
+        // The configuration does run the command once git reads the commit.
+        _ = Git.run(["cat-file", "-e", "HEAD^{commit}"], in: folder.path)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: ran.path))
+    }
+
+    @MainActor
+    func testLogInToGitHubStaysOutOfAProjectThatAFileAdded() throws {
+        let folder = root.appendingPathComponent("login")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        var initial = AppInitialState(store: ProjectStore())
+        initial.persistsStore = false
+        let model = AppModel(initial: initial)
+        model.openMarkdown(file: folder.appendingPathComponent("README.md"), fromTab: nil)
+        let project = try XCTUnwrap(model.store.selectedProject)
+        model.logInToGitHub(projectID: project.id)
+        let tab = try XCTUnwrap(model.store.selectedProject?.selectedTab)
+        XCTAssertEqual(tab.folderPath, NSHomeDirectory())
+        XCTAssertEqual(tab.kind, .folder)
+        model.removeProject(id: project.id)
+    }
+
     @MainActor
     func testALinkInADocumentToAnotherMarkdownFileOpensIt() throws {
         let (model, projects) = twoProjects()
