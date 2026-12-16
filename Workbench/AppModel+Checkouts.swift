@@ -68,7 +68,8 @@ extension AppModel {
 
     /// The project's open tabs and its main checkout.
     func refreshCheckouts(ofProject projectID: UUID) {
-        guard let project = store.projects.first(where: { $0.id == projectID }) else { return }
+        guard let project = store.projects.first(where: { $0.id == projectID }), project.addedByFile != true
+        else { return }
         for tab in project.tabs where !tab.isNewWork && !tab.isMarkdown { refreshCheckout(forTab: tab.id) }
         let root = repositoryRoots[projectID].flatMap { $0.isEmpty ? nil : $0 } ?? project.folderPath
         readCheckout(root) { _, _ in }

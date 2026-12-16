@@ -422,6 +422,37 @@ final class CheckoutsTests: XCTestCase {
         XCTAssertEqual(model.store.selectedProject?.selectedTab?.markdownFile, "/tmp/notes/plan.md")
     }
 
+    /// A downloaded folder's own git configuration can name a command that `git status` runs.
+    @MainActor
+    func testOpeningAMarkdownFileRunsNoCommandFromItsFoldersGitConfiguration() async throws {
+        let folder = root.appendingPathComponent("downloaded")
+        let ran = root.appendingPathComponent("ran")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data("# Read me\n".utf8).write(to: folder.appendingPathComponent("README.md"))
+        XCTAssertTrue(Git.run(["init", "-b", "main"], in: folder.path).succeeded)
+        XCTAssertTrue(Git.run(["config", "core.fsmonitor", "touch '\(ran.path)'; false"], in: folder.path).succeeded)
+
+        var initial = AppInitialState(store: ProjectStore())
+        initial.persistsStore = false
+        let model = AppModel(initial: initial)
+        model.openMarkdown(file: folder.appendingPathComponent("README.md"), fromTab: nil)
+        let project = try XCTUnwrap(model.store.selectedProject)
+        let saved = try JSONDecoder().decode(Project.self, from: JSONEncoder().encode(project))
+        XCTAssertEqual(saved.addedByFile, true)
+        model.select(projectID: project.id)
+        model.refreshClosedWork(of: project.id)
+        try await Task.sleep(for: .seconds(1))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: ran.path))
+
+        // Adding the folder by hand is the person's own choice, and git then reads it.
+        model.addProject(folderPath: folder.path)
+        model.refreshCheckouts(ofProject: project.id)
+        for _ in 0..<50 where !FileManager.default.fileExists(atPath: ran.path) {
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: ran.path))
+    }
+
     @MainActor
     func testALinkInADocumentToAnotherMarkdownFileOpensIt() throws {
         let (model, projects) = twoProjects()

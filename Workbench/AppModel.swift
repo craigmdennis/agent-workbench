@@ -583,6 +583,7 @@ final class AppModel: GhosttyRuntimeDelegate {
         guard let project = store.project(containingTab: tabID),
             let tab = store.tab(tabID), phase(of: tab) == .newWork
         else { return }
+        setAddedByFile(nil, project: project.id)
         let draft = draft(for: tabID)
         let prompt = draft.prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         let isRepository = isRepository(project)
@@ -871,7 +872,7 @@ final class AppModel: GhosttyRuntimeDelegate {
         // Only Workbench's own worktrees, in `.worktree`, are ever removed.
         guard removesMergedWork, let folder = tab.folderPath,
             folder.contains("/\(WorkNaming.worktreeFolder)/"),
-            let project = cleanupProject(forTab: tabID)
+            let project = cleanupProject(forTab: tabID), project.addedByFile != true
         else { return asks ? presentCloseAlert(tabID: tabID) : closeTab(tabID: tabID) }
         let context = ClosedWork.Context(
             projectFolder: project.folderPath,
@@ -1009,6 +1010,7 @@ final class AppModel: GhosttyRuntimeDelegate {
     func addProject(folderPath: String) {
         // S7 — warn when the folder is already in another project.
         if let existing = store.project(withFolder: folderPath) {
+            setAddedByFile(nil, project: existing.id)
             duplicateAlert = DuplicateAlert(folder: folderPath, otherProjectID: existing.id)
             return
         }
@@ -1060,7 +1062,8 @@ final class AppModel: GhosttyRuntimeDelegate {
     /// off the main actor. The list may fill in after the tab shows; only the
     /// latest answer is kept.
     func refreshClosedWork(of projectID: UUID) {
-        guard let project = store.projects.first(where: { $0.id == projectID }) else { return }
+        guard let project = store.projects.first(where: { $0.id == projectID }), project.addedByFile != true
+        else { return }
         let context = ClosedWork.Context(
             projectFolder: project.folderPath,
             openFolders: store.allTabs.compactMap(\.folderPath),
@@ -1339,11 +1342,17 @@ final class AppModel: GhosttyRuntimeDelegate {
         if project == nil {
             store.addProject(folderPath: file.deletingLastPathComponent().path)
             project = store.selectedProject
+            if let id = project?.id { setAddedByFile(true, project: id) }
         }
         guard let project, let tab = store.openMarkdownTab(file: file.path, in: project.id) else { return }
         store.selectedProjectID = project.id
         select(tabID: tab.id)
         syncMarkdownWatchers()
+    }
+
+    private func setAddedByFile(_ value: Bool?, project id: UUID) {
+        guard let index = store.projects.firstIndex(where: { $0.id == id }) else { return }
+        store.projects[index].addedByFile = value
     }
 
     /// Keeps one `FolderWatcher` for each folder that holds an open Markdown tab's file.

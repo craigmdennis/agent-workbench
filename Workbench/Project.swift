@@ -126,6 +126,10 @@ struct Project: Identifiable, Codable, Equatable, Hashable, Sendable {
     /// The IDs of Closed work rows the user hid with Remove, so they stay off
     /// the list after a relaunch (C5, decision 63). Nothing on disk changes.
     var removedWork: [String]
+    /// Opening a Markdown file added the project, and no work has started in it. The folder can be
+    /// a download, and `git status` runs commands that a repository's configuration names, so
+    /// Workbench runs no `git status` in it.
+    var addedByFile: Bool?
 
     init(
         id: UUID = UUID(),
@@ -155,6 +159,7 @@ struct Project: Identifiable, Codable, Equatable, Hashable, Sendable {
         customName = try container.decodeIfPresent(String.self, forKey: .customName)
         closedTabs = try container.decodeIfPresent([ClosedTab].self, forKey: .closedTabs) ?? []
         removedWork = try container.decodeIfPresent([String].self, forKey: .removedWork) ?? []
+        addedByFile = try container.decodeIfPresent(Bool.self, forKey: .addedByFile)
     }
 
     var selectedTab: WorkTab? {
