@@ -313,6 +313,145 @@ final class CheckoutsTests: XCTestCase {
         XCTAssertFalse(model.readsGit(root.appendingPathComponent("elsewhere").path, tab: tab))
     }
 
+    // MARK: Markdown tabs
+
+    @MainActor
+    private func markdownModel(folder: String) -> (AppModel, WorkTab) {
+        let tab = WorkTab(name: "plan.md", folderPath: folder, agent: .terminal, markdownFile: folder + "/plan.md")
+        var initial = AppInitialState(store: ProjectStore(projects: [Project(folderPath: folder, tabs: [tab])]))
+        initial.persistsStore = false
+        return (AppModel(initial: initial), tab)
+    }
+
+    @MainActor
+    func testAMarkdownTabIsInTheDocumentPhase() {
+        let (model, tab) = markdownModel(folder: makeRepo().path)
+        XCTAssertEqual(model.phase(of: tab), .document)
+        XCTAssertFalse(model.showsTerminal(tab))
+    }
+
+    @MainActor
+    func testAMarkdownTabsFolderIsNotReadWithGit() {
+        let repo = makeRepo()
+        let (model, tab) = markdownModel(folder: repo.path)
+        XCTAssertFalse(model.readsGit(repo.path, tab: tab))
+    }
+
+    @MainActor
+    func testStartStartsNoTerminalForAMarkdownTab() {
+        let (model, tab) = markdownModel(folder: makeRepo().path)
+        model.start()
+        XCTAssertNil(model.surfaces[tab.id])
+    }
+
+    /// Two projects in real folders, each with a terminal tab, the first selected.
+    @MainActor
+    private func twoProjects() -> (AppModel, [Project]) {
+        let folders = ["one", "two"].map { root.appendingPathComponent($0).path }
+        for folder in folders {
+            try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+        }
+        let projects = folders.map {
+            Project(folderPath: $0, tabs: [WorkTab(name: "t", folderPath: $0, agent: .terminal)])
+        }
+        var initial = AppInitialState(store: ProjectStore(projects: projects, selectedProjectID: projects[0].id))
+        initial.persistsStore = false
+        return (AppModel(initial: initial), projects)
+    }
+
+    @MainActor
+    func testClosingAMarkdownTabChecksTheProjectThatHoldsItsFile() throws {
+        let (model, projects) = twoProjects()
+        let file = projects[1].folderPath + "/notes.md"
+        try Data("# Notes\n".utf8).write(to: URL(fileURLWithPath: file))
+        model.openMarkdown(file: URL(fileURLWithPath: file), fromTab: projects[0].tabs[0].id)
+        let tab = try XCTUnwrap(model.store.projects[0].tabs.first(where: \.isMarkdown))
+        XCTAssertEqual(model.cleanupProject(forTab: tab.id)?.id, projects[1].id)
+        XCTAssertEqual(model.cleanupProject(forTab: projects[0].tabs[0].id)?.id, projects[0].id)
+    }
+
+    @MainActor
+    func testAMarkdownTabCannotBeRenamed() {
+        let (model, projects) = twoProjects()
+        model.beginRename(tabID: projects[0].tabs[0].id)
+        XCTAssertEqual(model.renamingTabID, projects[0].tabs[0].id)
+        model.cancelRename()
+
+        model.openMarkdown(file: URL(fileURLWithPath: projects[0].folderPath + "/a.md"), fromTab: nil)
+        XCTAssertFalse(model.canRenameActiveTab)
+        model.renameActiveTab()
+        XCTAssertNil(model.renamingTabID)
+    }
+
+    @MainActor
+    func testAMarkdownLinkOpensATabInTheClickedTabsProject() {
+        let (model, projects) = twoProjects()
+        model.openMarkdown(
+            file: URL(fileURLWithPath: projects[0].folderPath + "/a.md"),
+            fromTab: projects[1].tabs[0].id
+        )
+        XCTAssertEqual(model.store.selectedProjectID, projects[1].id)
+        XCTAssertEqual(model.store.selectedProject?.selectedTab?.name, "a.md")
+        XCTAssertEqual(model.store.projects[0].tabs.count, 1)
+    }
+
+    @MainActor
+    func testAMarkdownFileFromFinderOpensInTheContainingProject() {
+        let (model, projects) = twoProjects()
+        model.openMarkdown(file: URL(fileURLWithPath: projects[1].folderPath + "/docs/b.md"), fromTab: nil)
+        XCTAssertEqual(model.store.selectedProjectID, projects[1].id)
+        XCTAssertEqual(model.store.selectedProject?.selectedTab?.markdownFile, projects[1].folderPath + "/docs/b.md")
+    }
+
+    @MainActor
+    func testAMarkdownFileOutsideEveryProjectOpensInTheSelectedProject() {
+        let (model, projects) = twoProjects()
+        model.openMarkdown(file: URL(fileURLWithPath: "/tmp/elsewhere/c.md"), fromTab: nil)
+        XCTAssertEqual(model.store.selectedProjectID, projects[0].id)
+        XCTAssertEqual(model.store.selectedProject?.selectedTab?.name, "c.md")
+    }
+
+    @MainActor
+    func testAMarkdownFileWithNoProjectAddsItsFolderAsAProject() {
+        var initial = AppInitialState(store: ProjectStore())
+        initial.persistsStore = false
+        let model = AppModel(initial: initial)
+        model.openMarkdown(file: URL(fileURLWithPath: "/tmp/notes/plan.md"), fromTab: nil)
+        XCTAssertEqual(model.store.projects.map(\.folderPath), ["/tmp/notes"])
+        XCTAssertEqual(model.store.selectedProjectID, model.store.projects[0].id)
+        XCTAssertEqual(model.store.selectedProject?.selectedTab?.markdownFile, "/tmp/notes/plan.md")
+    }
+
+    @MainActor
+    func testALinkInADocumentToAnotherMarkdownFileOpensIt() throws {
+        let (model, projects) = twoProjects()
+        let docs = URL(fileURLWithPath: projects[0].folderPath).appendingPathComponent("docs")
+        try FileManager.default.createDirectory(at: docs, withIntermediateDirectories: true)
+        for name in ["a.md", "b.md"] { try Data("# \(name)\n".utf8).write(to: docs.appendingPathComponent(name)) }
+        model.openMarkdown(file: docs.appendingPathComponent("a.md"), fromTab: nil)
+        let a = try XCTUnwrap(model.store.selectedProject?.selectedTab)
+        model.openDocumentLink(docs.appendingPathComponent("b.md"), fromTab: a.id)
+        XCTAssertEqual(model.store.selectedProject?.selectedTab?.name, "b.md")
+        XCTAssertEqual(model.store.selectedProject?.tabs.count, 3)
+    }
+
+    @MainActor
+    func testAChangedMarkdownFileIncreasesItsTabsVersion() async throws {
+        let (model, projects) = twoProjects()
+        let file = URL(fileURLWithPath: projects[0].folderPath).appendingPathComponent("live.md")
+        try Data("# One\n".utf8).write(to: file)
+        model.openMarkdown(file: file, fromTab: nil)
+        let tab = try XCTUnwrap(model.store.selectedProject?.selectedTab)
+        try await Task.sleep(for: .milliseconds(300))
+        try Data("# Two\n".utf8).write(to: file)
+        for _ in 0..<50 where (model.markdownVersions[tab.id] ?? 0) == 0 {
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        XCTAssertGreaterThan(model.markdownVersions[tab.id] ?? 0, 0)
+        model.closeTab(tabID: tab.id)
+        XCTAssertNil(model.markdownVersions[tab.id])
+    }
+
     // MARK: Current folder
 
     func testHookMessageCarriesTheCurrentFolder() throws {

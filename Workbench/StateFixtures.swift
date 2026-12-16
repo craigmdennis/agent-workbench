@@ -10,6 +10,7 @@ enum Fixture: String, CaseIterable {
     case c1, c2, c3, c4, c5, c8, c9, c10, c11
     case a1, a2, a3, a4, a5, a6, n1, n2, n3, n4, e1
     case m1
+    case md1
     case f1, f2, f3, f4, f5, f6, f7
 
     static func fromLaunchArguments() -> Fixture? {
@@ -340,6 +341,46 @@ enum FixtureFactory {
             // An agent starts in a tab: macOS asks for permission, if it has not asked Workbench Beta before.
             let tab = agentTab("add-steer-button", .claude, .working, repo: repo, into: &initial)
             initial.store = store(project(repo, tabs: [tab]))
+
+        case .md1:
+            // A Markdown tab beside a terminal tab, on a file with each kind of block.
+            let notes = makeFolder("notes")
+            let file = notes.appendingPathComponent("notes.md")
+            let markdown = """
+                # Release notes
+
+                Workbench shows **Markdown** files in a tab of their own, with `inline code` and a [web link](https://example.com).
+
+                - One item
+                  - A nested item
+                - Another item
+
+                1. First
+                2. Second
+
+                > A quote from the plan.
+
+                | Column | Value |
+                | --- | --- |
+                | Rows | 2 |
+                | Columns | 2 |
+
+                ```swift
+                let answer = 42
+                ```
+
+                See [the other notes](other.md).
+                """
+            try? Data(markdown.utf8).write(to: file)
+            try? Data("# Other notes\n\nA second file.\n".utf8).write(to: notes.appendingPathComponent("other.md"))
+            let terminal = WorkTab(name: "shell", folderPath: notes.path, agent: .terminal)
+            let document = WorkTab(
+                name: "notes.md",
+                folderPath: notes.path,
+                agent: .terminal,
+                markdownFile: file.path
+            )
+            initial.store = store(project(notes, tabs: [terminal, document], selected: document.id))
 
         case .m1:
             // As at the first launch after Workbench 0.1: worktrees beside the

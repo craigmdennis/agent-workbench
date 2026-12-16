@@ -55,6 +55,9 @@ struct WorkTab: Identifiable, Codable, Equatable, Hashable, Sendable {
     /// The branch and kind of the current folder, read again on each hook.
     var currentBranch: String?
     var currentKind: FolderKind?
+    /// The absolute path of the Markdown file a Markdown tab shows. Such a tab
+    /// keeps `agent` as `.terminal`, so a build without Markdown tabs decodes the store.
+    var markdownFile: String?
 
     init(
         id: UUID = UUID(),
@@ -64,7 +67,8 @@ struct WorkTab: Identifiable, Codable, Equatable, Hashable, Sendable {
         agent: TabAgent = .terminal,
         kind: FolderKind? = nil,
         sessionID: String? = nil,
-        claudeTitle: String? = nil
+        claudeTitle: String? = nil,
+        markdownFile: String? = nil
     ) {
         self.id = id
         self.name = name
@@ -74,9 +78,16 @@ struct WorkTab: Identifiable, Codable, Equatable, Hashable, Sendable {
         self.kind = kind
         self.sessionID = sessionID
         self.claudeTitle = claudeTitle
+        self.markdownFile = markdownFile
     }
 
     var isNewWork: Bool { folderPath == nil }
+
+    /// A read-only tab that shows a Markdown file, with no terminal.
+    var isMarkdown: Bool { markdownFile != nil }
+
+    /// A Markdown tab always has its file's name, and a new-work tab has no name yet.
+    var canRename: Bool { !isNewWork && !isMarkdown }
 
     /// The folder, branch and kind the header shows: the current ones once known.
     var liveFolderPath: String? { currentFolderPath ?? folderPath }
@@ -258,6 +269,18 @@ struct ProjectStore: Codable, Equatable, Sendable {
         projects.first { $0.folderPath == path }
     }
 
+    /// The project whose folder holds `path`, both resolved: the deepest such folder.
+    func project(containingPath path: String) -> Project? {
+        let target = WorkTab.resolved(path)
+        return
+            projects
+            .filter {
+                let folder = WorkTab.resolved($0.folderPath)
+                return target == folder || target.hasPrefix(folder + "/")
+            }
+            .max { WorkTab.resolved($0.folderPath).count < WorkTab.resolved($1.folderPath).count }
+    }
+
     /// S8 — whether `project` shares its folder name with another project.
     func sharesName(with project: Project) -> Bool {
         projects.contains { $0.id != project.id && $0.name == project.name }
@@ -301,6 +324,26 @@ extension ProjectStore {
     mutating func addNewWorkTab(to projectID: UUID) -> WorkTab? {
         guard let index = projectIndex(projectID) else { return nil }
         let tab = WorkTab()
+        projects[index].tabs.append(tab)
+        projects[index].selectedTabID = tab.id
+        return tab
+    }
+
+    /// Selects the project's Markdown tab for `file`, compared resolved, or appends and selects a new one.
+    @discardableResult
+    mutating func openMarkdownTab(file: String, in projectID: UUID) -> WorkTab? {
+        guard let index = projectIndex(projectID) else { return nil }
+        let target = WorkTab.resolved(file)
+        if let open = projects[index].tabs.first(where: { $0.markdownFile.map(WorkTab.resolved) == target }) {
+            projects[index].selectedTabID = open.id
+            return open
+        }
+        let tab = WorkTab(
+            name: (file as NSString).lastPathComponent,
+            folderPath: (file as NSString).deletingLastPathComponent,
+            agent: .terminal,
+            markdownFile: file
+        )
         projects[index].tabs.append(tab)
         projects[index].selectedTabID = tab.id
         return tab

@@ -125,13 +125,30 @@ final class TerminalSurface: NSView, ObservableObject {
 
     // MARK: - Mouse
 
+    /// A press on a Markdown path that the program has not been sent. Releasing opens the
+    /// file; dragging sends the press, so a selection can start on a path.
+    private var markdownPress: (file: URL, event: NSEvent)?
+
     override func mouseDown(with event: NSEvent) {
+        if let file = markdownFile(under: event) {
+            markdownPress = (file, event)
+            return
+        }
+        sendMouseDown(event)
+    }
+
+    private func sendMouseDown(_ event: NSEvent) {
         guard let surface = ghosttySurface else { return }
         let mods = InputSupport.ghosttyMods(event.modifierFlags)
         ghostty_surface_mouse_button(surface, GHOSTTY_MOUSE_PRESS, GHOSTTY_MOUSE_LEFT, mods)
     }
 
     override func mouseUp(with event: NSEvent) {
+        if let press = markdownPress {
+            markdownPress = nil
+            delegate?.ghosttyOpenMarkdown(tabID: tabID, file: press.file)
+            return
+        }
         guard let surface = ghosttySurface else { return }
         let mods = InputSupport.ghosttyMods(event.modifierFlags)
         ghostty_surface_mouse_button(surface, GHOSTTY_MOUSE_RELEASE, GHOSTTY_MOUSE_LEFT, mods)
@@ -158,6 +175,14 @@ final class TerminalSurface: NSView, ObservableObject {
     }
 
     override func mouseDragged(with event: NSEvent) {
+        if let press = markdownPress {
+            let start = press.event.locationInWindow
+            let end = event.locationInWindow
+            guard hypot(end.x - start.x, end.y - start.y) > 3 else { return }
+            markdownPress = nil
+            reportMousePosition(press.event)
+            sendMouseDown(press.event)
+        }
         reportMousePosition(event)
     }
 
@@ -174,6 +199,77 @@ final class TerminalSurface: NSView, ObservableObject {
         let position = convert(event.locationInWindow, from: nil)
         let mods = InputSupport.ghosttyMods(event.modifierFlags)
         ghostty_surface_mouse_pos(surface, position.x, bounds.height - position.y, mods)
+    }
+
+    /// The Markdown file whose path is under the pointer, when an agent has the mouse. libghostty
+    /// sends such a click to the agent, and Claude Code opens the file in its own viewer. Shift
+    /// keeps its meaning: the terminal handles the click.
+    private func markdownFile(under event: NSEvent) -> URL? {
+        guard let surface = ghosttySurface, ghostty_surface_mouse_captured(surface),
+            event.modifierFlags.isDisjoint(with: [.shift, .control, .option]),
+            let folders = delegate?.markdownClickFolders(tabID: tabID), !folders.isEmpty
+        else { return nil }
+        reportMousePosition(event)
+        var text = ghostty_text_s()
+        guard ghostty_surface_quicklook_word(surface, &text) else { return nil }
+        defer { ghostty_surface_free_text(surface, &text) }
+        let word = Self.string(text)
+        let columns = Int(ghostty_surface_size(surface).columns)
+        guard columns > 0 else { return nil }
+        let start = Int(text.offset_start)
+        let end = start + Int(text.offset_len)
+        let row = start / columns
+        // Both heights include the terminal's padding: `y` is the bottom of the cursor's row, and
+        // `tl_px_y` is the word's baseline, less than one row above the bottom of its row.
+        var x = 0.0
+        var y = 0.0
+        var width = 0.0
+        var height = 0.0
+        ghostty_surface_ime_point(surface, &x, &y, &width, &height)
+        guard height > 0 else { return nil }
+        let cursorRow = row + Int(((y - text.tl_px_y) / height).rounded(.down))
+        let rows = (0..<Int(ghostty_surface_size(surface).rows)).map { rowText($0) }
+        guard rows.indices.contains(row), !MarkdownClick.isInput(row: row, cursorRow: cursorRow, rows: rows)
+        else { return nil }
+        let before = rowText(row, columns: 0..<start % columns)
+        let after = rowText(row, columns: (end % columns + 1)..<columns)
+        // A path broken over more than four rows either side is not joined.
+        return MarkdownClick.file(
+            word: word,
+            above: before.allSatisfy(\.isWhitespace) ? rows[..<row].suffix(4).reversed() : [],
+            below: after.allSatisfy(\.isWhitespace) ? Array(rows[(row + 1)...].prefix(4)) : [],
+            folders: folders
+        )
+    }
+
+    /// The text of one row of the viewport, or of some of its columns. Empty outside the viewport.
+    func rowText(_ row: Int, columns: Range<Int>? = nil) -> String {
+        guard let surface = ghosttySurface else { return "" }
+        let size = ghostty_surface_size(surface)
+        let columns = columns ?? 0..<Int(size.columns)
+        guard !columns.isEmpty, (0..<Int(size.rows)).contains(row) else { return "" }
+        func point(_ column: Int) -> ghostty_point_s {
+            ghostty_point_s(
+                tag: GHOSTTY_POINT_VIEWPORT,
+                coord: GHOSTTY_POINT_COORD_EXACT,
+                x: UInt32(column),
+                y: UInt32(row)
+            )
+        }
+        let selection = ghostty_selection_s(
+            top_left: point(columns.lowerBound),
+            bottom_right: point(columns.upperBound - 1),
+            rectangle: false
+        )
+        var text = ghostty_text_s()
+        guard ghostty_surface_read_text(surface, selection, &text) else { return "" }
+        defer { ghostty_surface_free_text(surface, &text) }
+        return Self.string(text)
+    }
+
+    private static func string(_ text: ghostty_text_s) -> String {
+        guard let bytes = text.text else { return "" }
+        return String(decoding: UnsafeRawBufferPointer(start: bytes, count: Int(text.text_len)), as: UTF8.self)
     }
 
     override func scrollWheel(with event: NSEvent) {

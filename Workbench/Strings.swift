@@ -62,6 +62,10 @@ enum L10n {
     static let pathTooltip = String(localized: "pathTooltip")
     static let renameTooltip = String(localized: "renameTooltip")
     static let closeTooltip = String(localized: "closeTooltip")
+    static let previewUnreadable = String(localized: "previewUnreadable")
+    static func closeBodyMergedWorktree(_ branch: String) -> String {
+        String.localizedStringWithFormat(NSLocalizedString("closeBodyMergedWorktree", comment: ""), branch)
+    }
     static let closeAlertTitle = String(localized: "closeAlertTitle")
     static let closeAlertClose = String(localized: "closeAlertClose")
     static let worktreeErrorEmpty = String(localized: "worktreeErrorEmpty")

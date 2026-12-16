@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		39779CE830AA535900BC3E43 /* GhosttyKit in Frameworks */ = {isa = PBXBuildFile; productRef = 1A000000000000000000001A /* GhosttyKit */; };
+		1A00000000000000000000F1 /* MarkdownUI in Frameworks */ = {isa = PBXBuildFile; productRef = 1A00000000000000000000F3 /* MarkdownUI */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -44,6 +45,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				39779CE830AA535900BC3E43 /* GhosttyKit in Frameworks */,
+				1A00000000000000000000F1 /* MarkdownUI in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -97,6 +99,7 @@
 			name = Workbench;
 			packageProductDependencies = (
 				1A000000000000000000001A /* GhosttyKit */,
+				1A00000000000000000000F3 /* MarkdownUI */,
 			);
 			productName = Workbench;
 			productReference = 1A0000000000000000000004 /* Workbench.app */;
@@ -155,6 +158,7 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				1A0000000000000000000019 /* XCRemoteSwiftPackageReference "libghostty-spm" */,
+				1A00000000000000000000F2 /* XCRemoteSwiftPackageReference "swift-markdown-ui" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 1A0000000000000000000009 /* Products */;
@@ -361,6 +365,7 @@
 				ENABLE_HARDENED_RUNTIME = NO;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Workbench-Info.plist";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				CODE_SIGN_ENTITLEMENTS = Workbench.entitlements;
@@ -425,6 +430,7 @@
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Workbench-Info.plist";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				CODE_SIGN_ENTITLEMENTS = Workbench.entitlements;
@@ -546,6 +552,14 @@
 				version = 2.2.2026111302;
 			};
 		};
+		1A00000000000000000000F2 /* XCRemoteSwiftPackageReference "swift-markdown-ui" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/gonzalezreal/swift-markdown-ui";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 2.4.1;
+			};
+		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -553,6 +567,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 1A0000000000000000000019 /* XCRemoteSwiftPackageReference "libghostty-spm" */;
 			productName = GhosttyKit;
+		};
+		1A00000000000000000000F3 /* MarkdownUI */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 1A00000000000000000000F2 /* XCRemoteSwiftPackageReference "swift-markdown-ui" */;
+			productName = MarkdownUI;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

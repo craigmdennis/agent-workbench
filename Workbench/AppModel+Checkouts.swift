@@ -69,7 +69,7 @@ extension AppModel {
     /// The project's open tabs and its main checkout.
     func refreshCheckouts(ofProject projectID: UUID) {
         guard let project = store.projects.first(where: { $0.id == projectID }) else { return }
-        for tab in project.tabs where !tab.isNewWork { refreshCheckout(forTab: tab.id) }
+        for tab in project.tabs where !tab.isNewWork && !tab.isMarkdown { refreshCheckout(forTab: tab.id) }
         let root = repositoryRoots[projectID].flatMap { $0.isEmpty ? nil : $0 } ?? project.folderPath
         readCheckout(root) { _, _ in }
     }
@@ -88,6 +88,7 @@ extension AppModel {
     /// Whether `folder` is the tab's start folder, or inside its project's
     /// folder or repository.
     func readsGit(_ folder: String, tab: WorkTab) -> Bool {
+        guard !tab.isMarkdown else { return false }
         let target = WorkTab.resolved(folder)
         guard target != tab.folderPath.map(WorkTab.resolved) else { return true }
         guard let project = store.project(containingTab: tab.id) else { return false }

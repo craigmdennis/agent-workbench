@@ -163,7 +163,7 @@ struct TabContentView: View {
 
     private func showsHeader(_ tab: WorkTab) -> Bool {
         switch model.phase(of: tab) {
-        case .newWork, .launching: false
+        case .newWork, .launching, .document: false
         default: true
         }
     }
@@ -183,6 +183,8 @@ struct TabContentView: View {
             CommandNotFoundView(tab: tab, command: command, model: model)
         case .failedToStart(let error):
             FailedTerminalView(tab: tab, error: error, model: model)
+        case .document:
+            MarkdownDocumentView(tab: tab, model: model).id(tab.id)
         case .running, .exited:
             EmptyView()
         }

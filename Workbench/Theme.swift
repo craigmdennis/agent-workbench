@@ -289,6 +289,8 @@ enum Theme {
         /// The sidebar's Feedback button (feedback S1).
         case feedback = "text.bubble"
         case loop = "repeat"
+        /// A Markdown tab, in the tab bar where an agent tab shows its status.
+        case document = "doc.text"
     }
 }
 
