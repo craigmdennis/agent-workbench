@@ -206,8 +206,8 @@ struct TabBarView: View {
 }
 
 /// Moves the window when dragged and zooms it on a double-click, as the
-/// title bar does. The tab row covers the title bar, so it supplies both.
-private struct TitleBarDragArea: NSViewRepresentable {
+/// title bar does. The title bar row covers the title bar, so it supplies both.
+struct TitleBarDragArea: NSViewRepresentable {
     func makeNSView(context: Context) -> NSView { DragView() }
     func updateNSView(_ view: NSView, context: Context) {}
 
