@@ -4,6 +4,8 @@ Workbench is a macOS app for running coding agents. Each project is a folder, an
 
 A new tab opens on the new-work tab: a prompt field and a row of launch buttons. Each launch button starts an agent or a terminal with the prompt.
 
+A Command-click on a Markdown file's path in a terminal, or a click on one in Claude Code's reply, opens the file, rendered and read-only, in a tab of its own. Finder's Open With menu does the same.
+
 ## Launch buttons
 
 Workbench starts with two launch buttons: Claude and Terminal.

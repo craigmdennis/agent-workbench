@@ -445,6 +445,67 @@ final class ClosedWorkTests {
         }
     }
 
+    // MARK: - Closing the last tab in a merged worktree
+
+    /// The branch closing a tab in `folder` lets the cleanup remove, with `open` still open.
+    private func closing(
+        _ folder: String,
+        repo: String,
+        open: [String] = [],
+        minimumAge: TimeInterval = 0
+    ) -> String? {
+        let context = ClosedWork.Context(projectFolder: repo, openFolders: open, stored: [], sessions: sessions)
+        return ClosedWork.branchRemovedByClosing(folder: folder, context: context, minimumAge: minimumAge)
+    }
+
+    /// A worktree whose one commit the default branch has merged.
+    private func mergedWorktree(_ name: String, in repo: String) -> String {
+        let path = worktree(name, in: repo, commits: 1)
+        git(["merge", "--ff-only", name], in: repo)
+        return path
+    }
+
+    @Test func `Closing the last tab in a merged worktree names its branch`() throws {
+        let repo = makeRepo()
+        let done = mergedWorktree("done", in: repo)
+        let docs = (done as NSString).appendingPathComponent("docs")
+        try FileManager.default.createDirectory(atPath: docs, withIntermediateDirectories: true)
+        #expect(closing(docs, repo: repo) == "done")
+        #expect(closing(done, repo: repo) == "done")
+        #expect(FileManager.default.fileExists(atPath: done), "the check moves nothing")
+    }
+
+    @Test func `Closing a tab in an unmerged worktree names nothing`() {
+        let repo = makeRepo()
+        let wip = worktree("wip", in: repo, commits: 1)
+        #expect(closing(wip, repo: repo) == nil)
+    }
+
+    @Test func `Closing a tab while another tab is open in the worktree names nothing`() {
+        let repo = makeRepo()
+        let done = mergedWorktree("done", in: repo)
+        #expect(closing(done, repo: repo, open: [done]) == nil)
+    }
+
+    @Test func `Closing a tab in a worktree with changes names nothing`() throws {
+        let repo = makeRepo()
+        let done = mergedWorktree("done", in: repo)
+        try "draft".write(toFile: done + "/notes.txt", atomically: true, encoding: .utf8)
+        #expect(closing(done, repo: repo) == nil)
+    }
+
+    @Test func `Closing a tab in a new worktree names nothing`() {
+        let repo = makeRepo()
+        let done = mergedWorktree("done", in: repo)
+        #expect(closing(done, repo: repo, minimumAge: ClosedWork.minimumCleanupAge) == nil)
+    }
+
+    @Test func `Closing a tab in the main checkout names nothing`() {
+        let repo = makeRepo()
+        _ = mergedWorktree("done", in: repo)
+        #expect(closing(repo, repo: repo) == nil)
+    }
+
     @Test func `Automatic cleanup leaves a worktree made in the last ten minutes`() {
         let repo = makeRepo()
         let fresh = worktree("fresh", in: repo)

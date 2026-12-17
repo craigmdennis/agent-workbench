@@ -26,6 +26,7 @@ final class LinkURLTests: XCTestCase {
     private func action(_ text: String) -> String {
         switch GhosttyRuntime.linkAction(text) {
         case .open(let url): return "open " + url.path
+        case .preview(let url): return "preview " + url.path
         case .reveal(let url): return "reveal " + url.path
         case .ignore: return "ignore"
         }
@@ -57,14 +58,40 @@ final class LinkURLTests: XCTestCase {
     }
 
     func testOpensAFolderOrATextImagePDFOrMediaFile() throws {
-        for name in ["notes.md", "a.txt", "data.json", "main.swift", "pic.png", "doc.pdf", "clip.mov", "a.c", "b.toml"]
-        {
+        for name in ["a.txt", "data.json", "main.swift", "pic.png", "doc.pdf", "clip.mov", "a.c", "b.toml"] {
             let url = try file(name)
             XCTAssertEqual(action(url.path), "open " + url.path, name)
         }
         let notes = try file("notes.txt")
         XCTAssertEqual(action(notes.absoluteString), "open " + notes.path)
         XCTAssertEqual(action(folder.path), "open " + folder.path)
+    }
+
+    func testAHeadingLinkInADocumentDoesNothing() {
+        let folder = URL(fileURLWithPath: "/tmp/notes/", isDirectory: true)
+        let document = "/tmp/notes/plan.md"
+        let heading = URL(string: "#usage", relativeTo: folder)!.absoluteURL
+        XCTAssertEqual(AppModel.documentLinkAction(heading, document: document), .ignore)
+        let sameFile = URL(string: "plan.md#usage", relativeTo: folder)!.absoluteURL
+        XCTAssertEqual(AppModel.documentLinkAction(sameFile, document: document), .ignore)
+        // A link to the folder itself, with no heading, follows the terminal's rules.
+        XCTAssertEqual(
+            AppModel.documentLinkAction(folder, document: document),
+            GhosttyRuntime.linkAction(folder.absoluteString)
+        )
+    }
+
+    func testMarkdownExtensionsAreShared() {
+        XCTAssertEqual(GhosttyRuntime.markdownExtensions, ["md", "markdown", "mdown", "mkd", "mkdn"])
+    }
+
+    func testPreviewsAMarkdownFile() throws {
+        for name in ["notes.md", "README.MD", "a.markdown"] {
+            let url = try file(name)
+            XCTAssertEqual(action(url.path), "preview " + url.path, name)
+        }
+        let script = try file("run.md", executable: true)
+        XCTAssertEqual(action(script.path), "reveal " + script.path)
     }
 
     func testRevealsEveryOtherFile() throws {
@@ -97,5 +124,7 @@ final class LinkURLTests: XCTestCase {
             GhosttyRuntime.linkNeedsConfirmation(.reveal(URL(fileURLWithPath: "/Applications/Safari.app")), osc8: false)
         )
         XCTAssertFalse(GhosttyRuntime.linkNeedsConfirmation(.ignore, osc8: true))
+        // Only when no tab can show the preview, and the file opens in its app.
+        XCTAssertTrue(GhosttyRuntime.linkNeedsConfirmation(.preview(URL(fileURLWithPath: "/tmp/a.md")), osc8: false))
     }
 }

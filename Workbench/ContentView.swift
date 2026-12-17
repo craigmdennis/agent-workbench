@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ContentView: View {
     @Bindable var model: AppModel
+    @Environment(\.openWindow) private var openWindow
 
     /// Screenshot capture forces light or dark appearance with a
     /// `-appearance` launch argument. Debug only.
@@ -63,7 +64,10 @@ struct ContentView: View {
         // The window takes the terminal's light or dark; with no readable
         // Ghostty colours it follows the system.
         .preferredColorScheme(model.chrome.scheme ?? forcedColorScheme)
-        .onAppear { model.start() }
+        .onAppear {
+            AppDelegate.openWindow = openWindow
+            model.start()
+        }
         .alert(item: $model.duplicateAlert) { alert in
             duplicateAlert(alert)
         }

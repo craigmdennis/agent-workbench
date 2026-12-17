@@ -12,6 +12,7 @@ enum TabPhase: Equatable {
     case missingFolder  // S17
     case commandNotFound(String)  // S15: the command name
     case failedToStart(String)  // the terminal could not start, with the error
+    case document  // a Markdown tab: the rendered file, no terminal
 }
 
 enum LaunchProgress: Equatable {
@@ -135,6 +136,8 @@ final class AppModel: GhosttyRuntimeDelegate {
     /// The project whose sidebar row edits its name (decision 46).
     var renamingProjectID: UUID?
     var closeAlert: CloseTabAlert?
+    /// Tabs whose merged-worktree check runs before they close; a second request waits for it.
+    @ObservationIgnored private var closeChecks: Set<UUID> = []
     /// The window's colours, from the terminal's in the Ghostty configuration.
     let chrome: ChromePalette
     var duplicateAlert: DuplicateAlert?
@@ -166,6 +169,10 @@ final class AppModel: GhosttyRuntimeDelegate {
     /// Relaunched Claude tabs that offer Resume above the terminal (C10), with
     /// the session, whose recap the bar shows.
     private(set) var resumeOffers: [UUID: ClaudeSession] = [:]
+    /// Per Markdown tab, a number that increases each time its file changes on disk.
+    private(set) var markdownVersions: [UUID: Int] = [:]
+    /// One watcher per folder that holds an open Markdown tab's file, keyed by the canonical folder.
+    @ObservationIgnored private var markdownWatchers: [String: FolderWatcher] = [:]
     /// Claude's session files.
     let sessions: ClaudeSessions
     @ObservationIgnored private var closedWorkGeneration: [UUID: Int] = [:]
@@ -235,6 +242,8 @@ final class AppModel: GhosttyRuntimeDelegate {
     private let persistsStore: Bool
     private let removesMergedWork: Bool
     @ObservationIgnored private var didStart = false
+    /// Whether `start` has run, so a Markdown file from Finder can open at once.
+    var hasStarted: Bool { didStart }
 
     init(initial: AppInitialState) {
         self.store = initial.store
@@ -288,11 +297,14 @@ final class AppModel: GhosttyRuntimeDelegate {
         store.ensureTabs()
         startAgentHooks()
         for project in store.projects { refreshRepository(of: project) }
-        for tab in store.allTabs where !tab.isNewWork && presetPhases[tab.id] == nil {
+        for tab in store.allTabs where !tab.isNewWork && !tab.isMarkdown && presetPhases[tab.id] == nil {
             startSurface(for: tab)
         }
         offerResume()
         syncTitleWatchers()
+        for file in AppDelegate.pendingMarkdownFiles { openMarkdown(file: file, fromTab: nil) }
+        AppDelegate.pendingMarkdownFiles = []
+        syncMarkdownWatchers()
         if let id = store.selectedProjectID {
             refreshClosedWork(of: id)
             refreshCheckouts(ofProject: id)
@@ -325,7 +337,8 @@ final class AppModel: GhosttyRuntimeDelegate {
     // MARK: - Tab state
 
     func phase(of tab: WorkTab) -> TabPhase {
-        tabPhases[tab.id] ?? (tab.isNewWork ? .newWork : .running)
+        if tab.isMarkdown { return .document }
+        return tabPhases[tab.id] ?? (tab.isNewWork ? .newWork : .running)
     }
 
     /// Whether the tab's terminal is what the content shows.
@@ -381,7 +394,7 @@ final class AppModel: GhosttyRuntimeDelegate {
 
     /// Starts the tab's terminal in its folder: the login shell, with `initialInput` typed into it.
     private func startSurface(for tab: WorkTab, initialInput: String? = nil) {
-        guard let folder = tab.folderPath else { return }
+        guard !tab.isMarkdown, let folder = tab.folderPath else { return }
         guard FileManager.default.fileExists(atPath: folder) else {
             tabPhases[tab.id] = .missingFolder
             return
@@ -570,6 +583,7 @@ final class AppModel: GhosttyRuntimeDelegate {
         guard let project = store.project(containingTab: tabID),
             let tab = store.tab(tabID), phase(of: tab) == .newWork
         else { return }
+        setAddedByFile(nil, project: project.id)
         let draft = draft(for: tabID)
         let prompt = draft.prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         let isRepository = isRepository(project)
@@ -777,13 +791,13 @@ final class AppModel: GhosttyRuntimeDelegate {
     // MARK: - S10 / rename
 
     func beginRename(tabID: UUID) {
-        guard let tab = store.tab(tabID), !tab.isNewWork else { return }
+        guard let tab = store.tab(tabID), tab.canRename else { return }
         renamingProjectID = nil
         renamingTabID = tabID
     }
 
-    /// "Rename Tab": the selected tab, unless it is the new-work tab.
-    var canRenameActiveTab: Bool { activeTab.map { !$0.isNewWork } ?? false }
+    /// "Rename Tab": the selected tab, unless it is the new-work tab or a Markdown tab.
+    var canRenameActiveTab: Bool { activeTab?.canRename ?? false }
 
     func renameActiveTab() {
         guard let id = activeTab?.id else { return }
@@ -841,30 +855,67 @@ final class AppModel: GhosttyRuntimeDelegate {
 
     // MARK: - S11 / close
 
-    /// Closes the tab, asking first when Ghostty says a process is running.
+    /// Closes the tab, asking first when Ghostty says a process is running, or when
+    /// closing it lets the cleanup move a merged worktree to the Trash.
     func requestClose(tabID: UUID) {
-        guard let tab = store.tab(tabID) else { return }
+        guard let tab = store.tab(tabID), !closeChecks.contains(tabID) else { return }
         var isLaunching = false
         if case .launching = phase(of: tab) { isLaunching = true }
         let processRuns = surfaces[tabID]?.ghosttySurface.map { ghostty_surface_needs_confirm_quit($0) } ?? false
-        switch CloseRequest(isLaunching: isLaunching, isRunning: phase(of: tab) == .running, processRuns: processRuns) {
-        case .ignore: break
-        case .ask: presentCloseAlert(tabID: tabID)
-        case .close: closeTab(tabID: tabID)
+        let request = CloseRequest(
+            isLaunching: isLaunching,
+            isRunning: phase(of: tab) == .running,
+            processRuns: processRuns
+        )
+        guard request != .ignore else { return }
+        let asks = request == .ask
+        // Only Workbench's own worktrees, in `.worktree`, are ever removed.
+        guard removesMergedWork, let folder = tab.folderPath,
+            folder.contains("/\(WorkNaming.worktreeFolder)/"),
+            let project = cleanupProject(forTab: tabID), project.addedByFile != true
+        else { return asks ? presentCloseAlert(tabID: tabID) : closeTab(tabID: tabID) }
+        let context = ClosedWork.Context(
+            projectFolder: project.folderPath,
+            openFolders: store.allTabs.filter { $0.id != tabID }.compactMap(\.folderPath),
+            stored: project.closedTabs,
+            sessions: sessions
+        )
+        let kept = store.projects.flatMap { [$0.folderPath] + $0.closedTabs.map(\.folderPath) }
+        closeChecks.insert(tabID)
+        Task { [weak self] in
+            let branch = await Task.detached {
+                // Workbench and Workbench Beta keep separate stores: the other build's tabs count too.
+                var check = context
+                check.keptFolders =
+                    kept + ProjectPersistence.folders(inStoreAt: ProjectPersistence.otherBuildProjectsURL)
+                return ClosedWork.branchRemovedByClosing(folder: folder, context: check)
+            }.value
+            guard let self else { return }
+            self.closeChecks.remove(tabID)
+            guard self.store.tab(tabID) != nil else { return }
+            if let branch {
+                self.presentCloseAlert(tabID: tabID, mergedBranch: branch, processRuns: asks)
+            } else if asks {
+                self.presentCloseAlert(tabID: tabID)
+            } else {
+                self.closeTab(tabID: tabID)
+            }
         }
     }
 
     /// S11: asks as a sheet on the window, as the quit alert does (S18). The
     /// SwiftUI `.alert` on the tab bar never presented, so a tab running a
     /// process could not close.
-    private func presentCloseAlert(tabID: UUID) {
+    private func presentCloseAlert(tabID: UUID, mergedBranch: String? = nil, processRuns: Bool = true) {
         guard closeAlert == nil,
             let window = surfaces[tabID]?.window ?? NSApp.keyWindow ?? NSApp.windows.first(where: \.isVisible)
         else { return }
         closeAlert = CloseTabAlert(tabID: tabID)
         let alert = NSAlert()
         alert.messageText = L10n.closeAlertTitle
-        alert.informativeText = CloseAlertBody(tab: store.tab(tabID)).text
+        let body = processRuns ? CloseAlertBody(tab: store.tab(tabID)).text : nil
+        let merged = mergedBranch.map(L10n.closeBodyMergedWorktree)
+        alert.informativeText = [body, merged].compactMap { $0 }.joined(separator: "\n\n")
         alert.addButton(withTitle: L10n.closeAlertClose)  // default
         alert.addButton(withTitle: L10n.cancel)
         alert.beginSheetModal(for: window) { [weak self] response in
@@ -886,6 +937,7 @@ final class AppModel: GhosttyRuntimeDelegate {
     /// (issue 10); a Claude tab in the main checkout or a folder leaves a Closed work row (C11).
     func closeTab(tabID: UUID) {
         guard canClose(tabID: tabID), let project = store.project(containingTab: tabID) else { return }
+        let cleanup = cleanupProject(forTab: tabID) ?? project
         if let tab = store.tab(tabID), tab.agent == .claude, let sessionID = tab.sessionID,
             let folder = tab.folderPath, let kind = tab.kind, kind != .worktree,
             sessions.exists(id: sessionID, in: folder)
@@ -921,10 +973,12 @@ final class AppModel: GhosttyRuntimeDelegate {
         launchPrompts.removeValue(forKey: tabID)
         customCommands.removeValue(forKey: tabID)
         resumeOffers.removeValue(forKey: tabID)
+        markdownVersions.removeValue(forKey: tabID)
         unnamedTabs.removeValue(forKey: tabID)
         store.closeTab(tabID)
+        syncMarkdownWatchers()
         // Issue 10: the refresh moves a merged worktree with no changes to the Trash.
-        refreshClosedWork(of: project.id)
+        refreshClosedWork(of: cleanup.id)
         applySelection()
         persist()
     }
@@ -956,6 +1010,7 @@ final class AppModel: GhosttyRuntimeDelegate {
     func addProject(folderPath: String) {
         // S7 — warn when the folder is already in another project.
         if let existing = store.project(withFolder: folderPath) {
+            setAddedByFile(nil, project: existing.id)
             duplicateAlert = DuplicateAlert(folder: folderPath, otherProjectID: existing.id)
             return
         }
@@ -993,8 +1048,10 @@ final class AppModel: GhosttyRuntimeDelegate {
             launchPrompts.removeValue(forKey: tab.id)
             customCommands.removeValue(forKey: tab.id)
             resumeOffers.removeValue(forKey: tab.id)
+            markdownVersions.removeValue(forKey: tab.id)
         }
         store.removeProject(id: id)
+        syncMarkdownWatchers()
         applySelection()
         persist()
     }
@@ -1005,7 +1062,8 @@ final class AppModel: GhosttyRuntimeDelegate {
     /// off the main actor. The list may fill in after the tab shows; only the
     /// latest answer is kept.
     func refreshClosedWork(of projectID: UUID) {
-        guard let project = store.projects.first(where: { $0.id == projectID }) else { return }
+        guard let project = store.projects.first(where: { $0.id == projectID }), project.addedByFile != true
+        else { return }
         let context = ClosedWork.Context(
             projectFolder: project.folderPath,
             openFolders: store.allTabs.compactMap(\.folderPath),
@@ -1225,7 +1283,7 @@ final class AppModel: GhosttyRuntimeDelegate {
 
     /// A new login shell in the tab's folder. Claude does not restart.
     func restartShell(tabID: UUID) {
-        guard let tab = store.tab(tabID) else { return }
+        guard let tab = store.tab(tabID), !tab.isMarkdown else { return }
         freeSurface(for: tabID)
         tabPhases[tabID] = .running
         startSurface(for: tab)
@@ -1262,6 +1320,97 @@ final class AppModel: GhosttyRuntimeDelegate {
     func ghosttyWorkingDirectory(tabID: UUID, path: String) {
         guard let tab = store.tab(tabID), tab.agent == .terminal, agentStatus[tabID]?.hasHooks != true else { return }
         noteFolder(Self.folderPath(fromWorkingDirectory: path), forTab: tabID)
+    }
+
+    func ghosttyOpenMarkdown(tabID: UUID, file: URL) {
+        openMarkdown(file: file, fromTab: tabID)
+    }
+
+    func markdownClickFolders(tabID: UUID) -> [String] {
+        guard let tab = store.tab(tabID), tab.agent != .terminal || agentStatus[tabID] != nil else { return [] }
+        return [tab.liveFolderPath, tab.folderPath].compactMap { $0 }
+    }
+
+    /// Opens `file` in a Markdown tab: in the project of `tabID` when a tab's link was
+    /// clicked, otherwise the project whose folder holds the file, otherwise the selected
+    /// project. With no project, the file's folder becomes one. A tab already open on the
+    /// file is selected.
+    func openMarkdown(file: URL, fromTab tabID: UUID?) {
+        var project =
+            tabID.flatMap(store.project(containingTab:)) ?? store.project(containingPath: file.path)
+            ?? store.selectedProject
+        if project == nil {
+            store.addProject(folderPath: file.deletingLastPathComponent().path)
+            project = store.selectedProject
+            if let id = project?.id { setAddedByFile(true, project: id) }
+        }
+        guard let project, let tab = store.openMarkdownTab(file: file.path, in: project.id) else { return }
+        store.selectedProjectID = project.id
+        select(tabID: tab.id)
+        syncMarkdownWatchers()
+    }
+
+    private func setAddedByFile(_ value: Bool?, project id: UUID) {
+        guard let index = store.projects.firstIndex(where: { $0.id == id }) else { return }
+        store.projects[index].addedByFile = value
+    }
+
+    /// Keeps one `FolderWatcher` for each folder that holds an open Markdown tab's file.
+    func syncMarkdownWatchers() {
+        let folders = Set(
+            store.allTabs.compactMap { $0.markdownFile }.map {
+                (FolderWatcher.canonical($0) as NSString).deletingLastPathComponent
+            }
+        )
+        for folder in markdownWatchers.keys where !folders.contains(folder) {
+            markdownWatchers.removeValue(forKey: folder)?.stop()
+        }
+        for folder in folders where markdownWatchers[folder] == nil {
+            markdownWatchers[folder] = FolderWatcher(folder: URL(fileURLWithPath: folder)) { [weak self] paths in
+                Task { @MainActor in self?.markdownFilesChanged(paths) }
+            }
+        }
+    }
+
+    private func markdownFilesChanged(_ paths: Set<String>) {
+        let changed = store.allTabs.filter {
+            $0.markdownFile.map { paths.contains(FolderWatcher.canonical($0)) } ?? false
+        }
+        for tab in changed { markdownVersions[tab.id, default: 0] += 1 }
+    }
+
+    /// A link clicked in a Markdown tab. Its text can differ from its target, as an OSC 8
+    /// link's can, so it follows the same rules and asks first.
+    func openDocumentLink(_ url: URL, fromTab tabID: UUID) {
+        let action = Self.documentLinkAction(url, document: store.tab(tabID)?.markdownFile ?? "")
+        if case .preview(let file) = action { return openMarkdown(file: file, fromTab: tabID) }
+        LinkConfirmation.perform(
+            action,
+            confirm: GhosttyRuntime.linkNeedsConfirmation(action, osc8: true),
+            window: NSApp.keyWindow
+        )
+    }
+
+    /// A heading link in `document`, which MarkdownUI resolves to the document's folder
+    /// or the document itself, does nothing: Markdown tabs do not scroll to headings.
+    nonisolated static func documentLinkAction(_ url: URL, document: String) -> GhosttyRuntime.LinkAction {
+        if url.isFileURL, url.fragment != nil {
+            let file = WorkTab.resolved(document)
+            let target = WorkTab.resolved(url.path)
+            if target == file || target == (file as NSString).deletingLastPathComponent { return .ignore }
+        }
+        return GhosttyRuntime.linkAction(url.absoluteString)
+    }
+
+    /// The project whose cleanup can remove the tab's worktree: the tab's own, or, for a
+    /// Markdown tab on a file outside it, the project that holds the file.
+    func cleanupProject(forTab tabID: UUID) -> Project? {
+        guard let own = store.project(containingTab: tabID) else { return nil }
+        guard let folder = store.tab(tabID)?.folderPath else { return own }
+        let target = WorkTab.resolved(folder)
+        let ownFolder = WorkTab.resolved(own.folderPath)
+        if target == ownFolder || target.hasPrefix(ownFolder + "/") { return own }
+        return store.project(containingPath: folder) ?? own
     }
 
     func ghosttyChildExited(tabID: UUID) {

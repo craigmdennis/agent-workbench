@@ -252,6 +252,12 @@ private struct TabItemView: View {
 
     var body: some View {
         HStack(spacing: Theme.Spacing.m) {
+            if tab.isMarkdown {
+                Icon(.document, scale: .small)
+                    .frame(width: Theme.Size.statusBox, height: Theme.Size.statusBox)
+                    .foregroundStyle(Theme.Palette.muted)
+                    .accessibilityHidden(true)
+            }
             // The agent's status leads the name (spec "Tab status").
             if let status = model.agentStatus[tab.id], let activity = status.activity {
                 StatusIndicator(
@@ -283,7 +289,7 @@ private struct TabItemView: View {
             .lineLimit(1)
             .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
             .probeFrame("title-\(tab.id.uuidString.prefix(4))")
-            if hovering && !isDragging && !tab.isNewWork {
+            if hovering && !isDragging && tab.canRename {
                 InlineIconButton(symbol: .rename, help: L10n.renameTooltip, label: L10n.renameAccessible(displayName)) {
                     model.beginRename(tabID: tab.id)
                 }

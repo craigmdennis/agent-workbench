@@ -346,6 +346,17 @@
         }
       }
     },
+    "closeBodyMergedWorktree" : {
+      "comment" : "The close alert's body when closing the tab lets the cleanup remove a merged worktree. %@ is the branch.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The branch %@ is merged, and its worktree has no changes. Closing this tab moves the worktree to the Trash and deletes the branch."
+          }
+        }
+      }
+    },
     "closeBodySharedClaude" : {
       "localizations" : {
         "en" : {
@@ -1628,6 +1639,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Choose a folder for the project. Its terminal starts there."
+          }
+        }
+      }
+    },
+    "previewUnreadable" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Workbench can't read this file."
           }
         }
       }

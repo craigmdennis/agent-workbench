@@ -5,6 +5,27 @@ import SwiftUI
 final class AppDelegate: NSObject, NSApplicationDelegate {
     weak static var model: AppModel?
     let updates = UpdateController()
+    /// Markdown files opened with Workbench before the window appeared; `AppModel.start` opens them.
+    static var pendingMarkdownFiles: [URL] = []
+    /// The main window's identifier, and SwiftUI's action that opens it, which `ContentView` stores.
+    static let mainWindowID = "main"
+    static var openWindow: OpenWindowAction?
+
+    /// A Markdown file opened with Workbench from Finder opens in a Markdown tab.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        let files = urls.filter {
+            $0.isFileURL && GhosttyRuntime.markdownExtensions.contains($0.pathExtension.lowercased())
+        }
+        guard let model = Self.model, model.hasStarted else {
+            Self.pendingMarkdownFiles += files
+            return
+        }
+        for file in files { model.openMarkdown(file: file, fromTab: nil) }
+        // Workbench keeps running with its window closed; the open event adds no window.
+        if !files.isEmpty, !NSApp.windows.contains(where: \.isVisible) {
+            Self.openWindow?(id: Self.mainWindowID)
+        }
+    }
 
     /// S18: ask before quitting when a terminal runs a process. A logout, restart or
     /// shutdown is never blocked, as in Ghostty.
@@ -74,9 +95,11 @@ struct WorkbenchApp: App {
     }
 
     var body: some Scene {
-        WindowGroup {
+        WindowGroup(id: AppDelegate.mainWindowID) {
             ContentView(model: model)
         }
+        // AppDelegate opens files; an open event adds no window.
+        .handlesExternalEvents(matching: [])
         // The concept's title bar row is 42 pt; the compact toolbar is the nearest system height.
         .windowToolbarStyle(.unifiedCompact)
         .commands {

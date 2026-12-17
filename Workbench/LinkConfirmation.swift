@@ -26,7 +26,7 @@ enum LinkConfirmation {
             alert.informativeText = file.path + "\n" + L10n.fileRevealBody
             alert.addButton(withTitle: L10n.showInFinder)
             run = { reveal(file) }
-        case .open(let url):
+        case .open(let url), .preview(let url):
             let app = NSWorkspace.shared.urlForApplication(toOpen: url)
             let isFolder = url.isFileURL && (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
             let target = url.isFileURL ? url.path : url.absoluteString

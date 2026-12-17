@@ -151,6 +151,76 @@ final class TabStoreTests: XCTestCase {
         XCTAssertEqual(decoded.projects[0].selectedTab?.agent, .claude)
     }
 
+    // MARK: - Markdown tabs
+
+    func testMarkdownTabRoundTripsThroughJSON() throws {
+        var (store, id) = storeWithTabs(["a"])
+        store.openMarkdownTab(file: "/tmp/docs/plan.md", in: id)
+        let decoded = try JSONDecoder().decode(ProjectStore.self, from: JSONEncoder().encode(store))
+        XCTAssertEqual(decoded, store)
+        XCTAssertEqual(decoded.projects[0].selectedTab?.isMarkdown, true)
+    }
+
+    func testStoreWithAMarkdownTabDecodesWithoutTheKey() throws {
+        // The keys a build before Markdown tabs reads.
+        struct OldTab: Decodable {
+            let id: UUID
+            let name: String
+            let folderPath: String?
+            let agent: TabAgent
+        }
+        struct OldProject: Decodable { let tabs: [OldTab] }
+        struct OldStore: Decodable { let projects: [OldProject] }
+        var store = ProjectStore()
+        let id = store.addProject(folderPath: "/tmp/alpha").id
+        store.projects[0].tabs = []
+        store.openMarkdownTab(file: "/tmp/docs/plan.md", in: id)
+        let old = try JSONDecoder().decode(OldStore.self, from: JSONEncoder().encode(store))
+        XCTAssertEqual(old.projects[0].tabs.count, 1)
+        XCTAssertEqual(old.projects[0].tabs[0].agent, .terminal)
+    }
+
+    func testProjectContainingPathPicksTheDeepestFolder() {
+        var store = ProjectStore()
+        store.addProject(folderPath: "/tmp/a")
+        store.addProject(folderPath: "/tmp/a/b")
+        XCTAssertEqual(store.project(containingPath: "/tmp/a/b/c.md")?.folderPath, "/tmp/a/b")
+        XCTAssertEqual(store.project(containingPath: "/tmp/a/x.md")?.folderPath, "/tmp/a")
+        XCTAssertNil(store.project(containingPath: "/tmp/ab/x.md"))
+        XCTAssertEqual(store.project(containingPath: "/tmp/a")?.folderPath, "/tmp/a")
+    }
+
+    func testOpeningAMarkdownFileAppendsAndSelectsATab() throws {
+        var (store, id) = storeWithTabs(["a"])
+        let tab = try XCTUnwrap(store.openMarkdownTab(file: "/tmp/docs/plan.md", in: id))
+        XCTAssertEqual(store.projects[0].tabs.map(\.name), ["a", "plan.md"])
+        XCTAssertEqual(store.projects[0].selectedTabID, tab.id)
+        XCTAssertEqual(tab.folderPath, "/tmp/docs")
+        XCTAssertEqual(tab.markdownFile, "/tmp/docs/plan.md")
+        XCTAssertNil(tab.kind)
+        XCTAssertNil(tab.branch)
+        XCTAssertNil(store.openMarkdownTab(file: "/tmp/docs/plan.md", in: UUID()))
+    }
+
+    func testOpeningTheSameFileTwiceSelectsTheOpenTab() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("md-\(UUID().uuidString)")
+        let link = FileManager.default.temporaryDirectory.appendingPathComponent("md-link-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: folder)
+        defer {
+            try? FileManager.default.removeItem(at: link)
+            try? FileManager.default.removeItem(at: folder)
+        }
+        try Data("# Plan\n".utf8).write(to: folder.appendingPathComponent("plan.md"))
+        var (store, id) = storeWithTabs(["a"])
+        let first = try XCTUnwrap(store.openMarkdownTab(file: folder.appendingPathComponent("plan.md").path, in: id))
+        store.selectTab(store.projects[0].tabs[0].id, in: id)
+        let second = store.openMarkdownTab(file: link.appendingPathComponent("plan.md").path, in: id)
+        XCTAssertEqual(second?.id, first.id)
+        XCTAssertEqual(store.projects[0].tabs.count, 2)
+        XCTAssertEqual(store.projects[0].selectedTabID, first.id)
+    }
+
     func testSliceOneStoreDecodesWithNoTabs() throws {
         let id = UUID()
         let json =

@@ -374,18 +374,27 @@ enum ClosedWork {
         root: String,
         trash: (URL) -> Bool = moveToTrash
     ) -> Bool {
-        guard let worktree = Git.repositoryRoot(of: folder), resolved(worktree) != resolved(root),
-            Git.currentBranch(in: worktree) == branch,
-            let base = Git.defaultBranch(in: root), base != branch
+        guard mergedBranch(ofWorktree: folder, root: root) == branch, let worktree = Git.repositoryRoot(of: folder),
+            trash(URL(fileURLWithPath: worktree))
         else { return false }
-        let status = Git.run(["status", "--porcelain"], in: worktree)
-        guard status.succeeded, status.output.isEmpty else { return false }
-        guard isMerged(branch, into: base, root: root), trash(URL(fileURLWithPath: worktree)) else { return false }
         _ = Git.run(["worktree", "prune"], in: root)
         // -D: the merge check above found its commits on the default branch,
         // which `git branch -d` misses when only the remote's copy has them.
         _ = Git.run(["branch", "-D", branch], in: root)
         return true
+    }
+
+    /// The branch of the worktree that holds `folder`, when `removeIfMerged` would
+    /// remove it: a worktree other than the main checkout, on a branch other than the
+    /// default branch, with no change, and merged into the default branch.
+    static func mergedBranch(ofWorktree folder: String, root: String) -> String? {
+        guard let worktree = Git.repositoryRoot(of: folder), resolved(worktree) != resolved(root),
+            let branch = Git.currentBranch(in: worktree),
+            let base = Git.defaultBranch(in: root), base != branch
+        else { return nil }
+        let status = Git.run(["status", "--porcelain"], in: worktree)
+        guard status.succeeded, status.output.isEmpty, isMerged(branch, into: base, root: root) else { return nil }
+        return branch
     }
 
     /// Moves a folder to the Trash. Returns whether it moved.
@@ -409,19 +418,70 @@ enum ClosedWork {
     ) -> Bool {
         guard let root = Git.repositoryRoot(of: context.projectFolder) else { return false }
         let defaultBranch = Git.defaultBranch(in: root)
-        let kept = (context.openFolders + context.stored.map(\.folderPath) + context.keptFolders).map(resolved)
+        let kept = keptFolders(context)
         var removed = false
         for worktree in worktreeList(in: root).dropFirst() where !worktree.isMissing {
-            guard let branch = worktree.branch, branch != defaultBranch,
-                isOwnWorktree(worktree.path, root: root)
+            guard
+                let branch = cleanupCandidate(
+                    worktree,
+                    root: root,
+                    defaultBranch: defaultBranch,
+                    kept: kept,
+                    minimumAge: minimumAge
+                )
             else { continue }
-            let path = resolved(worktree.path)
-            guard !kept.contains(where: { $0 == path || $0.hasPrefix(path + "/") }) else { continue }
-            let created = (try? FileManager.default.attributesOfItem(atPath: path))?[.creationDate] as? Date
-            guard let created, Date().timeIntervalSince(created) >= minimumAge else { continue }
             if removeIfMerged(folder: worktree.path, branch: branch, root: root, trash: trash) { removed = true }
         }
         return removed
+    }
+
+    /// The branch `removeMergedWorktrees` would remove, worktree and all, once the tab
+    /// in `folder` closes. `context.openFolders` leaves out the closing tab's folder.
+    /// Reads git and moves nothing.
+    static func branchRemovedByClosing(
+        folder: String,
+        context: Context,
+        minimumAge: TimeInterval = minimumCleanupAge
+    ) -> String? {
+        guard let root = Git.repositoryRoot(of: context.projectFolder) else { return nil }
+        let target = resolved(folder)
+        guard
+            let worktree = worktreeList(in: root).dropFirst().first(where: {
+                let path = resolved($0.path)
+                return !$0.isMissing && (target == path || target.hasPrefix(path + "/"))
+            }),
+            let branch = cleanupCandidate(
+                worktree,
+                root: root,
+                defaultBranch: Git.defaultBranch(in: root),
+                kept: keptFolders(context),
+                minimumAge: minimumAge
+            )
+        else { return nil }
+        return mergedBranch(ofWorktree: worktree.path, root: root) == branch ? branch : nil
+    }
+
+    private static func keptFolders(_ context: Context) -> [String] {
+        (context.openFolders + context.stored.map(\.folderPath) + context.keptFolders).map(resolved)
+    }
+
+    /// The worktree's branch, when the cleanup may consider it: Workbench's own
+    /// worktree on a branch other than the default, at least `minimumAge` old, with
+    /// no kept folder in it.
+    private static func cleanupCandidate(
+        _ worktree: Worktree,
+        root: String,
+        defaultBranch: String?,
+        kept: [String],
+        minimumAge: TimeInterval
+    ) -> String? {
+        guard let branch = worktree.branch, branch != defaultBranch, isOwnWorktree(worktree.path, root: root)
+        else { return nil }
+        let path = resolved(worktree.path)
+        guard !kept.contains(where: { $0 == path || $0.hasPrefix(path + "/") }) else { return nil }
+        let created = (try? FileManager.default.attributesOfItem(atPath: path))?[.creationDate] as? Date
+        guard let created, Date().timeIntervalSince(created) >= minimumAge else { return nil }
+        return branch
     }
 
     // MARK: - Deleting own work

@@ -17,6 +17,11 @@ protocol GhosttyRuntimeDelegate: AnyObject {
     func ghosttyTerminalSignal(tabID: UUID, _ signal: TerminalSignal)
     /// The shell's current folder, which Ghostty's shell integration reports (OSC 7).
     func ghosttyWorkingDirectory(tabID: UUID, path: String)
+    /// A link in the given tab's terminal points to a Markdown file, which opens in a Markdown tab.
+    func ghosttyOpenMarkdown(tabID: UUID, file: URL)
+    /// The folders that a relative Markdown path in the given tab's terminal can start from.
+    /// Empty when no agent runs in the tab: a click then belongs to the program.
+    func markdownClickFolders(tabID: UUID) -> [String]
 }
 
 /// What a terminal reports that can stand for an agent's status, when the
@@ -257,8 +262,12 @@ final class GhosttyRuntime {
             let confirm = linkNeedsConfirmation(action, osc8: link.kind == GHOSTTY_ACTION_OPEN_URL_KIND_OSC8)
             let surface = target.tag == GHOSTTY_TARGET_SURFACE ? target.target.surface : nil
             Task { @MainActor in
-                let window = surface.flatMap { surfaceView(from: ghostty_surface_userdata($0))?.window }
-                LinkConfirmation.perform(action, confirm: confirm, window: window ?? NSApp.keyWindow)
+                let view = surface.flatMap { surfaceView(from: ghostty_surface_userdata($0)) }
+                if case .preview(let file) = action, let view {
+                    view.delegate?.ghosttyOpenMarkdown(tabID: view.tabID, file: file)
+                } else {
+                    LinkConfirmation.perform(action, confirm: confirm, window: view?.window ?? NSApp.keyWindow)
+                }
             }
             return true
 
@@ -288,6 +297,8 @@ final class GhosttyRuntime {
 
     enum LinkAction: Equatable {
         case open(URL)
+        /// A Markdown file, which opens in a read-only Markdown tab.
+        case preview(URL)
         case reveal(URL)
         case ignore
     }
@@ -299,6 +310,8 @@ final class GhosttyRuntime {
     nonisolated private static let launchingTypes: [UTType] = [
         .script, .executable, .html, .application, .xml, .contact, .calendarEvent,
     ]
+    /// Extensions of the files a Markdown tab shows, from a terminal link or from Finder.
+    nonisolated static let markdownExtensions: Set<String> = ["md", "markdown", "mdown", "mkd", "mkdn"]
     /// Extensions that launch something, checked as well, since an installed app sets an extension's type.
     nonisolated private static let launchingExtensions: Set<String> = [
         "command", "tool", "terminal", "webloc", "inetloc", "fileloc", "url", "rdp", "vnc", "ovpn",
@@ -307,8 +320,9 @@ final class GhosttyRuntime {
 
     /// What a click on a link does. Terminal output sets a link's target, and an OSC 8 link
     /// can show text that differs from its target, so a link never launches anything:
-    /// web and mail links open, a folder or a text, image, PDF or media file opens, any
-    /// other file is revealed in Finder, and any other scheme is ignored.
+    /// web and mail links open, a Markdown file opens in a Markdown tab, a folder or a
+    /// text, image, PDF or media file opens, any other file is revealed in Finder, and any
+    /// other scheme is ignored.
     nonisolated static func linkAction(_ text: String) -> LinkAction {
         let url = linkURL(text)
         switch url.scheme?.lowercased() {
@@ -326,7 +340,7 @@ final class GhosttyRuntime {
                 openableTypes.contains(where: type.conforms(to:)),
                 !launchingTypes.contains(where: type.conforms(to:))
             else { return .reveal(file) }
-            return .open(file)
+            return markdownExtensions.contains(file.pathExtension.lowercased()) ? .preview(file) : .open(file)
         default:
             return .ignore
         }
@@ -334,11 +348,13 @@ final class GhosttyRuntime {
 
     /// Whether a click asks first. A web link Ghostty found in the visible text opens at once.
     /// An OSC 8 link asks, since terminal output sets its target and Workbench cannot read
-    /// its visible text, and so does every link that is not an http or https link.
+    /// its visible text, and so does every link that is not an http or https link. A Markdown
+    /// file opens in a Markdown tab without asking, since the tab runs nothing; it asks
+    /// only when no tab can show it and it opens in its app.
     nonisolated static func linkNeedsConfirmation(_ action: LinkAction, osc8: Bool) -> Bool {
         switch action {
         case .ignore: return false
-        case .reveal: return true
+        case .reveal, .preview: return true
         case .open(let url): return osc8 || !["http", "https"].contains(url.scheme?.lowercased() ?? "")
         }
     }
