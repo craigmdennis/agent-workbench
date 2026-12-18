@@ -678,6 +678,8 @@ struct PromptField: View {
     var returnSubmits = true
     var onCancel: (() -> Void)?
     var style = PromptFieldStyle.prompt
+    /// Receives the system text view when it is made: `PromptDigitize` takes its picture.
+    var onTextView: (NSTextView) -> Void = { _ in }
     let onSubmit: () -> Void
 
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: style.cornerRadius) }
@@ -693,7 +695,8 @@ struct PromptField: View {
             onCancel: onCancel,
             font: style.nsFont,
             inset: NSSize(width: style.inset.leading, height: style.inset.top),
-            textColor: style.textColor
+            textColor: style.textColor,
+            onTextView: onTextView
         )
         .overlay(alignment: .topLeading) {
             if text.isEmpty {

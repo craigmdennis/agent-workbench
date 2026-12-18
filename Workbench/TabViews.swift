@@ -377,7 +377,31 @@ struct NewWorkTabView: View {
     let project: Project
     let tab: WorkTab
     let model: AppModel
+    /// The height of the header the tab gets when its terminal starts, and where the folder path is in it.
+    let headerHeight: CGFloat
+    let headerPathTop: CGFloat
     @State private var promptEditing = false
+    /// The move after the prompt's box is gone. Compact: the step slides up to where the header
+    /// has the folder path, and the line under the buttons to the header's hairline, at its width.
+    @State private var compact = false
+    /// Settled: the launch buttons and the Closed work list are gone, before the line
+    /// reaches the buttons.
+    @State private var settled = false
+    /// Grey shapes hold the place of the header's badges, from the end of the move.
+    @State private var skeletons = false
+    @State private var promptFrame = CGRect.zero
+    @State private var buttonFrames: [Launcher: CGRect] = [:]
+    /// The prompt's box on its way into a launch button.
+    @State private var digitize: PromptDigitize?
+    /// True once the box left, until the launch ends.
+    @State private var promptSent = false
+    /// The button that started the work: its border is lit until the launch ends.
+    @State private var litLauncher: Launcher?
+    @State private var launched: Launcher?
+    @State private var promptTextView = PromptTextViewBox()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    nonisolated static let space = "newWork"
 
     private var isGit: Bool { model.isRepository(project) }
     /// A repository with no commits has no branch for a worktree to start from.
@@ -397,54 +421,150 @@ struct NewWorkTabView: View {
     // The tab scrolls as one, with the elastic bounce (decision 75).
     var body: some View {
         PanelScrollView(alignment: .topLeading) {
-            VStack(alignment: .leading, spacing: Theme.Spacing.section) {
-                PromptField(
-                    text: promptBinding,
-                    isEditing: $promptEditing,
-                    accessibilityLabel: L10n.promptLabel,
-                    placeholder: L10n.promptPlaceholder
-                ) {
-                    model.launch(tabID: tab.id, launcher: model.store.launchers.first ?? .terminal)
-                }
-                .probeFrame("prompt")
+            VStack(alignment: .leading, spacing: compact ? 0 : Theme.Spacing.section) {
+                if !compact { prompt }
 
-                location
+                // Compact: the step is where the header has the folder path, and this block
+                // has the header's height, so the line is at the header's hairline.
+                VStack(alignment: .leading, spacing: Theme.Spacing.section) {
+                    // The step replaces the line while the work starts. The line keeps
+                    // its place, so nothing under it moves.
+                    ZStack(alignment: .leading) {
+                        location
+                            .opacity(launching == nil ? 1 : 0)
+                            .accessibilityHidden(launching != nil)
+                        if let launching {
+                            LaunchProgressLine(progress: launching)
+                        }
+                    }
+                    .overlay(alignment: .topLeading) {
+                        PillSkeletons(branch: isGit && draft.createWorktree, agent: launched == .claude)
+                            .fixedSize()
+                            .offset(y: Theme.Spacing.tabHeader.top - headerPathTop)
+                            .opacity(skeletons ? 1 : 0)
+                    }
 
-                // S4: another tab already runs in the main checkout.
-                if isGit, let other = otherMainCheckoutTab {
-                    MainCheckoutWarning(otherName: other.name)
-                }
+                    if !compact { warnings }
 
-                // Spec "Checkout warnings": the main checkout has uncommitted
-                // files on a branch other than the default branch.
-                if isGit, draft.createWorktree, let hint = model.newWorktreeHint(for: project) {
-                    Hint(hint)
+                    // Return in the prompt starts the first button, which shows
+                    // the Return key (issues 6 and 7). The user sets the order by dragging.
+                    LaunchButtons(model: model, tabID: tab.id, tooltip: tooltip(for:), lit: litLauncher, launch: launch)
+                    {
+                        buttonFrames[$0] = $1
+                    }
+                    .opacity(settled ? 0 : 1)
                 }
-                if isGit, !draft.createWorktree, let notice = model.mainCheckoutNotice(for: project) {
-                    Notice(title: notice.title, message: notice.body)
-                }
-
-                // `gh` is missing or signed out, so no merge can be found.
-                if isGit, let notice = model.gitHubNotice {
-                    CheckoutWarningView(
-                        title: notice.title,
-                        message: notice.body,
-                        run: model.logInButton(notice.logIn, projectID: project.id)
-                    )
-                }
-
-                // Return in the prompt starts the first button, which shows
-                // the Return key (issues 6 and 7). The user sets the order by dragging.
-                LaunchButtons(model: model, tabID: tab.id, tooltip: tooltip(for:))
+                .padding(.top, compact ? headerPathTop : 0)
+                .frame(height: compact ? headerHeight - Theme.Spacing.hairline : nil, alignment: .topLeading)
 
                 status
 
-                ClosedWorkSection(project: project, newWorkTab: tab, model: model)
+                ClosedWorkSection(
+                    project: project,
+                    newWorkTab: tab,
+                    model: model,
+                    lineOutset: compact ? Theme.Spacing.page.leading : 0,
+                    listOpacity: settled ? 0 : 1
+                )
             }
             .disabled(launching != nil)
-            .padding(Theme.Spacing.page)
+            .overlay {
+                if let digitize {
+                    PromptDigitizeView(effect: digitize) { self.digitize = nil }
+                }
+            }
+            .coordinateSpace(.named(Self.space))
+            .padding(compact ? Theme.Spacing.page.top(0) : Theme.Spacing.page)
         }
         .onAppear { promptEditing = true }
+        // The effect ended. Here and not in the effect's closure, which holds the
+        // values from the frame the effect started in: the header's height was 0 then.
+        .onChange(of: digitize == nil) {
+            guard digitize == nil, promptSent, launching != nil else { return }
+            litLauncher = launched
+            guard headerHeight > 0 else { return }
+            // One move for the line. The buttons fade faster than the line reaches them.
+            withAnimation(Theme.Motion.launch) { compact = true }
+            withAnimation(Theme.Motion.launchFade) { settled = true }
+            // The shapes are fully in as the step stops.
+            withAnimation(Theme.Motion.launchFade.delay(Theme.Motion.launchDuration - Theme.Motion.launchFadeDuration))
+            {
+                skeletons = true
+            }
+        }
+        // A launch that failed shows the prompt again.
+        .onChange(of: launching == nil) {
+            if launching == nil {
+                digitize = nil
+                promptSent = false
+                litLauncher = nil
+                compact = false
+                settled = false
+                skeletons = false
+            }
+        }
+    }
+
+    private var prompt: some View {
+        PromptField(
+            text: promptBinding,
+            isEditing: $promptEditing,
+            accessibilityLabel: L10n.promptLabel,
+            placeholder: L10n.promptPlaceholder,
+            onTextView: { [promptTextView] in promptTextView.view = $0 }
+        ) {
+            launch(model.store.launchers.first ?? .terminal)
+        }
+        // `PromptDigitizeView` draws the box while it leaves, and nothing of it stays.
+        .opacity(promptSent ? 0 : 1)
+        .onGeometryChange(for: CGRect.self) {
+            $0.frame(in: .named(Self.space))
+        } action: {
+            promptFrame = $0
+        }
+        .probeFrame("prompt")
+    }
+
+    /// The warnings between the worktree option and the launch buttons.
+    @ViewBuilder private var warnings: some View {
+        // S4: another tab already runs in the main checkout.
+        if isGit, let other = otherMainCheckoutTab {
+            MainCheckoutWarning(otherName: other.name)
+        }
+
+        // Spec "Checkout warnings": the main checkout has uncommitted
+        // files on a branch other than the default branch.
+        if isGit, draft.createWorktree, let hint = model.newWorktreeHint(for: project) {
+            Hint(hint)
+        }
+        if isGit, !draft.createWorktree, let notice = model.mainCheckoutNotice(for: project) {
+            Notice(title: notice.title, message: notice.body)
+        }
+
+        // `gh` is missing or signed out, so no merge can be found.
+        if isGit, let notice = model.gitHubNotice {
+            CheckoutWarningView(
+                title: notice.title,
+                message: notice.body,
+                run: model.logInButton(notice.logIn, projectID: project.id)
+            )
+        }
+    }
+
+    /// Starts the work, and sends the prompt's box into the launcher's button.
+    private func launch(_ launcher: Launcher) {
+        model.launch(tabID: tab.id, launcher: launcher)
+        guard case .launching = model.phase(of: tab) else { return }
+        launched = launcher
+        // With no effect to wait for, the button is lit at once.
+        litLauncher = launcher
+        guard !reduceMotion, let target = buttonFrames[launcher], let textView = promptTextView.view else { return }
+        digitize = PromptDigitize(textView: textView, source: promptFrame, target: target, isEditing: promptEditing)
+        promptSent = digitize != nil
+        guard promptSent else { return }
+        litLauncher = nil
+        // The terminal waits for the effect and the move after it, so it never shows under them.
+        model.holdTerminal(tabID: tab.id, for: PromptDigitize.duration + Theme.Motion.launchDuration)
     }
 
     private var promptBinding: Binding<String> {
@@ -509,12 +629,10 @@ struct NewWorkTabView: View {
         }
     }
 
-    // S5 progress, S13 error.
+    // S13 error.
     @ViewBuilder
     private var status: some View {
-        if let launching {
-            LaunchProgressLine(progress: launching)
-        } else if let failure = model.launchErrors[tab.id] {
+        if launching == nil, let failure = model.launchErrors[tab.id] {
             VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
                 Text(failure.noCommits ? L10n.worktreeNoCommits : L10n.worktreeErrorTitle)
                     .foregroundStyle(Theme.Palette.error)
@@ -530,17 +648,29 @@ struct NewWorkTabView: View {
     }
 }
 
-/// S5 progress: a spinner and the launch's current step. A tab an agent
-/// opened shows this line alone while it launches.
+/// Holds the prompt's system text view without keeping it alive.
+@MainActor final class PromptTextViewBox {
+    weak var view: NSTextView?
+}
+
+/// S5 progress: a spinner and the launch's current step, in place of the
+/// new-work tab's checkbox line. A tab an agent opened shows this line alone
+/// while it launches.
 struct LaunchProgressLine: View {
     let progress: LaunchProgress
 
     var body: some View {
-        HStack(spacing: Theme.Spacing.m) {
-            ProgressView().controlSize(.small)
+        // The spinner takes a checkbox's box and its gap to the label (measured on
+        // macOS 27), so the step's text starts where the checkbox's label does.
+        HStack(spacing: Theme.Spacing.s) {
+            ProgressView().controlSize(.small).frame(width: 15, height: 15)
             switch progress {
-            case .worktree(let remote):
-                Text(L10n.progressWorktree(remote))
+            case .naming:
+                Text(L10n.progressNaming)
+            case .fetching(let remote):
+                Text(L10n.progressFetching(remote))
+            case .worktree:
+                Text(L10n.progressWorktree)
                     .accessibilityLabel(L10n.progressWorktreeAccessible)
             case .starting(let agent):
                 Text(L10n.progressStarting(agent))
@@ -551,36 +681,126 @@ struct LaunchProgressLine: View {
     }
 }
 
+extension EdgeInsets {
+    /// These insets with another top.
+    fileprivate func top(_ top: CGFloat) -> EdgeInsets {
+        EdgeInsets(top: top, leading: leading, bottom: bottom, trailing: trailing)
+    }
+}
+
 // MARK: - Tab header (S6, S7, S14)
 
 /// Concept `.thead`: the badges on one line, the folder under them. The
 /// folder and branch are the ones the agent works in now (spec "Current
 /// folder and branch"), with the folder it moved from under the path.
+/// Grey shapes in the place of the header's badges while work starts. Hidden badges give the sizes.
+struct PillSkeletons: View {
+    let branch: Bool
+    let agent: Bool
+    /// The seconds the lighter band takes to cross the shapes.
+    private static let period: TimeInterval = 1.2
+
+    var body: some View {
+        shapes
+            // A lighter band crosses the shapes from left to right while the work loads. The
+            // clock places it: a repeating animation stops when the shapes change width.
+            .overlay {
+                TimelineView(.animation) { context in
+                    let turn = context.date.timeIntervalSinceReferenceDate / Self.period
+                    GeometryReader { geometry in
+                        Rectangle()
+                            .fill(Theme.Palette.text)
+                            .mask(
+                                LinearGradient(
+                                    colors: [.clear, .black, .clear],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
+                            )
+                            .offset(x: (2 * (turn - turn.rounded(.down)) - 1) * geometry.size.width)
+                    }
+                }
+            }
+            .mask(shapes)
+            .opacity(0.4)
+            .accessibilityHidden(true)
+    }
+
+    private var shapes: some View {
+        HStack(spacing: Theme.Spacing.ml) {
+            shape(Pill(symbol: .worktree, help: "", accessibilityLabel: ""))
+            if branch { shape(Pill(symbol: .branch, text: "branch-name", help: "", accessibilityLabel: "")) }
+            if agent { shape(Pill(symbol: .claude, text: L10n.agentClaude, help: "", accessibilityLabel: "")) }
+        }
+    }
+
+    private func shape(_ pill: Pill) -> some View {
+        // A bar as tall as the badge's capitals, centred in the badge's frame.
+        pill.hidden().overlay(Capsule().fill(Theme.Palette.muted).frame(height: 9))
+    }
+}
+
 struct TabHeaderView: View {
     let tab: WorkTab
     let model: AppModel
+    /// The height the new-work tab kept for this header, until the notices show.
+    var reservedHeight: CGFloat = 0
+    /// Receives where the folder path starts, from the header's top.
+    var onPathTop: (CGFloat) -> Void = { _ in }
+    /// False at first in a header that follows a launch: the path shows at once, where
+    /// the launch's step was, then the badges fade in, then the notices.
+    @State private var badgesShown: Bool
+    @State private var noticesShown: Bool
+
+    nonisolated private static let space = "tabHeader"
+
+    init(
+        tab: WorkTab,
+        model: AppModel,
+        reservedHeight: CGFloat = 0,
+        onPathTop: @escaping (CGFloat) -> Void = { _ in }
+    ) {
+        self.tab = tab
+        self.model = model
+        self.reservedHeight = reservedHeight
+        self.onPathTop = onPathTop
+        let shown = !model.headerReveals.contains(tab.id)
+        _badgesShown = State(initialValue: shown)
+        _noticesShown = State(initialValue: shown)
+    }
 
     private var path: String { tab.liveFolderPath ?? "" }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.ml) {
-            HStack(spacing: Theme.Spacing.ml) {
-                KindBadge(kind: KindBadge.Kind(tab.liveKind), branch: tab.liveBranch)
-                if tab.liveKind != .mainCheckout, let branch = tab.liveBranch {
-                    Pill(
-                        symbol: .branch,
-                        text: branch,
-                        help: L10n.branchTooltip(branch),
-                        accessibilityLabel: L10n.branchTooltip(branch)
-                    )
+            ZStack(alignment: .leading) {
+                HStack(spacing: Theme.Spacing.ml) {
+                    KindBadge(kind: KindBadge.Kind(tab.liveKind), branch: tab.liveBranch)
+                    if tab.liveKind != .mainCheckout, let branch = tab.liveBranch {
+                        Pill(
+                            symbol: .branch,
+                            text: branch,
+                            help: L10n.branchTooltip(branch),
+                            accessibilityLabel: L10n.branchTooltip(branch)
+                        )
+                    }
+                    if tab.agent == .claude {
+                        Pill(
+                            symbol: .claude,
+                            text: L10n.agentClaude,
+                            help: L10n.agentTooltip(L10n.agentClaude),
+                            accessibilityLabel: L10n.agentTooltip(L10n.agentClaude)
+                        )
+                    }
                 }
-                if tab.agent == .claude {
-                    Pill(
-                        symbol: .claude,
-                        text: L10n.agentClaude,
-                        help: L10n.agentTooltip(L10n.agentClaude),
-                        accessibilityLabel: L10n.agentTooltip(L10n.agentClaude)
+                .opacity(badgesShown ? 1 : 0)
+                // The same shapes the new-work tab showed, until the badges are in.
+                if !badgesShown {
+                    PillSkeletons(
+                        branch: tab.liveKind != .mainCheckout && tab.liveBranch != nil,
+                        agent: tab.agent == .claude
                     )
+                    .transition(.opacity)
                 }
             }
             Text((path as NSString).abbreviatingWithTildeInPath)
@@ -588,6 +808,11 @@ struct TabHeaderView: View {
                 .foregroundStyle(Theme.Palette.muted)
                 .lineLimit(1)
                 .truncationMode(.middle)
+                .onGeometryChange(for: CGFloat.self) {
+                    $0.frame(in: .named(Self.space)).minY
+                } action: {
+                    onPathTop($0)
+                }
                 .help(L10n.pathTooltip)
                 .accessibilityLabel(L10n.pathAccessible(path))
             if let start = tab.movedFrom {
@@ -597,31 +822,43 @@ struct TabHeaderView: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
-            if let warning = model.fetchWarnings[tab.id] {
-                Notice(
-                    title: L10n.fetchWarning(warning.remote, warning.defaultBranch),
-                    accessibilityLabel: L10n.fetchWarningAccessible(warning.remote, warning.defaultBranch)
-                )
-            }
-            if let text = model.checkoutWarning(for: tab) {
-                checkoutWarning(text)
-            }
-            // `gh` is missing or signed out, so this checkout's merge warning cannot show.
-            if let notice = model.gitHubNotice(for: tab) {
-                let folder = ((model.checkoutState(of: tab)?.path ?? path) as NSString).lastPathComponent
-                CheckoutWarningView(
-                    title: notice.title,
-                    message: notice.body,
-                    run: model.logInButton(notice.logIn, projectID: model.store.project(containingTab: tab.id)?.id),
-                    dismiss: CheckoutWarningView.Dismiss(folderName: folder) {
-                        model.dismissGitHubNotice(tabID: tab.id)
-                    }
-                )
-            }
+            if noticesShown { notices }
         }
-        .padding(Theme.Spacing.header)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(Theme.Spacing.tabHeader)
+        .frame(maxWidth: .infinity, minHeight: noticesShown ? nil : reservedHeight, alignment: .topLeading)
+        .coordinateSpace(.named(Self.space))
         .overlay(alignment: .bottom) { Hairline() }
+        .onAppear {
+            guard !badgesShown else { return }
+            model.headerReveals.remove(tab.id)
+            withAnimation(Theme.Motion.launch) { badgesShown = true }
+            withAnimation(Theme.Motion.launch.delay(Theme.Motion.launchDuration)) { noticesShown = true }
+        }
+    }
+
+    /// The warnings under the path.
+    @ViewBuilder private var notices: some View {
+        if let warning = model.fetchWarnings[tab.id] {
+            Notice(
+                title: L10n.fetchWarning(warning.remote, warning.defaultBranch),
+                accessibilityLabel: L10n.fetchWarningAccessible(warning.remote, warning.defaultBranch)
+            )
+        }
+        if let text = model.checkoutWarning(for: tab) {
+            checkoutWarning(text)
+        }
+        // `gh` is missing or signed out, so this checkout's merge warning cannot show.
+        if let notice = model.gitHubNotice(for: tab) {
+            let folder = ((model.checkoutState(of: tab)?.path ?? path) as NSString).lastPathComponent
+            CheckoutWarningView(
+                title: notice.title,
+                message: notice.body,
+                run: model.logInButton(notice.logIn, projectID: model.store.project(containingTab: tab.id)?.id),
+                dismiss: CheckoutWarningView.Dismiss(folderName: folder) {
+                    model.dismissGitHubNotice(tabID: tab.id)
+                }
+            )
+        }
     }
 
     private func checkoutWarning(_ text: CheckoutWarningText) -> some View {

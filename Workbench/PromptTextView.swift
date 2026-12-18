@@ -24,6 +24,8 @@ struct PromptTextView: NSViewRepresentable {
     var textColor: NSColor?
     var minHeight = Theme.Size.promptMinHeight
     var maxLines = Theme.Size.promptMaxLines
+    /// Receives the text view when it is made.
+    var onTextView: (NSTextView) -> Void = { _ in }
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -49,6 +51,8 @@ struct PromptTextView: NSViewRepresentable {
         textView.setAccessibilityLabel(accessibilityLabel)
         textView.setAccessibilityPlaceholderValue(placeholder)
 
+        onTextView(textView)
+
         let scrollView = FillingScrollView()
         scrollView.documentView = textView
         scrollView.drawsBackground = false
@@ -64,6 +68,8 @@ struct PromptTextView: NSViewRepresentable {
     func updateNSView(_ scrollView: FillingScrollView, context: Context) {
         context.coordinator.parent = self
         guard let textView = scrollView.documentView as? EditingTextView else { return }
+        // SwiftUI's `.disabled` does not reach a system text view: the launching new-work tab.
+        textView.isEditable = context.environment.isEnabled
         if textView.string != text {
             textView.string = text
         }

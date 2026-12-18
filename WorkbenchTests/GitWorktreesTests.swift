@@ -125,7 +125,19 @@ final class GitWorktreesTests: XCTestCase {
 
     func testNoRemoteMeansNoFetchAndNoWarning() throws {
         let repo = makeRepo()
-        XCTAssertNil(try Git.createWorktree(name: "work", projectFolder: repo.path).get().fetchWarning)
+        var steps: [LaunchProgress] = []
+        XCTAssertNil(
+            try Git.createWorktree(name: "work", projectFolder: repo.path) { steps.append($0) }.get().fetchWarning
+        )
+        XCTAssertEqual(steps, [.worktree])
+    }
+
+    func testReportsTheFetchThenTheWorktree() throws {
+        let repo = makeRepo()
+        _ = addOrigin(to: repo)
+        var steps: [LaunchProgress] = []
+        _ = try Git.createWorktree(name: "work", projectFolder: repo.path) { steps.append($0) }.get()
+        XCTAssertEqual(steps, [.fetching(remote: "origin"), .worktree])
     }
 
     func testDefaultBranchPrefersOriginHeadThenMainMasterThenCurrent() {

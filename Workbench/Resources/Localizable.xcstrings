@@ -1653,6 +1653,26 @@
         }
       }
     },
+    "progressFetching" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fetching %@…"
+          }
+        }
+      }
+    },
+    "progressNaming" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Naming the work…"
+          }
+        }
+      }
+    },
     "progressStarting" : {
       "localizations" : {
         "en" : {
@@ -1668,7 +1688,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Fetching %@ and creating the worktree…"
+            "value" : "Creating the worktree…"
           }
         }
       }

@@ -129,6 +129,10 @@ struct TabContentView: View {
     private var tab: WorkTab? { project.selectedTab }
 
     private var showsTerminal: Bool { tab.map(model.showsTerminal) ?? false }
+    /// The height of the header a launching tab gets, from a hidden copy.
+    @State private var headerHeight: CGFloat = 0
+    /// Where the folder path starts in that header, from its top.
+    @State private var headerPathTop: CGFloat = 0
 
     var body: some View {
         VStack(spacing: 0) {
@@ -141,23 +145,60 @@ struct TabContentView: View {
             if !model.worktreeSkips.isEmpty {
                 WorktreeSkipsBanner(skips: model.worktreeSkips)
             }
-            if let tab, showsHeader(tab) {
-                TabHeaderView(tab: tab, model: model)
-            }
-            if let tab, model.resumeOffers[tab.id] != nil, model.phase(of: tab) == .running {
-                ResumeSessionBar(tab: tab, model: model)
-            }
-            ZStack {
-                terminalStack
-                    .padding(Theme.Size.terminalMargin)
-                if let tab, !showsTerminal {
+            // The new-work tab lies over the header's place and the terminal's. Its compact
+            // layout has its line at the header's hairline, so when the terminal starts the
+            // header takes its place with no fade and no move, and only the terminal fades in
+            // (`AppModel.startSurface`).
+            ZStack(alignment: .top) {
+                VStack(spacing: 0) {
+                    if let tab, showsHeader(tab) {
+                        TabHeaderView(tab: tab, model: model, reservedHeight: headerHeight)
+                            .transition(.identity)
+                    }
+                    if let tab, model.resumeOffers[tab.id] != nil, model.phase(of: tab) == .running {
+                        ResumeSessionBar(tab: tab, model: model)
+                    }
+                    ZStack {
+                        terminalStack
+                            .padding(.vertical, Theme.Size.terminalMargin)
+                            .padding(.horizontal, Theme.Spacing.page.leading)
+                        if let tab, !showsTerminal, !isStarting(tab) {
+                            panel(for: tab)
+                                .background(Theme.Palette.content)
+                                .transition(.identity)
+                        }
+                    }
+                }
+                if let tab, isStarting(tab) {
                     panel(for: tab)
                         .background(Theme.Palette.content)
+                        .transition(.identity)
                 }
             }
             if let tab, model.phase(of: tab) == .exited {
                 RestartShellBar(tab: tab, model: model)
             }
+        }
+        .background(alignment: .top) {
+            if let tab, case .launching = model.phase(of: tab) {
+                // The folder is not known yet; any path gives the header its height.
+                TabHeaderView(tab: tab.withFolder(project.folderPath), model: model) { headerPathTop = $0 }
+                    .onGeometryChange(for: CGFloat.self) {
+                        $0.size.height
+                    } action: {
+                        headerHeight = $0
+                    }
+                    .hidden()
+                    .accessibilityHidden(true)
+            }
+        }
+    }
+
+    /// The new-work tab, before and while its work starts.
+    private func isStarting(_ tab: WorkTab) -> Bool {
+        switch model.phase(of: tab) {
+        case .newWork, .launching: true
+        default: false
         }
     }
 
@@ -176,7 +217,14 @@ struct TabContentView: View {
                 LaunchProgressLine(progress: progress).padding(Theme.Spacing.page)
             }
         case .newWork, .launching:
-            NewWorkTabView(project: project, tab: tab, model: model).id(tab.id)
+            NewWorkTabView(
+                project: project,
+                tab: tab,
+                model: model,
+                headerHeight: headerHeight,
+                headerPathTop: headerPathTop
+            )
+            .id(tab.id)
         case .missingFolder:
             MissingTabFolderView(tab: tab, model: model)
         case .commandNotFound(let command):
@@ -332,7 +380,7 @@ struct ResumeSessionBar: View {
             .help(L10n.resumeBarTooltip)
             .accessibilityLabel(L10n.resumeBarAccessible(tab.name))
         }
-        .padding(.horizontal, Theme.Spacing.header.leading)
+        .padding(.horizontal, Theme.Spacing.tabHeader.leading)
         .padding(.vertical, Theme.Spacing.m)
         .background(Theme.Palette.panel)
         .overlay(alignment: .bottom) { Hairline() }
