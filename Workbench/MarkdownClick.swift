@@ -1,7 +1,9 @@
 import Foundation
 
-/// Finds the Markdown file that a clicked word names. An agent that takes the mouse prints its
-/// file paths as plain text, so libghostty reports no link for them.
+/// Finds the file or folder that a clicked word names. A click opens it as a terminal link does:
+/// a Markdown file in a Markdown tab, a folder or an openable file in its app, and any other file
+/// revealed in Finder. An agent that takes the mouse prints its paths as plain text, so libghostty
+/// reports no link for them.
 enum MarkdownClick {
     /// `word` is the text under the pointer. `above` and `below` are the rows next to it,
     /// nearest first, for a path that an agent broke across rows: pass `above` only when the word
@@ -56,16 +58,19 @@ enum MarkdownClick {
         var path = text.trimmingCharacters(in: marks)
         while path.hasSuffix(".") { path.removeLast() }
         path = path.trimmingCharacters(in: marks)
-        guard GhosttyRuntime.markdownExtensions.contains((path as NSString).pathExtension.lowercased()) else {
-            return nil
-        }
+        // A bare word that names a folder is an ordinary word, such as "docs" in a sentence. A slash
+        // or a dot marks a path; a bare word that names a file, such as Dockerfile, is a path too.
+        let looksLikePath = path.contains("/") || path.contains(".")
         let isAbsolute = path.hasPrefix("/") || path.hasPrefix("~")
         for candidate in isAbsolute ? [path] : folders.map({ $0 + "/" + path }) {
-            if case .preview(let file) = GhosttyRuntime.linkAction(candidate),
-                FileManager.default.fileExists(atPath: file.path)
-            {
-                return file
+            let file: URL
+            switch GhosttyRuntime.linkAction(candidate) {
+            case .open(let url), .preview(let url), .reveal(let url): file = url
+            case .ignore: continue
             }
+            var isFolder: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: file.path, isDirectory: &isFolder) else { continue }
+            if looksLikePath || !isFolder.boolValue { return file }
         }
         return nil
     }

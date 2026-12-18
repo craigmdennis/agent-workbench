@@ -379,7 +379,7 @@ struct NewWorkTabView: View {
     let model: AppModel
     /// The height of the header the tab gets when its terminal starts, and where the folder path is in it.
     let headerHeight: CGFloat
-    let headerPathTop: CGFloat
+    let headerPath: CGPoint
     @State private var promptEditing = false
     /// The move after the prompt's box is gone. Compact: the step slides up to where the header
     /// has the folder path, and the line under the buttons to the header's hairline, at its width.
@@ -437,10 +437,12 @@ struct NewWorkTabView: View {
                             LaunchProgressLine(progress: launching)
                         }
                     }
+                    // Compact: the step moves right, to the path's place after the badges.
+                    .padding(.leading, compact ? headerPath.x - Theme.Spacing.tabHeader.leading : 0)
                     .overlay(alignment: .topLeading) {
                         PillSkeletons(branch: isGit && draft.createWorktree, agent: launched == .claude)
                             .fixedSize()
-                            .offset(y: Theme.Spacing.tabHeader.top - headerPathTop)
+                            .offset(y: Theme.Spacing.tabHeader.top - headerPath.y)
                             .opacity(skeletons ? 1 : 0)
                     }
 
@@ -454,7 +456,7 @@ struct NewWorkTabView: View {
                     }
                     .opacity(settled ? 0 : 1)
                 }
-                .padding(.top, compact ? headerPathTop : 0)
+                .padding(.top, compact ? headerPath.y : 0)
                 .frame(height: compact ? headerHeight - Theme.Spacing.hairline : nil, alignment: .topLeading)
 
                 status
@@ -690,7 +692,7 @@ extension EdgeInsets {
 
 // MARK: - Tab header (S6, S7, S14)
 
-/// Concept `.thead`: the badges on one line, the folder under them. The
+/// Concept `.thead`: the badges and the folder on one line. The
 /// folder and branch are the ones the agent works in now (spec "Current
 /// folder and branch"), with the folder it moved from under the path.
 /// Grey shapes in the place of the header's badges while work starts. Hidden badges give the sizes.
@@ -745,8 +747,8 @@ struct TabHeaderView: View {
     let model: AppModel
     /// The height the new-work tab kept for this header, until the notices show.
     var reservedHeight: CGFloat = 0
-    /// Receives where the folder path starts, from the header's top.
-    var onPathTop: (CGFloat) -> Void = { _ in }
+    /// Receives where the folder path starts, from the header's top left corner.
+    var onPathOrigin: (CGPoint) -> Void = { _ in }
     /// False at first in a header that follows a launch: the path shows at once, where
     /// the launch's step was, then the badges fade in, then the notices.
     @State private var badgesShown: Bool
@@ -758,12 +760,12 @@ struct TabHeaderView: View {
         tab: WorkTab,
         model: AppModel,
         reservedHeight: CGFloat = 0,
-        onPathTop: @escaping (CGFloat) -> Void = { _ in }
+        onPathOrigin: @escaping (CGPoint) -> Void = { _ in }
     ) {
         self.tab = tab
         self.model = model
         self.reservedHeight = reservedHeight
-        self.onPathTop = onPathTop
+        self.onPathOrigin = onPathOrigin
         let shown = !model.headerReveals.contains(tab.id)
         _badgesShown = State(initialValue: shown)
         _noticesShown = State(initialValue: shown)
@@ -771,50 +773,81 @@ struct TabHeaderView: View {
 
     private var path: String { tab.liveFolderPath ?? "" }
 
+    /// The folder's path after the Finder symbol, which opens the folder in Finder. A long path
+    /// loses the middle of its parent folders first, and the middle of the folder's name last.
+    private var folderButton: some View {
+        let shown = (path as NSString).abbreviatingWithTildeInPath
+        let name = (shown as NSString).lastPathComponent
+        let parents = shown.hasSuffix(name) ? String(shown.dropLast(name.count)) : ""
+        return Button {
+            // A program in the terminal sets this path (OSC 7), so the click follows the link
+            // rules: only a folder opens, and anything else, such as an app, shows in Finder.
+            switch GhosttyRuntime.linkAction(path) {
+            case .open(let url) where (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true:
+                NSWorkspace.shared.open(url)
+            case .open(let url), .preview(let url), .reveal(let url):
+                NSWorkspace.shared.activateFileViewerSelecting([url])
+            case .ignore:
+                break
+            }
+        } label: {
+            HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.xs) {
+                Icon(.finder, scale: .small)
+                HStack(spacing: 0) {
+                    Text(parents).truncationMode(.middle)
+                    Text(parents.isEmpty ? shown : name).truncationMode(.middle).layoutPriority(1)
+                }
+                .lineLimit(1)
+            }
+            .font(Theme.Typography.path)
+        }
+        .buttonStyle(HoverButtonStyle())
+        // The badges keep their width; the path takes the rest of the row.
+        .layoutPriority(-1)
+        .help(L10n.pathTooltip)
+        .accessibilityLabel(L10n.pathAccessible(path))
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.ml) {
-            ZStack(alignment: .leading) {
-                HStack(spacing: Theme.Spacing.ml) {
-                    KindBadge(kind: KindBadge.Kind(tab.liveKind), branch: tab.liveBranch)
-                    if tab.liveKind != .mainCheckout, let branch = tab.liveBranch {
-                        Pill(
-                            symbol: .branch,
-                            text: branch,
-                            help: L10n.branchTooltip(branch),
-                            accessibilityLabel: L10n.branchTooltip(branch)
-                        )
+            HStack(spacing: Theme.Spacing.ml) {
+                ZStack(alignment: .leading) {
+                    HStack(spacing: Theme.Spacing.ml) {
+                        KindBadge(kind: KindBadge.Kind(tab.liveKind), branch: tab.liveBranch)
+                        if tab.liveKind != .mainCheckout, let branch = tab.liveBranch {
+                            Pill(
+                                symbol: .branch,
+                                text: branch,
+                                help: L10n.branchTooltip(branch),
+                                accessibilityLabel: L10n.branchTooltip(branch)
+                            )
+                        }
+                        if tab.agent == .claude {
+                            Pill(
+                                symbol: .claude,
+                                text: L10n.agentClaude,
+                                help: L10n.agentTooltip(L10n.agentClaude),
+                                accessibilityLabel: L10n.agentTooltip(L10n.agentClaude)
+                            )
+                        }
                     }
-                    if tab.agent == .claude {
-                        Pill(
-                            symbol: .claude,
-                            text: L10n.agentClaude,
-                            help: L10n.agentTooltip(L10n.agentClaude),
-                            accessibilityLabel: L10n.agentTooltip(L10n.agentClaude)
+                    .opacity(badgesShown ? 1 : 0)
+                    // The same shapes the new-work tab showed, until the badges are in.
+                    if !badgesShown {
+                        PillSkeletons(
+                            branch: tab.liveKind != .mainCheckout && tab.liveBranch != nil,
+                            agent: tab.agent == .claude
                         )
+                        .transition(.opacity)
                     }
                 }
-                .opacity(badgesShown ? 1 : 0)
-                // The same shapes the new-work tab showed, until the badges are in.
-                if !badgesShown {
-                    PillSkeletons(
-                        branch: tab.liveKind != .mainCheckout && tab.liveBranch != nil,
-                        agent: tab.agent == .claude
-                    )
-                    .transition(.opacity)
-                }
+                folderButton
+                    .onGeometryChange(for: CGPoint.self) {
+                        $0.frame(in: .named(Self.space)).origin
+                    } action: {
+                        onPathOrigin($0)
+                    }
             }
-            Text((path as NSString).abbreviatingWithTildeInPath)
-                .font(Theme.Typography.path)
-                .foregroundStyle(Theme.Palette.muted)
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .onGeometryChange(for: CGFloat.self) {
-                    $0.frame(in: .named(Self.space)).minY
-                } action: {
-                    onPathTop($0)
-                }
-                .help(L10n.pathTooltip)
-                .accessibilityLabel(L10n.pathAccessible(path))
             if let start = tab.movedFrom {
                 Text(L10n.movedFrom((start as NSString).abbreviatingWithTildeInPath))
                     .font(Theme.Typography.path)
