@@ -1,11 +1,11 @@
 ---
 name: release-workbench
-description: Release a new version of Workbench from the current branch. Sets the version, merges the pull request, tags the version commit, builds the Release configuration, publishes the GitHub release with the archive, and installs the build as /Applications/Workbench.app. Use when asked to release, publish a release, cut a version or ship a new version of Workbench.
+description: Release a new version of Workbench from the current branch. Sets the version, opens the pull request, waits for its checks, merges it, tags the version commit, builds the Release configuration, notarizes it, publishes the GitHub release with the DMG, and installs the build as /Applications/Workbench.app. Use when asked to release, publish a release, cut a version or ship a new version of Workbench.
 ---
 
 # Release Workbench
 
-A release turns the current branch into a tagged version, a GitHub release with the zipped app, and the copy in `/Applications`. The rules for version numbers, tags and release notes are in the "Versions" and "Releases" sections of `AGENTS.md`. This skill is the procedure that applies them.
+A release turns the current branch into a tagged version, a GitHub release with the notarized DMG, and the copy in `/Applications`. The rules for version numbers, tags and release notes are in the "Versions" and "Releases" sections of `AGENTS.md`. This skill is the procedure that applies them.
 
 Make a release only on request. Run every command from the repository root.
 
@@ -43,13 +43,16 @@ Make a release only on request. Run every command from the repository root.
 
    Exactly two lines show the new version. Commit the change as the last commit of the branch, with the message `Version X.Y.Z`.
 
-5. Push the branch, open the pull request into `main`, and merge it with a merge commit:
+5. Push the branch, open the pull request into `main`, wait for its checks, and merge it with a merge commit:
 
    ```sh
    git push -u origin <branch>
    gh pr create --base main --head <branch> --title "<title>" --body "<body>"
+   gh pr checks <branch> --watch
    gh pr merge <branch> --merge
    ```
+
+   If a check fails, report the failure and stop.
 
 6. Tag the `Version X.Y.Z` commit, which is the head of the pull request, and push the tag:
 
@@ -70,24 +73,20 @@ Make a release only on request. Run every command from the repository root.
 
    If the build fails, or the printed version differs from X.Y.Z, report it and stop.
 
-8. Write the release notes and the archive to a temporary folder outside the repository. `ditto` keeps the bundle's symbolic links and extended attributes, which `zip` loses.
-
-   ```sh
-   ditto -c -k --keepParent .build-release/Build/Products/Release/Workbench.app <folder>/Workbench-X.Y.Z.zip
-   ```
+8. Notarize the app, make the signed DMG, and notarize the DMG: steps 6 to 9 of the "Releases" section of `AGENTS.md`. Write the DMG and the release notes to a temporary folder outside the repository. If a notarization status is not `Accepted`, or `spctl` does not report `accepted`, report it and stop.
 
    The release notes have two sections:
    - `## Changes`: a bulleted list of the changes since the previous release. Each item ends with its pull request number, such as `(#19)`.
    - `## Install`: the install note below, with the version in the file name.
 
    ```markdown
-   Unzip `Workbench-X.Y.Z.zip` and move `Workbench.app` to `/Applications`. The app is signed ad hoc and is not notarized, so macOS blocks the first launch. Control-click `Workbench.app`, choose Open, then choose Open again.
+   Open `Workbench-X.Y.Z.dmg` and drag `Workbench.app` to `Applications`.
    ```
 
 9. Create the release from the existing tag. Before 1.0.0, add `--prerelease`.
 
    ```sh
-   gh release create vX.Y.Z <folder>/Workbench-X.Y.Z.zip --verify-tag --prerelease --title "Workbench X.Y.Z" --notes-file <folder>/notes.md
+   gh release create vX.Y.Z <folder>/Workbench-X.Y.Z.dmg --verify-tag --prerelease --title "Workbench X.Y.Z" --notes-file <folder>/notes.md
    ```
 
 10. Install the build as `/Applications/Workbench.app`. First check whether the installed copy is running:
