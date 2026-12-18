@@ -159,10 +159,16 @@ struct WorkbenchApp: App {
                 .disabled(model.store.selectedProject == nil)
             }
 
+            // Rule 7: the sidebar's Settings button, also with the sidebar hidden.
+            CommandGroup(replacing: .appSettings) {
+                Button(L10n.settingsMenu, action: model.presentSettings)
+                    .keyboardShortcut(",", modifiers: .command)
+                    .disabled(model.settingsShown || model.feedbackDraft != nil)
+            }
             // Rule 7: the sidebar's Feedback button, also with the sidebar hidden.
             CommandGroup(after: .help) {
                 Button(L10n.sendFeedbackMenu, action: model.presentFeedback)
-                    .disabled(model.feedbackDraft != nil)
+                    .disabled(model.feedbackDraft != nil || model.settingsShown)
             }
 
             // The system Edit menu stays whole (rule 11): its items go to the

@@ -12,6 +12,7 @@ enum L10n {
     static let duplicateBody = String(localized: "duplicateBody")
     static let addAnyway = String(localized: "addAnyway")
     static let cancel = String(localized: "cancel")
+    static let done = String(localized: "done")
     static let restartShell = String(localized: "restartShell")
     static let missingBody = String(localized: "missingBody")
     static let locateFolder = String(localized: "locateFolder")
@@ -407,6 +408,24 @@ enum L10n {
     static let feedbackContinue = String(localized: "feedbackContinue")
     static let feedbackOpenFailed = String(localized: "feedbackOpenFailed")
     static let feedbackTooLong = String(localized: "feedbackTooLong")
+
+    // MARK: - Settings
+
+    static let settingsButton = String(localized: "settingsButton")
+    static let settingsMenu = String(localized: "settingsMenu")
+    static let settingsMarkdownSection = String(localized: "settingsMarkdownSection")
+    static let settingsNewWorkSection = String(localized: "settingsNewWorkSection")
+    static let settingsMarkdownLinks = String(localized: "settingsMarkdownLinks")
+    static let settingsMarkdownLinksHint = String(localized: "settingsMarkdownLinksHint")
+    static let settingsLinksWorkbench = String(localized: "settingsLinksWorkbench")
+    static let settingsLinksDefaultApp = String(localized: "settingsLinksDefaultApp")
+    static let settingsWebImages = String(localized: "settingsWebImages")
+    static let settingsWebImagesHint = String(localized: "settingsWebImagesHint")
+    static let settingsLaunchAnimation = String(localized: "settingsLaunchAnimation")
+    static let settingsWorktreesSection = String(localized: "settingsWorktreesSection")
+    static let settingsRemoveMerged = String(localized: "settingsRemoveMerged")
+    static let settingsRemoveMergedHint = String(localized: "settingsRemoveMergedHint")
+    static let settingsLaunchAnimationHint = String(localized: "settingsLaunchAnimationHint")
 
     static func feedbackDetails(_ details: AppDetails) -> String {
         format("feedbackDetails", details.version, details.build, details.macOS)

@@ -700,6 +700,17 @@
         }
       }
     },
+    "done" : {
+      "comment" : "A sheet's button that closes it.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Done"
+          }
+        }
+      }
+    },
     "duplicateBody" : {
       "localizations" : {
         "en" : {
@@ -2039,6 +2050,171 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Send Feedback…"
+          }
+        }
+      }
+    },
+    "settingsButton" : {
+      "comment" : "The sidebar's button that opens the Settings sheet, and the sheet's title.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Settings"
+          }
+        }
+      }
+    },
+    "settingsLaunchAnimation" : {
+      "comment" : "Settings sheet: the checkbox for the animation that moves the new-work tab's prompt into the button that started the work.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Animate the prompt when work starts"
+          }
+        }
+      }
+    },
+    "settingsLaunchAnimationHint" : {
+      "comment" : "Settings sheet: the hint under the launch animation checkbox.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Off at first when Reduce Motion is on."
+          }
+        }
+      }
+    },
+    "settingsLinksDefaultApp" : {
+      "comment" : "Settings sheet: a Markdown link opens in the app that macOS opens the file with.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Default app"
+          }
+        }
+      }
+    },
+    "settingsLinksWorkbench" : {
+      "comment" : "Settings sheet: a Markdown link opens in a Markdown tab.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Workbench"
+          }
+        }
+      }
+    },
+    "settingsMarkdownLinks" : {
+      "comment" : "Settings sheet: the label of the choice of where a Markdown link clicked in a terminal opens.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Markdown links in"
+          }
+        }
+      }
+    },
+    "settingsMarkdownLinksHint" : {
+      "comment" : "Settings sheet: the hint under the Markdown links choice.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Where a link clicked in a terminal opens."
+          }
+        }
+      }
+    },
+    "settingsMarkdownSection" : {
+      "comment" : "Settings sheet: the heading of the Markdown settings.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Markdown"
+          }
+        }
+      }
+    },
+    "settingsMenu" : {
+      "comment" : "Workbench menu item that opens the Settings sheet.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Settings…"
+          }
+        }
+      }
+    },
+    "settingsNewWorkSection" : {
+      "comment" : "Settings sheet: the heading of the new-work tab's settings.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New work"
+          }
+        }
+      }
+    },
+    "settingsRemoveMerged" : {
+      "comment" : "Settings sheet: the switch for the automatic removal of merged worktrees.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove merged worktrees"
+          }
+        }
+      }
+    },
+    "settingsRemoveMergedHint" : {
+      "comment" : "Settings sheet: the hint under the merged worktrees switch.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A merged worktree with no changes goes to the Trash, and its branch is deleted."
+          }
+        }
+      }
+    },
+    "settingsWebImages" : {
+      "comment" : "Settings sheet: the checkbox that lets a Markdown tab load images from the web.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Load web images"
+          }
+        }
+      }
+    },
+    "settingsWebImagesHint" : {
+      "comment" : "Settings sheet: the hint under the web images checkbox.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loading a web image tells its host that the file was opened."
+          }
+        }
+      }
+    },
+    "settingsWorktreesSection" : {
+      "comment" : "Settings sheet: the heading of the worktree settings.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Worktrees"
           }
         }
       }
