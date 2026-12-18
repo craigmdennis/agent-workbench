@@ -266,14 +266,15 @@ struct Hairline: View {
     }
 }
 
-/// The title bar row over a column with no tabs: empty, so the title bar
-/// moves the window, with the hairline under it (concept `.chrome`, `.tabs`).
+/// The title bar row over a column with no tabs: empty, with the hairline
+/// under it (concept `.chrome`, `.tabs`). It moves and zooms the window.
 struct TitleRow: View {
     let height: CGFloat
 
     var body: some View {
         Color.clear
             .frame(height: height)
+            .background(TitleBarDragArea())
             .overlay(alignment: .bottom) { Hairline() }
     }
 }
