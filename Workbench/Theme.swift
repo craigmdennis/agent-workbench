@@ -45,6 +45,14 @@ enum Theme {
         static let prompt = EdgeInsets(top: 12, leading: 14, bottom: 12, trailing: 14)
         /// Around the tab header (concept `.thead`).
         static let header = EdgeInsets(top: 18, leading: 20, bottom: 18, trailing: 20)
+        /// Around the tab header's content: the header's top and bottom, and the
+        /// new-work tab's sides, so a tab's parts keep their left edge when its work starts.
+        static let tabHeader = EdgeInsets(
+            top: header.top,
+            leading: page.leading,
+            bottom: header.bottom,
+            trailing: page.trailing
+        )
         /// Around the new-work tab (concept `.newwork`).
         static let page = EdgeInsets(top: 36, leading: 36, bottom: 28, trailing: 36)
         /// Between the lines of a Closed work row (concept `.citem` row gap).
@@ -118,7 +126,7 @@ enum Theme {
         static let feedbackSheetWidth: CGFloat = 520
         static let windowMinWidth: CGFloat = 480
         static let windowMinHeight: CGFloat = 320
-        /// Between the terminal and the sidebar and the window edges.
+        /// Over and under the terminal. Its sides have the new-work tab's inset (`Spacing.page`).
         static let terminalMargin: CGFloat = 8
         /// The box every tab status indicator fills (spec "Tab status").
         static let statusBox: CGFloat = 10
@@ -224,6 +232,12 @@ enum Theme {
     enum Motion {
         /// The projects sidebar sliding in and out.
         static let sidebar = Animation.easeInOut(duration: 0.25)
+        /// The launch buttons sliding up to the header's place, the line under them widening, and the terminal fading in.
+        static let launch = Animation.easeInOut(duration: launchDuration)
+        static let launchDuration: TimeInterval = 0.35
+        /// The launch buttons and the Closed work list fading out before the line reaches the buttons.
+        static let launchFade = Animation.easeOut(duration: launchFadeDuration)
+        static let launchFadeDuration: TimeInterval = 0.12
         /// Tabs sliding aside while one is dragged, and the dragged tab settling (issue 3).
         static let tabSlide = Animation.easeOut(duration: 0.15)
         /// One full turn of the working arc, at a constant speed (spec "Colours and motion").

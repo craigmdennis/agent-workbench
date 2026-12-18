@@ -9,6 +9,10 @@ struct ClosedWorkSection: View {
     let project: Project
     let newWorkTab: WorkTab
     let model: AppModel
+    /// How far the line over the section runs past each side: the new-work tab widens it to the header's hairline.
+    var lineOutset: CGFloat = 0
+    /// The label and the rows fade while work starts. The line stays.
+    var listOpacity: Double = 1
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -27,9 +31,10 @@ struct ClosedWorkSection: View {
                 }
             }
         }
+        .opacity(listOpacity)
         .padding(.top, Theme.Spacing.closedList)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .overlay(alignment: .top) { Hairline() }
+        .overlay(alignment: .top) { Hairline().padding(.horizontal, -lineOutset) }
     }
 }
 

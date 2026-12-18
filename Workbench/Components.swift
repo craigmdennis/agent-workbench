@@ -266,14 +266,15 @@ struct Hairline: View {
     }
 }
 
-/// The title bar row over a column with no tabs: empty, so the title bar
-/// moves the window, with the hairline under it (concept `.chrome`, `.tabs`).
+/// The title bar row over a column with no tabs: empty, with the hairline
+/// under it (concept `.chrome`, `.tabs`). It moves and zooms the window.
 struct TitleRow: View {
     let height: CGFloat
 
     var body: some View {
         Color.clear
             .frame(height: height)
+            .background(TitleBarDragArea())
             .overlay(alignment: .bottom) { Hairline() }
     }
 }
@@ -677,6 +678,8 @@ struct PromptField: View {
     var returnSubmits = true
     var onCancel: (() -> Void)?
     var style = PromptFieldStyle.prompt
+    /// Receives the system text view when it is made: `PromptDigitize` takes its picture.
+    var onTextView: (NSTextView) -> Void = { _ in }
     let onSubmit: () -> Void
 
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: style.cornerRadius) }
@@ -692,7 +695,8 @@ struct PromptField: View {
             onCancel: onCancel,
             font: style.nsFont,
             inset: NSSize(width: style.inset.leading, height: style.inset.top),
-            textColor: style.textColor
+            textColor: style.textColor,
+            onTextView: onTextView
         )
         .overlay(alignment: .topLeading) {
             if text.isEmpty {
