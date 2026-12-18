@@ -90,6 +90,13 @@ struct WorkTab: Identifiable, Codable, Equatable, Hashable, Sendable {
     var canRename: Bool { !isNewWork && !isMarkdown }
 
     /// The folder, branch and kind the header shows: the current ones once known.
+    /// This tab in `folder`, for a view that is only measured.
+    func withFolder(_ folder: String) -> WorkTab {
+        var tab = self
+        tab.folderPath = folder
+        return tab
+    }
+
     var liveFolderPath: String? { currentFolderPath ?? folderPath }
     var liveBranch: String? { currentBranch ?? branch }
     var liveKind: FolderKind? { currentKind ?? kind }

@@ -94,6 +94,12 @@ struct LaunchButtons: View {
     let model: AppModel
     let tabID: UUID
     let tooltip: (Launcher) -> String
+    /// The button with a lit border: it started the work that is launching.
+    let lit: Launcher?
+    /// Starts the work: the new-work tab sends the prompt's text into the button.
+    let launch: (Launcher) -> Void
+    /// Each button's frame in the new-work tab's coordinate space.
+    let onFrame: (Launcher, CGRect) -> Void
     @State private var drag: Drag?
     @State private var frames: [Launcher: CGRect] = [:]
     @State private var adding = false
@@ -164,7 +170,7 @@ struct LaunchButtons: View {
             )
         }
         return FocusableButton(focusShape: RoundedRectangle(cornerRadius: Theme.Radius.button)) {
-            model.launch(tabID: tabID, launcher: launcher)
+            launch(launcher)
         } label: {
             HStack(spacing: Theme.Spacing.iconGap) {
                 LauncherLabel(launcher: launcher, title: launcher.displayName)
@@ -179,6 +185,12 @@ struct LaunchButtons: View {
             }
         }
         .buttonStyle(OutlinedButtonStyle())
+        .overlay {
+            if launcher == lit {
+                RoundedRectangle(cornerRadius: Theme.Radius.button)
+                    .strokeBorder(Theme.Palette.accent, lineWidth: 1.5)
+            }
+        }
         .help(tooltip(launcher))
         .accessibilityLabel(accessibilityLabel(launcher))
         .contextMenu {
@@ -190,6 +202,11 @@ struct LaunchButtons: View {
             $0.frame(in: .named(Self.space))
         } action: {
             frames[launcher] = $0
+        }
+        .onGeometryChange(for: CGRect.self) {
+            $0.frame(in: .named(NewWorkTabView.space))
+        } action: {
+            onFrame(launcher, $0)
         }
         .offset(offset)
         // The dragged button follows the pointer; only the buttons it passes animate.

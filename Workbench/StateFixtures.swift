@@ -73,7 +73,7 @@ enum FixtureFactory {
         case .s5:
             let tab = WorkTab(name: "add-steer-button", agent: .claude)
             initial.store = store(project(repo, tabs: [tab]))
-            initial.phases[tab.id] = .launching(.worktree(remote: Git.remote))
+            initial.phases[tab.id] = .launching(.worktree)
             initial.drafts[tab.id] = NewWorkDraft(prompt: "Add steer button")
 
         case .s6:

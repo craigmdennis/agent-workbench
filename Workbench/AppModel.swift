@@ -15,8 +15,11 @@ enum TabPhase: Equatable {
     case document  // a Markdown tab: the rendered file, no terminal
 }
 
-enum LaunchProgress: Equatable {
-    case worktree(remote: String)  // fetching and creating the worktree
+/// The launch's current step. Each case is one step that runs: none is shown for a step that is skipped.
+enum LaunchProgress: Equatable, Sendable {
+    case naming  // Claude names the work from the prompt
+    case fetching(remote: String)
+    case worktree  // `git worktree add`
     case starting(agent: String)
 }
 
@@ -233,6 +236,10 @@ final class AppModel: GhosttyRuntimeDelegate {
     /// A starting custom agent's command line, for its progress and S15. The tab
     /// itself is a Terminal tab, so a relaunch starts its shell (decision: custom agents).
     @ObservationIgnored private var customCommands: [UUID: String] = [:]
+    /// The tabs whose header follows a launch: it shows its badges and notices in turn (`TabHeaderView`).
+    @ObservationIgnored var headerReveals: Set<UUID> = []
+    /// Until when a launching tab's terminal waits, so the new-work tab's motion ends first.
+    @ObservationIgnored private var terminalHolds: [UUID: Date] = [:]
     private let presetPhases: [UUID: TabPhase]
     private let presentPickerOnStart: Bool
     private let duplicateOnStart: DuplicateAlert?
@@ -421,9 +428,17 @@ final class AppModel: GhosttyRuntimeDelegate {
             return
         }
         surfaceView.ghosttySurface = surface
-        surfaces[tab.id] = surfaceView
         terminalStarted[tab.id] = Date()
-        tabPhases[tab.id] = .running
+        // A tab that was launching slides into its header and terminal. Any other start has no motion.
+        var motion: Animation?
+        if case .launching = tabPhases[tab.id], !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            motion = Theme.Motion.launch
+            headerReveals.insert(tab.id)
+        }
+        withAnimation(motion) {
+            surfaces[tab.id] = surfaceView
+            tabPhases[tab.id] = .running
+        }
         applySelection()
         syncTitleWatchers()
     }
@@ -622,9 +637,7 @@ final class AppModel: GhosttyRuntimeDelegate {
             $0.sessionID = sessionID
         }
         tabPhases[tabID] = .launching(
-            useWorktree
-                ? .worktree(remote: Git.remote)
-                : .starting(agent: launcher.displayName)
+            !prompt.isEmpty ? .naming : useWorktree ? .worktree : .starting(agent: launcher.displayName)
         )
 
         Task { [weak self] in
@@ -644,7 +657,13 @@ final class AppModel: GhosttyRuntimeDelegate {
             if prompt.isEmpty { self.unnamedTabs[tabID] = (WorkNaming.title(for: name), []) }
             let prepared = await Task.detached { () -> PreparedFolder in
                 if useWorktree {
-                    switch Git.createWorktree(name: name, projectFolder: repositoryRoot) {
+                    let created = Git.createWorktree(name: name, projectFolder: repositoryRoot) { step in
+                        Task { @MainActor in
+                            guard case .launching = self.tabPhases[tabID] else { return }
+                            self.tabPhases[tabID] = .launching(step)
+                        }
+                    }
+                    switch created {
                     case .success(let created):
                         let inside = Git.relativePath(of: projectFolder, in: repositoryRoot)
                         let path =
@@ -669,8 +688,16 @@ final class AppModel: GhosttyRuntimeDelegate {
                 }
                 return .ready(path: projectFolder, branch: nil, kind: .folder, warning: nil)
             }.value
+            if let hold = self.terminalHolds.removeValue(forKey: tabID), hold > .now {
+                try? await Task.sleep(for: .seconds(hold.timeIntervalSinceNow))
+            }
             self.finishLaunch(tabID: tabID, prepared)
         }
+    }
+
+    /// The new-work tab asks the tab's terminal to wait `seconds` from now: its motion ends first.
+    func holdTerminal(tabID: UUID, for seconds: TimeInterval) {
+        terminalHolds[tabID] = .now + seconds
     }
 
     private func finishLaunch(tabID: UUID, _ prepared: PreparedFolder) {

@@ -149,7 +149,11 @@ enum Git {
     /// `git worktree add -b <name> <repository root>/.worktree/<name>` from
     /// `origin/<default>` after a fetch, or from the local default branch when
     /// the fetch fails. Failure returns git's own message (S13).
-    static func createWorktree(name: String, projectFolder: String) -> Result<CreatedWorktree, GitFailure> {
+    static func createWorktree(
+        name: String,
+        projectFolder: String,
+        progress: (LaunchProgress) -> Void = { _ in }
+    ) -> Result<CreatedWorktree, GitFailure> {
         guard let base = defaultBranch(in: projectFolder) else {
             return .failure(GitFailure(message: ""))
         }
@@ -157,6 +161,7 @@ enum Git {
         var start = base
         var warning: FetchWarning?
         if hasRemote(in: projectFolder) {
+            progress(.fetching(remote: remote))
             if run(["fetch", remote], in: projectFolder, timeout: 60).succeeded {
                 let remoteRef = "\(remote)/\(base)"
                 if run(["rev-parse", "--verify", "--quiet", "refs/remotes/\(remoteRef)"], in: projectFolder).succeeded {
@@ -166,6 +171,7 @@ enum Git {
                 warning = FetchWarning(remote: remote, defaultBranch: base)
             }
         }
+        progress(.worktree)
         // A new repository's branch has no commit yet, and git's "invalid reference" does not say so.
         guard run(["rev-parse", "--verify", "--quiet", "\(start)^{commit}"], in: projectFolder).succeeded else {
             return .failure(GitFailure(message: "", noCommits: true))

@@ -55,6 +55,8 @@ enum L10n {
     static let noGitLine = String(localized: "noGitLine")
     static let noCommitsLine = String(localized: "noCommitsLine")
     static let mainInUseBody = String(localized: "mainInUseBody")
+    static let progressNaming = String(localized: "progressNaming")
+    static let progressWorktree = String(localized: "progressWorktree")
     static let progressWorktreeAccessible = String(localized: "progressWorktreeAccessible")
     static let badgeWorktree = String(localized: "badgeWorktree")
     static let badgeFolder = String(localized: "badgeFolder")
@@ -120,8 +122,8 @@ enum L10n {
         String.localizedStringWithFormat(NSLocalizedString("mainInUseAccessible", comment: ""), a0)
     }
 
-    static func progressWorktree(_ a0: String) -> String {
-        String.localizedStringWithFormat(NSLocalizedString("progressWorktree", comment: ""), a0)
+    static func progressFetching(_ a0: String) -> String {
+        String.localizedStringWithFormat(NSLocalizedString("progressFetching", comment: ""), a0)
     }
 
     static func progressStarting(_ a0: String) -> String {
