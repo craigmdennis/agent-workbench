@@ -553,7 +553,7 @@ struct LaunchProgressLine: View {
 
 // MARK: - Tab header (S6, S7, S14)
 
-/// Concept `.thead`: the badges on one line, the folder under them. The
+/// Concept `.thead`: the badges and the folder on one line. The
 /// folder and branch are the ones the agent works in now (spec "Current
 /// folder and branch"), with the folder it moved from under the path.
 struct TabHeaderView: View {
@@ -561,6 +561,32 @@ struct TabHeaderView: View {
     let model: AppModel
 
     private var path: String { tab.liveFolderPath ?? "" }
+
+    /// The folder's path after the Finder symbol, which opens the folder in Finder. A long path
+    /// loses the middle of its parent folders first, and the middle of the folder's name last.
+    private var folderButton: some View {
+        let shown = (path as NSString).abbreviatingWithTildeInPath
+        let name = (shown as NSString).lastPathComponent
+        let parents = shown.hasSuffix(name) ? String(shown.dropLast(name.count)) : ""
+        return Button {
+            NSWorkspace.shared.open(URL(fileURLWithPath: path, isDirectory: true))
+        } label: {
+            HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.xs) {
+                Icon(.finder, scale: .small)
+                HStack(spacing: 0) {
+                    Text(parents).truncationMode(.middle)
+                    Text(parents.isEmpty ? shown : name).truncationMode(.middle).layoutPriority(1)
+                }
+                .lineLimit(1)
+            }
+            .font(Theme.Typography.path)
+        }
+        .buttonStyle(HoverButtonStyle())
+        // The badges keep their width; the path takes the rest of the row.
+        .layoutPriority(-1)
+        .help(L10n.pathTooltip)
+        .accessibilityLabel(L10n.pathAccessible(path))
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.ml) {
@@ -582,14 +608,8 @@ struct TabHeaderView: View {
                         accessibilityLabel: L10n.agentTooltip(L10n.agentClaude)
                     )
                 }
+                folderButton
             }
-            Text((path as NSString).abbreviatingWithTildeInPath)
-                .font(Theme.Typography.path)
-                .foregroundStyle(Theme.Palette.muted)
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .help(L10n.pathTooltip)
-                .accessibilityLabel(L10n.pathAccessible(path))
             if let start = tab.movedFrom {
                 Text(L10n.movedFrom((start as NSString).abbreviatingWithTildeInPath))
                     .font(Theme.Typography.path)

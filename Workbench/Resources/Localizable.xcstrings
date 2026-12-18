@@ -1618,7 +1618,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The full path"
+            "value" : "Open this folder in Finder"
           }
         }
       }
