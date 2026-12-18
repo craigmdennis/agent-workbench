@@ -149,6 +149,8 @@ final class AppModel: GhosttyRuntimeDelegate {
     var sidebarVisible: Bool
     /// The Feedback sheet's opening text while the sheet shows (feedback S3 to S7).
     var feedbackDraft: FeedbackDraft?
+    /// Whether the Settings sheet shows.
+    var settingsShown = false
     /// Command-Shift-E: the projects list takes keyboard focus when it next can.
     var sidebarFocusRequested = false
     /// Tab from the sidebar's last control: the first tab takes keyboard focus (rule 7).
@@ -247,7 +249,11 @@ final class AppModel: GhosttyRuntimeDelegate {
     private let feedbackOnStart: FeedbackDraft?
     private let renameOnStart: UUID?
     private let persistsStore: Bool
-    private let removesMergedWork: Bool
+    private let testsAllowCleanup: Bool
+    /// Whether merged worktrees are removed: off in a unit test run, and when the user turns the setting off.
+    private var removesMergedWork: Bool {
+        testsAllowCleanup && AppSettings.isOn(AppSettings.removeMergedWorktrees)
+    }
     @ObservationIgnored private var didStart = false
     /// Whether `start` has run, so a Markdown file from Finder can open at once.
     var hasStarted: Bool { didStart }
@@ -267,7 +273,7 @@ final class AppModel: GhosttyRuntimeDelegate {
         self.feedbackOnStart = initial.feedback
         self.renameOnStart = initial.renamingTab
         self.persistsStore = initial.persistsStore
-        self.removesMergedWork = initial.removesMergedWork
+        self.testsAllowCleanup = initial.removesMergedWork
         self.sessions = initial.sessions
         self.closedWorkMessages = initial.closedWorkMessages
         self.agentStatus = initial.agentStatus
@@ -550,7 +556,12 @@ final class AppModel: GhosttyRuntimeDelegate {
     /// The sidebar's Feedback button and Help > Send Feedback…: opens the
     /// Feedback sheet empty, with Bug selected (feedback S3).
     func presentFeedback() {
-        if feedbackDraft == nil { feedbackDraft = FeedbackDraft() }
+        if feedbackDraft == nil, !settingsShown { feedbackDraft = FeedbackDraft() }
+    }
+
+    /// The sidebar's Settings button and Workbench > Settings…. One sheet shows at a time.
+    func presentSettings() {
+        if feedbackDraft == nil { settingsShown = true }
     }
 
     /// Whether any sidebar shows. The folder panel and the folding header join
@@ -1350,6 +1361,10 @@ final class AppModel: GhosttyRuntimeDelegate {
     }
 
     func ghosttyOpenMarkdown(tabID: UUID, file: URL) {
+        // The setting sends the file to its app, which asks first, as any file a link opens does.
+        guard AppSettings.isOn(AppSettings.markdownLinksInWorkbench) else {
+            return LinkConfirmation.perform(.open(file), confirm: true, window: NSApp.keyWindow)
+        }
         openMarkdown(file: file, fromTab: tabID)
     }
 
