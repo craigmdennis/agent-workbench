@@ -939,10 +939,16 @@ final class AppModel: GhosttyRuntimeDelegate {
         else { return }
         closeAlert = CloseTabAlert(tabID: tabID)
         let alert = NSAlert()
-        alert.messageText = L10n.closeAlertTitle
-        let body = processRuns ? CloseAlertBody(tab: store.tab(tabID)).text : nil
-        let merged = mergedBranch.map(L10n.closeBodyMergedWorktree)
-        alert.informativeText = [body, merged].compactMap { $0 }.joined(separator: "\n\n")
+        // The title states what closing does; the body, where the work goes.
+        if let mergedBranch {
+            alert.messageText = L10n.closeAlertTitleMerged
+            alert.informativeText = [
+                L10n.closeBodyMergedWorktree(mergedBranch), processRuns ? L10n.closeBodyProcessStops : nil,
+            ].compactMap { $0 }.joined(separator: " ")
+        } else {
+            alert.messageText = L10n.closeAlertTitle
+            alert.informativeText = CloseAlertBody(tab: store.tab(tabID)).text
+        }
         alert.addButton(withTitle: L10n.closeAlertClose)  // default
         alert.addButton(withTitle: L10n.cancel)
         alert.beginSheetModal(for: window) { [weak self] response in

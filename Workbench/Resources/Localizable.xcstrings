@@ -321,7 +321,17 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Close Tab?"
+            "value" : "Stop the running process?"
+          }
+        }
+      }
+    },
+    "closeAlertTitleMerged" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clean up worktree?"
           }
         }
       }
@@ -331,7 +341,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The terminal session in this tab will end. Its folder stays on disk."
+            "value" : "The folder stays on disk."
           }
         }
       }
@@ -341,7 +351,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The terminal session in this tab will end. Its folder and branch stay on disk."
+            "value" : "The folder and branch stay on disk."
           }
         }
       }
@@ -352,7 +362,17 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The branch %@ is merged, and its worktree has no changes. Closing this tab moves the worktree to the Trash and deletes the branch."
+            "value" : "The branch %@ is merged and the worktree has no changes. Closing this tab moves the worktree to the Trash and deletes the branch."
+          }
+        }
+      }
+    },
+    "closeBodyProcessStops" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The running process stops."
           }
         }
       }
@@ -362,7 +382,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The terminal session in this tab will end. Its Claude session stays listed under Closed work. The folder stays on disk."
+            "value" : "The Claude session stays under Closed work. The folder stays on disk."
           }
         }
       }
@@ -372,7 +392,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The terminal session in this tab will end. Its folder, branch and Claude session stay listed under Closed work. If the branch is merged and the folder has no changes, Workbench moves the folder to the Trash and deletes the branch."
+            "value" : "The folder, branch and Claude session stay under Closed work."
           }
         }
       }
@@ -382,7 +402,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The terminal session in this tab will end. Its folder and branch stay listed under Closed work. If the branch is merged and the folder has no changes, Workbench moves the folder to the Trash and deletes the branch."
+            "value" : "The folder and branch stay under Closed work."
           }
         }
       }

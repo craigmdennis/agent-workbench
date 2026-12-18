@@ -69,6 +69,8 @@ enum L10n {
         String.localizedStringWithFormat(NSLocalizedString("closeBodyMergedWorktree", comment: ""), branch)
     }
     static let closeAlertTitle = String(localized: "closeAlertTitle")
+    static let closeAlertTitleMerged = String(localized: "closeAlertTitleMerged")
+    static let closeBodyProcessStops = String(localized: "closeBodyProcessStops")
     static let closeAlertClose = String(localized: "closeAlertClose")
     static let worktreeErrorEmpty = String(localized: "worktreeErrorEmpty")
     static let worktreeErrorBody = String(localized: "worktreeErrorBody")
