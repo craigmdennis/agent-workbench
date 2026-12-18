@@ -37,10 +37,32 @@ final class MarkdownClickTests: XCTestCase {
         XCTAssertEqual(clicked("@docs/rack-design.md"), "docs/rack-design.md")
     }
 
-    func testIgnoresTextThatIsNoMarkdownFile() {
+    func testFindsAFileThatOpensInItsApp() throws {
+        try Data("<p>Hi</p>\n".utf8).write(to: folder.appendingPathComponent("docs/index.html"))
+        XCTAssertEqual(clicked("docs/notes.txt"), "docs/notes.txt")
+        XCTAssertEqual(clicked(folder.path + "/docs/index.html"), "docs/index.html")
+    }
+
+    func testFindsAFolderAndAFileWithNoExtension() throws {
+        for name in ["Dockerfile", ".gitignore", "docs/run.sh"] {
+            try Data("x\n".utf8).write(to: folder.appendingPathComponent(name))
+        }
+        try FileManager.default.createDirectory(
+            at: folder.appendingPathComponent(".claude"),
+            withIntermediateDirectories: true
+        )
+        XCTAssertEqual(clicked("docs/"), "docs")
+        XCTAssertEqual(clicked(".claude/"), ".claude")
+        XCTAssertEqual(clicked("Dockerfile"), "Dockerfile")
+        XCTAssertEqual(clicked(".gitignore"), ".gitignore")
+        XCTAssertEqual(clicked("docs/run.sh"), "docs/run.sh")
+        XCTAssertEqual(clicked(folder.path + ":"), "")
+    }
+
+    func testIgnoresTextThatIsNoFile() throws {
         XCTAssertNil(clicked("docs/missing.md"))
-        XCTAssertNil(clicked("docs/notes.txt"))
         XCTAssertNil(clicked("docs"))
+        XCTAssertNil(clicked("docs."))
         XCTAssertNil(clicked("  "))
         XCTAssertNil(clicked("//example.com/README.md"))
     }

@@ -125,7 +125,7 @@ final class TerminalSurface: NSView, ObservableObject {
 
     // MARK: - Mouse
 
-    /// A press on a Markdown path that the program has not been sent. Releasing opens the
+    /// A press on a file's path that the program has not been sent. Releasing opens the
     /// file; dragging sends the press, so a selection can start on a path.
     private var markdownPress: (file: URL, event: NSEvent)?
 
@@ -146,7 +146,13 @@ final class TerminalSurface: NSView, ObservableObject {
     override func mouseUp(with event: NSEvent) {
         if let press = markdownPress {
             markdownPress = nil
-            delegate?.ghosttyOpenMarkdown(tabID: tabID, file: press.file)
+            // A Markdown file opens in a Markdown tab. Any other file asks, then opens in its app.
+            let action = GhosttyRuntime.linkAction(press.file.path)
+            if case .preview(let file) = action {
+                delegate?.ghosttyOpenMarkdown(tabID: tabID, file: file)
+            } else {
+                LinkConfirmation.perform(action, confirm: true, window: window)
+            }
             return
         }
         guard let surface = ghosttySurface else { return }
@@ -201,7 +207,7 @@ final class TerminalSurface: NSView, ObservableObject {
         ghostty_surface_mouse_pos(surface, position.x, bounds.height - position.y, mods)
     }
 
-    /// The Markdown file whose path is under the pointer, when an agent has the mouse. libghostty
+    /// The file whose path is under the pointer, when an agent has the mouse. libghostty
     /// sends such a click to the agent, and Claude Code opens the file in its own viewer. Shift
     /// keeps its meaning: the terminal handles the click.
     private func markdownFile(under event: NSEvent) -> URL? {
