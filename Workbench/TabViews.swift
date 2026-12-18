@@ -780,7 +780,16 @@ struct TabHeaderView: View {
         let name = (shown as NSString).lastPathComponent
         let parents = shown.hasSuffix(name) ? String(shown.dropLast(name.count)) : ""
         return Button {
-            NSWorkspace.shared.open(URL(fileURLWithPath: path, isDirectory: true))
+            // A program in the terminal sets this path (OSC 7), so the click follows the link
+            // rules: only a folder opens, and anything else, such as an app, shows in Finder.
+            switch GhosttyRuntime.linkAction(path) {
+            case .open(let url) where (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true:
+                NSWorkspace.shared.open(url)
+            case .open(let url), .preview(let url), .reveal(let url):
+                NSWorkspace.shared.activateFileViewerSelecting([url])
+            case .ignore:
+                break
+            }
         } label: {
             HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.xs) {
                 Icon(.finder, scale: .small)
