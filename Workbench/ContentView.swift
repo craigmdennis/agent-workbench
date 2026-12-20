@@ -60,6 +60,7 @@ struct ContentView: View {
         .frame(minWidth: Theme.Size.windowMinWidth, minHeight: Theme.Size.windowMinHeight)
         // Inside the chrome colours, which the sheet's description box reads.
         .sheet(item: $model.feedbackDraft) { FeedbackSheet(draft: $0) }
+        .sheet(isPresented: $model.settingsShown) { SettingsSheet() }
         .environment(\.chrome, model.chrome)
         // The window takes the terminal's light or dark; with no readable
         // Ghostty colours it follows the system.
@@ -158,6 +159,8 @@ struct SidebarView: View {
             .onKeyPress(.upArrow) { moveSelection(by: -1) }
             .onKeyPress(.downArrow) { moveSelection(by: 1) }
             // Below the scroll view, so it stays in the corner however many projects there are.
+            SidebarFooterButton(symbol: .settings, title: L10n.settingsButton, action: model.presentSettings)
+                .padding(.horizontal, Theme.Spacing.sidebar.leading)
             SidebarFooterButton(symbol: .feedback, title: L10n.feedbackButton, action: model.presentFeedback)
                 .onTab(model.focusTabBar)
                 .padding(.horizontal, Theme.Spacing.sidebar.leading)

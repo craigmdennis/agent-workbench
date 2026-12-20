@@ -399,7 +399,7 @@ struct NewWorkTabView: View {
     @State private var litLauncher: Launcher?
     @State private var launched: Launcher?
     @State private var promptTextView = PromptTextViewBox()
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage(AppSettings.launchAnimation) private var launchAnimation = AppSettings.launchAnimationDefault
 
     nonisolated static let space = "newWork"
 
@@ -560,7 +560,7 @@ struct NewWorkTabView: View {
         launched = launcher
         // With no effect to wait for, the button is lit at once.
         litLauncher = launcher
-        guard !reduceMotion, let target = buttonFrames[launcher], let textView = promptTextView.view else { return }
+        guard launchAnimation, let target = buttonFrames[launcher], let textView = promptTextView.view else { return }
         digitize = PromptDigitize(textView: textView, source: promptFrame, target: target, isEditing: promptEditing)
         promptSent = digitize != nil
         guard promptSent else { return }

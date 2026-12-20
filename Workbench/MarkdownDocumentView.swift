@@ -10,6 +10,7 @@ struct MarkdownDocumentView: View {
     /// The file's text, or nil when it cannot be read.
     @State private var text: String?
     @State private var loaded = false
+    @AppStorage(AppSettings.markdownWebImages) private var webImages = true
 
     private var file: URL? { tab.markdownFile.map { URL(fileURLWithPath: $0) } }
 
@@ -38,6 +39,8 @@ struct MarkdownDocumentView: View {
                                 FontSize(16)
                             }
                         )
+                        .markdownImageProvider(MarkdownImageProvider(loadsWeb: webImages))
+                        .markdownInlineImageProvider(MarkdownImageProvider(loadsWeb: webImages))
                         .textSelection(.enabled)
                 } else if loaded {
                     Text(L10n.previewUnreadable).foregroundStyle(Theme.Palette.muted)
