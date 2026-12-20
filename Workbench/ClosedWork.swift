@@ -145,6 +145,8 @@ enum ClosedWork {
         /// one: every project's folder and stored rows, and every folder the
         /// other Workbench build's store names.
         var keptFolders: [String] = []
+        /// Finds a squash-merged or rebase-merged branch (`isSquashOrRebaseMerged`).
+        var pullRequests = MergedPullRequests.shared
     }
 
     /// Every row, newest first: worktrees with no open tab, branches with no
@@ -217,7 +219,8 @@ enum ClosedWork {
                                 branch: branch,
                                 folder: nil,
                                 defaultBranch: defaultBranch,
-                                root: root
+                                root: root,
+                                pullRequests: context.pullRequests
                             )
                     )
                 )
@@ -242,20 +245,23 @@ enum ClosedWork {
                             branch: worktree.branch,
                             folder: worktree.path,
                             defaultBranch: defaultBranch,
-                            root: root
+                            root: root,
+                            pullRequests: context.pullRequests
                         )
                 )
             )
         }
 
-        if let base = defaultBranch.flatMap({ baseRef($0, in: root) }) {
+        if let defaultBranch, let base = baseRef(defaultBranch, in: root) {
             let checkedOut = Set(worktrees.compactMap(\.branch))
             let unmerged = Git.run(
                 ["for-each-ref", "--no-merged=\(base)", "--format=%(refname:short)", "refs/heads"],
                 in: root
             )
             for branch in unmerged.output.split(separator: "\n").map(String.init)
-            where !checkedOut.contains(branch) && branch != defaultBranch {
+            where !checkedOut.contains(branch) && branch != defaultBranch
+                && !isSquashOrRebaseMerged(branch, into: defaultBranch, root: root, pullRequests: context.pullRequests)
+            {
                 items.append(
                     ClosedWorkItem(
                         kind: .branch,
@@ -306,11 +312,64 @@ enum ClosedWork {
         return resolved((path as NSString).deletingLastPathComponent) == resolved(folder)
     }
 
-    /// Whether the default branch, local or on the remote, contains the branch's tip.
-    static func isMerged(_ branch: String, into base: String, root: String) -> Bool {
-        ["refs/remotes/\(Git.remote)/\(base)", "refs/heads/\(base)"].contains {
+    /// Whether the default branch, local or on the remote, contains the branch's
+    /// tip, or a squash or rebase merge took it (`isSquashOrRebaseMerged`).
+    static func isMerged(_ branch: String, into base: String, root: String, pullRequests: MergedPullRequests) -> Bool {
+        baseRefs(base).contains {
             Git.run(["merge-base", "--is-ancestor", "refs/heads/\(branch)", $0], in: root).succeeded
+        } || isSquashOrRebaseMerged(branch, into: base, root: root, pullRequests: pullRequests)
+    }
+
+    /// Whether a squash or rebase merge took the branch. Both leave the branch's own
+    /// commits off the default branch. When `gh` answers, the branch's tip must be the
+    /// head commit of its merged pull request; otherwise git compares patches
+    /// (`hasPatches`). Either way, a commit after the merge leaves the branch unmerged.
+    static func isSquashOrRebaseMerged(
+        _ branch: String,
+        into base: String,
+        root: String,
+        pullRequests: MergedPullRequests
+    ) -> Bool {
+        let answer = pullRequests.lookup(branch: branch, repository: root)
+        guard answer.answered else { return hasPatches(of: branch, on: base, root: root) }
+        guard let head = answer.pullRequest?.headCommit else { return false }
+        let tip = Git.run(["rev-parse", "--verify", "--quiet", "refs/heads/\(branch)"], in: root)
+        return tip.succeeded && tip.output == head
+    }
+
+    /// Whether the default branch, local or on the remote, holds the patch of each of
+    /// the branch's commits (a rebase merge), or of all of them in one commit (a squash
+    /// merge). The squash check follows git-delete-squashed: a temporary commit with the
+    /// branch's tree on the merge base, compared with `git cherry`. git deletes the
+    /// temporary commit at its next garbage collection.
+    private static func hasPatches(of branch: String, on base: String, root: String) -> Bool {
+        let tip = "refs/heads/\(branch)"
+        return baseRefs(base).contains { upstream in
+            // `git cherry` marks a commit `-` when upstream has one with the same patch.
+            let commits = Git.run(["cherry", upstream, tip], in: root)
+            guard commits.succeeded else { return false }
+            if !commits.output.isEmpty, !commits.output.split(separator: "\n").contains(where: { $0.hasPrefix("+") }) {
+                return true
+            }
+            let mergeBase = Git.run(["merge-base", upstream, tip], in: root)
+            guard mergeBase.succeeded else { return false }
+            // An identity of its own: `commit-tree` fails with none configured.
+            let squash = Git.run(
+                [
+                    "-c", "user.name=Workbench", "-c", "user.email=workbench@localhost",
+                    "commit-tree", "\(tip)^{tree}", "-p", mergeBase.output, "-m", "Workbench squash check",
+                ],
+                in: root
+            )
+            guard squash.succeeded else { return false }
+            let squashed = Git.run(["cherry", upstream, squash.output], in: root)
+            return squashed.succeeded && squashed.output.hasPrefix("-")
         }
+    }
+
+    /// The default branch on the remote, then the local one.
+    private static func baseRefs(_ base: String) -> [String] {
+        ["refs/remotes/\(Git.remote)/\(base)", "refs/heads/\(base)"]
     }
 
     /// A branch the default branch does not contain, or a detached worktree's
@@ -319,9 +378,12 @@ enum ClosedWork {
         branch: String?,
         folder: String?,
         defaultBranch: String?,
-        root: String
+        root: String,
+        pullRequests: MergedPullRequests
     ) -> Bool {
-        if let branch { return !(defaultBranch.map { isMerged(branch, into: $0, root: root) } ?? false) }
+        if let branch {
+            return !(defaultBranch.map { isMerged(branch, into: $0, root: root, pullRequests: pullRequests) } ?? false)
+        }
         guard let folder else { return false }
         let count = Git.run(["rev-list", "--count", "HEAD", "--not", "--branches", "--remotes"], in: folder)
         return !(count.succeeded && Int(count.output) == 0)
@@ -365,21 +427,24 @@ enum ClosedWork {
     /// After its tab closes, moves a worktree to the Trash and deletes its
     /// branch when nothing would be lost: the worktree is on `branch`, has no
     /// changed or untracked file, and the branch is merged into the default
-    /// branch, local or on the remote. Ignored files, such as local settings
-    /// or notes, stay in the Trash. Returns whether it removed the worktree.
+    /// branch, local or on the remote, by any merge method. Ignored files, such
+    /// as local settings or notes, stay in the Trash. Returns whether it removed
+    /// the worktree.
     @discardableResult
     static func removeIfMerged(
         folder: String,
         branch: String,
         root: String,
+        pullRequests: MergedPullRequests = .shared,
         trash: (URL) -> Bool = moveToTrash
     ) -> Bool {
-        guard mergedBranch(ofWorktree: folder, root: root) == branch, let worktree = Git.repositoryRoot(of: folder),
+        guard mergedBranch(ofWorktree: folder, root: root, pullRequests: pullRequests) == branch,
+            let worktree = Git.repositoryRoot(of: folder),
             trash(URL(fileURLWithPath: worktree))
         else { return false }
         _ = Git.run(["worktree", "prune"], in: root)
-        // -D: the merge check above found its commits on the default branch,
-        // which `git branch -d` misses when only the remote's copy has them.
+        // -D: the merge check above found the branch merged, which `git branch -d`
+        // misses after a squash or rebase merge, or when only the remote's copy has it.
         _ = Git.run(["branch", "-D", branch], in: root)
         return true
     }
@@ -387,13 +452,15 @@ enum ClosedWork {
     /// The branch of the worktree that holds `folder`, when `removeIfMerged` would
     /// remove it: a worktree other than the main checkout, on a branch other than the
     /// default branch, with no change, and merged into the default branch.
-    static func mergedBranch(ofWorktree folder: String, root: String) -> String? {
+    static func mergedBranch(ofWorktree folder: String, root: String, pullRequests: MergedPullRequests) -> String? {
         guard let worktree = Git.repositoryRoot(of: folder), resolved(worktree) != resolved(root),
             let branch = Git.currentBranch(in: worktree),
             let base = Git.defaultBranch(in: root), base != branch
         else { return nil }
         let status = Git.run(["status", "--porcelain"], in: worktree)
-        guard status.succeeded, status.output.isEmpty, isMerged(branch, into: base, root: root) else { return nil }
+        guard status.succeeded, status.output.isEmpty,
+            isMerged(branch, into: base, root: root, pullRequests: pullRequests)
+        else { return nil }
         return branch
     }
 
@@ -430,7 +497,15 @@ enum ClosedWork {
                     minimumAge: minimumAge
                 )
             else { continue }
-            if removeIfMerged(folder: worktree.path, branch: branch, root: root, trash: trash) { removed = true }
+            if removeIfMerged(
+                folder: worktree.path,
+                branch: branch,
+                root: root,
+                pullRequests: context.pullRequests,
+                trash: trash
+            ) {
+                removed = true
+            }
         }
         return removed
     }
@@ -458,7 +533,8 @@ enum ClosedWork {
                 minimumAge: minimumAge
             )
         else { return nil }
-        return mergedBranch(ofWorktree: worktree.path, root: root) == branch ? branch : nil
+        return mergedBranch(ofWorktree: worktree.path, root: root, pullRequests: context.pullRequests) == branch
+            ? branch : nil
     }
 
     private static func keptFolders(_ context: Context) -> [String] {
@@ -498,7 +574,7 @@ enum ClosedWork {
         var isEmpty: Bool { changedFiles == 0 && unmergedCommits == 0 && !isUnreadable }
     }
 
-    static func loss(of item: ClosedWorkItem, root: String) -> Loss {
+    static func loss(of item: ClosedWorkItem, root: String, pullRequests: MergedPullRequests = .shared) -> Loss {
         var loss = Loss(changedFiles: 0, unmergedCommits: 0)
         let folder = item.worktreePath.flatMap { FileManager.default.fileExists(atPath: $0) ? $0 : nil }
         if let folder {
@@ -525,6 +601,11 @@ enum ClosedWork {
             } else {
                 loss.isUnreadable = true
             }
+        }
+        if let branch = item.branch, loss.unmergedCommits > 0, let base = Git.defaultBranch(in: root),
+            isSquashOrRebaseMerged(branch, into: base, root: root, pullRequests: pullRequests)
+        {
+            loss.unmergedCommits = 0
         }
         return loss
     }

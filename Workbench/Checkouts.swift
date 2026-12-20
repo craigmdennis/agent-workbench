@@ -4,6 +4,10 @@ import Foundation
 struct MergedPullRequest: Equatable, Sendable {
     let number: Int
     let mergedAt: Date
+    /// The pull request's head commit (`headRefOid`). A squash or rebase merge
+    /// leaves the branch's own commits off the default branch, so a branch at
+    /// this commit is merged.
+    let headCommit: String
 }
 
 /// What git reports for one checkout: the main checkout or a worktree (spec
@@ -108,7 +112,8 @@ final class MergedPullRequests: @unchecked Sendable {
     private let locate: @Sendable () -> String?
     private let lock = NSLock()
     private var found: [String: MergedPullRequest] = [:]
-    private var missing: [String: Date] = [:]
+    /// When a branch with no merged pull request was asked, and whether `gh` answered.
+    private var missing: [String: (asked: Date, answered: Bool)] = [:]
     private var lastAccess = GitHubAccess.unknown
 
     init(
@@ -125,31 +130,43 @@ final class MergedPullRequests: @unchecked Sendable {
     var access: GitHubAccess { lock.withLock { lastAccess } }
 
     func merged(branch: String, repository: String) -> MergedPullRequest? {
+        lookup(branch: branch, repository: repository).pullRequest
+    }
+
+    /// The merged pull request, and whether `gh` answered: false with no `gh`,
+    /// no login, no network, or a repository that is not on GitHub.
+    func lookup(branch: String, repository: String) -> (pullRequest: MergedPullRequest?, answered: Bool) {
         let key = repository + "\n" + branch
         lock.lock()
         if let hit = found[key] {
             lock.unlock()
-            return hit
+            return (hit, true)
         }
-        if let asked = missing[key], Date().timeIntervalSince(asked) < retryAfter {
+        if let miss = missing[key], Date().timeIntervalSince(miss.asked) < retryAfter {
             lock.unlock()
-            return nil
+            return (nil, miss.answered)
         }
         lock.unlock()
-        let (result, access) = locate().map { ask($0, branch: branch, repository: repository) } ?? (nil, .notInstalled)
+        let (result, access, answered) =
+            locate().map { ask($0, branch: branch, repository: repository) } ?? (nil, .notInstalled, false)
         lock.lock()
-        if let result { found[key] = result } else { missing[key] = Date() }
+        if let result { found[key] = result } else { missing[key] = (Date(), answered) }
         if let access { lastAccess = access }
         lock.unlock()
-        return result
+        return (result, answered)
     }
 
-    /// The pull request, and what the answer says about access: nil when it says nothing.
-    private func ask(_ gh: String, branch: String, repository: String) -> (MergedPullRequest?, GitHubAccess?) {
+    /// The pull request, what the answer says about access (nil when it says
+    /// nothing), and whether `gh` answered.
+    private func ask(
+        _ gh: String,
+        branch: String,
+        repository: String
+    ) -> (MergedPullRequest?, GitHubAccess?, Bool) {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: gh)
         process.arguments = [
-            "pr", "list", "--head", branch, "--state", "merged", "--json", "number,mergedAt", "--limit", "1",
+            "pr", "list", "--head", branch, "--state", "merged", "--json", "number,mergedAt,headRefOid", "--limit", "1",
         ]
         process.currentDirectoryURL = URL(fileURLWithPath: repository)
         var environment = ProcessInfo.processInfo.environment
@@ -160,7 +177,7 @@ final class MergedPullRequests: @unchecked Sendable {
         let err = Pipe()
         process.standardOutput = out
         process.standardError = err
-        do { try process.run() } catch { return (nil, .notInstalled) }
+        do { try process.run() } catch { return (nil, .notInstalled, false) }
         DispatchQueue.global().asyncAfter(deadline: .now() + 15) { if process.isRunning { process.terminate() } }
         // gh writes little to standard error, so reading the two in turn cannot fill a pipe.
         let data = out.fileHandleForReading.readDataToEndOfFile()
@@ -168,7 +185,8 @@ final class MergedPullRequests: @unchecked Sendable {
         process.waitUntilExit()
         return (
             process.terminationStatus == 0 ? Self.parse(data) : nil,
-            Self.access(status: process.terminationStatus, error: error)
+            Self.access(status: process.terminationStatus, error: error),
+            process.terminationStatus == 0
         )
     }
 
@@ -179,14 +197,15 @@ final class MergedPullRequests: @unchecked Sendable {
         return nil
     }
 
-    /// The first pull request in `gh pr list --json number,mergedAt` output.
+    /// The first pull request in `gh pr list --json number,mergedAt,headRefOid` output.
     static func parse(_ data: Data) -> MergedPullRequest? {
         guard let list = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]],
             let first = list.first, let number = first["number"] as? Int,
             let text = first["mergedAt"] as? String,
-            let date = ISO8601DateFormatter().date(from: text)
+            let date = ISO8601DateFormatter().date(from: text),
+            let head = first["headRefOid"] as? String
         else { return nil }
-        return MergedPullRequest(number: number, mergedAt: date)
+        return MergedPullRequest(number: number, mergedAt: date, headCommit: head)
     }
 }
 
