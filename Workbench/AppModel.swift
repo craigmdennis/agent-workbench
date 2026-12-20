@@ -43,12 +43,13 @@ struct CloseTabAlert: Equatable {
 }
 
 /// What closing a tab does (S11): nothing while it launches, ask while its
-/// terminal runs a process, and otherwise close at once.
+/// terminal runs a process that closing would cut off, and otherwise close at
+/// once. An agent waiting for the user loses nothing: its session resumes.
 enum CloseRequest: Equatable {
     case ignore, ask, close
 
-    init(isLaunching: Bool, isRunning: Bool, processRuns: Bool) {
-        self = isLaunching ? .ignore : isRunning && processRuns ? .ask : .close
+    init(isLaunching: Bool, isRunning: Bool, processRuns: Bool, agentIdle: Bool = false) {
+        self = isLaunching ? .ignore : isRunning && processRuns && !agentIdle ? .ask : .close
     }
 }
 
@@ -893,17 +894,23 @@ final class AppModel: GhosttyRuntimeDelegate {
 
     // MARK: - S11 / close
 
-    /// Closes the tab, asking first when Ghostty says a process is running, or when
-    /// closing it lets the cleanup move a merged worktree to the Trash.
+    /// Closes the tab, asking first when Ghostty says a process other than an idle
+    /// agent is running, or when closing it lets the cleanup move a merged
+    /// worktree to the Trash.
     func requestClose(tabID: UUID) {
         guard let tab = store.tab(tabID), !closeChecks.contains(tabID) else { return }
         var isLaunching = false
         if case .launching = phase(of: tab) { isLaunching = true }
         let processRuns = surfaces[tabID]?.ghosttySurface.map { ghostty_surface_needs_confirm_quit($0) } ?? false
+        // An agent mid-turn, or asking for permission, is not idle.
+        let agentIdle =
+            processRuns && [nil, .yourTurn].contains(agentStatus[tabID]?.activity)
+            && ForegroundProcess.agent(inTab: tabID) != nil
         let request = CloseRequest(
             isLaunching: isLaunching,
             isRunning: phase(of: tab) == .running,
-            processRuns: processRuns
+            processRuns: processRuns,
+            agentIdle: agentIdle
         )
         guard request != .ignore else { return }
         let asks = request == .ask
@@ -950,10 +957,16 @@ final class AppModel: GhosttyRuntimeDelegate {
         else { return }
         closeAlert = CloseTabAlert(tabID: tabID)
         let alert = NSAlert()
-        alert.messageText = L10n.closeAlertTitle
-        let body = processRuns ? CloseAlertBody(tab: store.tab(tabID)).text : nil
-        let merged = mergedBranch.map(L10n.closeBodyMergedWorktree)
-        alert.informativeText = [body, merged].compactMap { $0 }.joined(separator: "\n\n")
+        // The title states what closing does; the body, where the work goes.
+        if let mergedBranch {
+            alert.messageText = L10n.closeAlertTitleMerged
+            alert.informativeText = [
+                L10n.closeBodyMergedWorktree(mergedBranch), processRuns ? L10n.closeBodyProcessStops : nil,
+            ].compactMap { $0 }.joined(separator: " ")
+        } else {
+            alert.messageText = L10n.closeAlertTitle
+            alert.informativeText = CloseAlertBody(tab: store.tab(tabID)).text
+        }
         alert.addButton(withTitle: L10n.closeAlertClose)  // default
         alert.addButton(withTitle: L10n.cancel)
         alert.beginSheetModal(for: window) { [weak self] response in

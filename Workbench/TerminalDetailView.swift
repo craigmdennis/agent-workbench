@@ -132,7 +132,7 @@ struct TabContentView: View {
     /// The height of the header a launching tab gets, from a hidden copy.
     @State private var headerHeight: CGFloat = 0
     /// Where the folder path starts in that header, from its top.
-    @State private var headerPathTop: CGFloat = 0
+    @State private var headerPath = CGPoint.zero
 
     var body: some View {
         VStack(spacing: 0) {
@@ -182,7 +182,7 @@ struct TabContentView: View {
         .background(alignment: .top) {
             if let tab, case .launching = model.phase(of: tab) {
                 // The folder is not known yet; any path gives the header its height.
-                TabHeaderView(tab: tab.withFolder(project.folderPath), model: model) { headerPathTop = $0 }
+                TabHeaderView(tab: tab.withFolder(project.folderPath), model: model) { headerPath = $0 }
                     .onGeometryChange(for: CGFloat.self) {
                         $0.size.height
                     } action: {
@@ -222,7 +222,7 @@ struct TabContentView: View {
                 tab: tab,
                 model: model,
                 headerHeight: headerHeight,
-                headerPathTop: headerPathTop
+                headerPath: headerPath
             )
             .id(tab.id)
         case .missingFolder:

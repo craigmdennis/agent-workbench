@@ -307,6 +307,8 @@ enum Theme {
         case loop = "repeat"
         /// A Markdown tab, in the tab bar where an agent tab shows its status.
         case document = "doc.text"
+        /// Before the folder's path in the tab header, which opens the folder in Finder.
+        case finder
     }
 }
 
