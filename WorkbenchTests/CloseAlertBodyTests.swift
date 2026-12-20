@@ -47,6 +47,11 @@ struct CloseRequestTests {
         #expect(CloseRequest(isLaunching: false, isRunning: false, processRuns: true) == .close)
         #expect(CloseRequest(isLaunching: true, isRunning: false, processRuns: false) == .ignore)
     }
+
+    @Test func `An agent waiting for the user closes without asking; a busy one asks`() {
+        #expect(CloseRequest(isLaunching: false, isRunning: true, processRuns: true, agentIdle: true) == .close)
+        #expect(CloseRequest(isLaunching: false, isRunning: true, processRuns: true, agentIdle: false) == .ask)
+    }
 }
 
 struct TerminalEditTests {

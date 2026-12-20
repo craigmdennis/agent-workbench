@@ -43,12 +43,13 @@ struct CloseTabAlert: Equatable {
 }
 
 /// What closing a tab does (S11): nothing while it launches, ask while its
-/// terminal runs a process, and otherwise close at once.
+/// terminal runs a process that closing would cut off, and otherwise close at
+/// once. An agent waiting for the user loses nothing: its session resumes.
 enum CloseRequest: Equatable {
     case ignore, ask, close
 
-    init(isLaunching: Bool, isRunning: Bool, processRuns: Bool) {
-        self = isLaunching ? .ignore : isRunning && processRuns ? .ask : .close
+    init(isLaunching: Bool, isRunning: Bool, processRuns: Bool, agentIdle: Bool = false) {
+        self = isLaunching ? .ignore : isRunning && processRuns && !agentIdle ? .ask : .close
     }
 }
 
@@ -882,17 +883,23 @@ final class AppModel: GhosttyRuntimeDelegate {
 
     // MARK: - S11 / close
 
-    /// Closes the tab, asking first when Ghostty says a process is running, or when
-    /// closing it lets the cleanup move a merged worktree to the Trash.
+    /// Closes the tab, asking first when Ghostty says a process other than an idle
+    /// agent is running, or when closing it lets the cleanup move a merged
+    /// worktree to the Trash.
     func requestClose(tabID: UUID) {
         guard let tab = store.tab(tabID), !closeChecks.contains(tabID) else { return }
         var isLaunching = false
         if case .launching = phase(of: tab) { isLaunching = true }
         let processRuns = surfaces[tabID]?.ghosttySurface.map { ghostty_surface_needs_confirm_quit($0) } ?? false
+        // An agent mid-turn, or asking for permission, is not idle.
+        let agentIdle =
+            processRuns && [nil, .yourTurn].contains(agentStatus[tabID]?.activity)
+            && ForegroundProcess.agent(inTab: tabID) != nil
         let request = CloseRequest(
             isLaunching: isLaunching,
             isRunning: phase(of: tab) == .running,
-            processRuns: processRuns
+            processRuns: processRuns,
+            agentIdle: agentIdle
         )
         guard request != .ignore else { return }
         let asks = request == .ask
