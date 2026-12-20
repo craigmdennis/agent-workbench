@@ -308,7 +308,7 @@ final class GhosttyRuntime {
     /// Types that run code, or open an app that acts on the file, though they conform to an
     /// openable type. Any app can declare an XML type, such as a profile or a Java app.
     nonisolated private static let launchingTypes: [UTType] = [
-        .script, .executable, .html, .application, .xml, .contact, .calendarEvent,
+        .script, .executable, .application, .xml, .contact, .calendarEvent,
     ]
     /// Extensions of the files a Markdown tab shows, from a terminal link or from Finder.
     nonisolated static let markdownExtensions: Set<String> = ["md", "markdown", "mdown", "mkd", "mkdn"]
