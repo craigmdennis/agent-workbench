@@ -38,7 +38,8 @@ final class CheckoutsTests: XCTestCase {
         count: Int = 0,
         merged: MergedPullRequest? = MergedPullRequest(
             number: 22,
-            mergedAt: Date(timeIntervalSince1970: 1_764_331_200)
+            mergedAt: Date(timeIntervalSince1970: 1_764_331_200),
+            headCommit: "a86fd59"
         ),
         path: String = "/Users/test/Projects/agent-workbench"
     ) -> CheckoutState {
@@ -236,9 +237,10 @@ final class CheckoutsTests: XCTestCase {
     // MARK: gh
 
     func testParsesMergedPullRequest() throws {
-        let data = Data(#"[{"mergedAt":"2025-11-28T22:05:11Z","number":22}]"#.utf8)
+        let data = Data(#"[{"headRefOid":"a86fd59","mergedAt":"2025-11-28T22:05:11Z","number":22}]"#.utf8)
         let found = try XCTUnwrap(MergedPullRequests.parse(data))
         XCTAssertEqual(found.number, 22)
+        XCTAssertEqual(found.headCommit, "a86fd59")
         XCTAssertNil(MergedPullRequests.parse(Data("[]".utf8)))
         XCTAssertNil(MergedPullRequests.parse(Data("not json".utf8)))
     }

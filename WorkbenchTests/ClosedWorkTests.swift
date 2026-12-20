@@ -8,6 +8,8 @@ import Testing
 final class ClosedWorkTests {
     private let root: URL
     private let sessions: ClaudeSessions
+    /// No `gh` by default: a branch the default branch lacks is unmerged.
+    private var github = MergedPullRequests(locate: { nil })
 
     init() throws {
         // Resolved, so paths compare equal to what git reports (/var vs /private/var).
@@ -54,11 +56,20 @@ final class ClosedWorkTests {
         git(["switch", "main"], in: repo)
     }
 
+    /// A `gh` that reports, for every branch, one merged pull request with `head` as its head commit.
+    private func gitHub(mergedHead head: String) throws -> MergedPullRequests {
+        let gh = root.appendingPathComponent("gh").path
+        let json = #"[{"number":7,"mergedAt":"2026-12-01T10:00:00Z","headRefOid":"\#(head)"}]"#
+        try "#!/bin/sh\necho '\(json)'\n".write(toFile: gh, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: gh)
+        return MergedPullRequests(locate: { gh })
+    }
+
     // MARK: - Issue 10
 
     /// Removing for the test deletes the folder; the app moves it to the Trash.
     private func remove(_ path: String, branch: String, repo: String) -> Bool {
-        ClosedWork.removeIfMerged(folder: path, branch: branch, root: repo) {
+        ClosedWork.removeIfMerged(folder: path, branch: branch, root: repo, pullRequests: github) {
             (try? FileManager.default.removeItem(at: $0)) != nil
         }
     }
@@ -89,6 +100,71 @@ final class ClosedWorkTests {
         #expect(Git.branchExists("changed", in: repo))
     }
 
+    @Test func `A squash-merged or rebase-merged worktree at its pull request's head is removed`() throws {
+        let repo = makeRepo()
+        let path = worktree("done", in: repo, commits: 2)
+        // GitHub's squash commit: on the default branch, without the branch's commits.
+        git(["commit", "--allow-empty", "-m", "done (#7)"], in: repo)
+        github = try gitHub(mergedHead: git(["rev-parse", "done"], in: repo).output)
+        #expect(remove(path, branch: "done", repo: repo))
+        #expect(!Git.branchExists("done", in: repo))
+    }
+
+    @Test func `A squash-merged worktree with a later commit, or with no answer from gh, stays`() throws {
+        let repo = makeRepo()
+        let later = worktree("later", in: repo, commits: 1)
+        github = try gitHub(mergedHead: git(["rev-parse", "later"], in: repo).output)
+        git(["commit", "--allow-empty", "-m", "after the merge"], in: later)
+        #expect(!remove(later, branch: "later", repo: repo))
+
+        let unknown = worktree("unknown", in: repo, commits: 1)
+        github = MergedPullRequests(locate: { nil })
+        #expect(!remove(unknown, branch: "unknown", repo: repo))
+        #expect(Git.branchExists("later", in: repo) && Git.branchExists("unknown", in: repo))
+    }
+
+    /// Commits a new file named `file`, holding its own name.
+    private func commit(_ file: String, in folder: String) throws {
+        try file.write(toFile: (folder as NSString).appendingPathComponent(file), atomically: true, encoding: .utf8)
+        git(["add", file], in: folder)
+        git(["commit", "-m", file], in: folder)
+    }
+
+    @Test func `Without an answer from gh, a squash-merged worktree with several commits is removed`() throws {
+        let repo = makeRepo()
+        let path = worktree("done", in: repo)
+        try commit("a.txt", in: path)
+        try commit("b.txt", in: path)
+        try commit("main.txt", in: repo)
+        git(["merge", "--squash", "done"], in: repo)
+        git(["commit", "-m", "done (#7)"], in: repo)
+        #expect(remove(path, branch: "done", repo: repo))
+        #expect(!Git.branchExists("done", in: repo))
+    }
+
+    @Test func `Without an answer from gh, a rebase-merged worktree is removed`() throws {
+        let repo = makeRepo()
+        let path = worktree("rebased", in: repo)
+        try commit("a.txt", in: path)
+        try commit("b.txt", in: path)
+        try commit("main.txt", in: repo)
+        git(["cherry-pick", "main..rebased"], in: repo)
+        #expect(remove(path, branch: "rebased", repo: repo))
+    }
+
+    @Test func `Without an answer from gh, a squash-merged worktree with a later commit stays`() throws {
+        let repo = makeRepo()
+        let path = worktree("later", in: repo)
+        try commit("a.txt", in: path)
+        git(["merge", "--squash", "later"], in: repo)
+        git(["commit", "-m", "later (#7)"], in: repo)
+        try commit("b.txt", in: path)
+        #expect(!remove(path, branch: "later", repo: repo))
+        let row = try #require(row("later", in: repo))
+        #expect(row.hasUnmergedCommits)
+        #expect(ClosedWork.loss(of: row, root: repo, pullRequests: github).unmergedCommits == 2)
+    }
+
     private func writeSession(_ id: String, in folder: String, lines: [String], age: TimeInterval = 0) throws {
         // As Claude writes it: under the real path (/private/var, not /var).
         let directory = sessions.root.appendingPathComponent(
@@ -114,9 +190,15 @@ final class ClosedWorkTests {
         stored: [ClosedTab] = [],
         removed: Set<String> = []
     ) -> [ClosedWorkItem] {
-        ClosedWork.list(
-            .init(projectFolder: repo, openFolders: open, stored: stored, removed: removed, sessions: sessions)
+        var context = ClosedWork.Context(
+            projectFolder: repo,
+            openFolders: open,
+            stored: stored,
+            removed: removed,
+            sessions: sessions
         )
+        context.pullRequests = github
+        return ClosedWork.list(context)
     }
 
     // MARK: - Listing
@@ -440,6 +522,7 @@ final class ClosedWorkTests {
             sessions: sessions
         )
         context.keptFolders = kept
+        context.pullRequests = github
         return ClosedWork.removeMergedWorktrees(context, minimumAge: minimumAge) {
             (try? FileManager.default.removeItem(at: $0)) != nil
         }
@@ -454,7 +537,8 @@ final class ClosedWorkTests {
         open: [String] = [],
         minimumAge: TimeInterval = 0
     ) -> String? {
-        let context = ClosedWork.Context(projectFolder: repo, openFolders: open, stored: [], sessions: sessions)
+        var context = ClosedWork.Context(projectFolder: repo, openFolders: open, stored: [], sessions: sessions)
+        context.pullRequests = github
         return ClosedWork.branchRemovedByClosing(folder: folder, context: context, minimumAge: minimumAge)
     }
 
@@ -620,14 +704,28 @@ final class ClosedWorkTests {
         _ = worktree("merged", in: repo)
 
         #expect(
-            ClosedWork.loss(of: try #require(row("steer", in: repo)), root: repo)
+            ClosedWork.loss(of: try #require(row("steer", in: repo)), root: repo, pullRequests: github)
                 == .init(changedFiles: 2, unmergedCommits: 2)
         )
         #expect(
-            ClosedWork.loss(of: try #require(row("approval-copy", in: repo)), root: repo)
+            ClosedWork.loss(of: try #require(row("approval-copy", in: repo)), root: repo, pullRequests: github)
                 == .init(changedFiles: 0, unmergedCommits: 3)
         )
-        #expect(ClosedWork.loss(of: try #require(row("merged", in: repo)), root: repo).isEmpty)
+        #expect(ClosedWork.loss(of: try #require(row("merged", in: repo)), root: repo, pullRequests: github).isEmpty)
+    }
+
+    @Test func `Squash-merged work is merged in the list and in the loss`() throws {
+        let repo = makeRepo()
+        _ = worktree("steer", in: repo, commits: 1)
+        // A branch with no worktree at the same commit: the fake gh reports one head for every branch.
+        git(["branch", "approval-copy", "steer"], in: repo)
+        git(["commit", "--allow-empty", "-m", "steer (#7)"], in: repo)
+        github = try gitHub(mergedHead: git(["rev-parse", "steer"], in: repo).output)
+
+        let steer = try #require(row("steer", in: repo))
+        #expect(!steer.hasUnmergedCommits)
+        #expect(ClosedWork.loss(of: steer, root: repo, pullRequests: github).isEmpty)
+        #expect(row("approval-copy", in: repo) == nil)
     }
 
     @Test func `Loss counts commits a detached worktree holds on no branch`() throws {
@@ -635,7 +733,10 @@ final class ClosedWorkTests {
         let detached = WorkNaming.worktreePath(repositoryRoot: repo, name: "detached")
         git(["worktree", "add", "--detach", detached], in: repo)
         git(["commit", "--allow-empty", "-m", "loose"], in: detached)
-        #expect(ClosedWork.loss(of: try #require(row("detached", in: repo)), root: repo).unmergedCommits == 1)
+        #expect(
+            ClosedWork.loss(of: try #require(row("detached", in: repo)), root: repo, pullRequests: github)
+                .unmergedCommits == 1
+        )
     }
 
     @Test func `Loss of a worktree git cannot read needs a confirmation`() throws {
@@ -643,7 +744,7 @@ final class ClosedWorkTests {
         let path = worktree("broken", in: repo)
         let item = try #require(row("broken", in: repo))
         try "gitdir: /nowhere".write(toFile: path + "/.git", atomically: true, encoding: .utf8)
-        let loss = ClosedWork.loss(of: item, root: repo)
+        let loss = ClosedWork.loss(of: item, root: repo, pullRequests: github)
         #expect(loss.isUnreadable)
         #expect(!loss.isEmpty)
     }
