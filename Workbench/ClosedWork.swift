@@ -321,7 +321,7 @@ enum ClosedWork {
     }
 
     /// Whether a squash or rebase merge took the branch. Both leave the branch's own
-    /// commits off the default branch. When `gh` answers, the branch's tip must be the
+    /// commits off the default branch. When GitHub answers, the branch's tip must be the
     /// head commit of its merged pull request; otherwise git compares patches
     /// (`hasPatches`). Either way, a commit after the merge leaves the branch unmerged.
     static func isSquashOrRebaseMerged(

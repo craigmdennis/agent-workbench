@@ -1,6 +1,6 @@
 import Foundation
 
-/// A pull request that merged a branch, from `gh`.
+/// A pull request that merged a branch, from GitHub.
 struct MergedPullRequest: Equatable, Sendable {
     let number: Int
     let mergedAt: Date
@@ -23,7 +23,7 @@ struct CheckoutState: Equatable, Sendable {
     let uncommittedCount: Int
     /// The repository's default branch (`Git.defaultBranch`).
     let defaultBranch: String?
-    /// The pull request that merged `branch`, when `gh` finds one.
+    /// The pull request that merged `branch`, when GitHub finds one.
     let merged: MergedPullRequest?
 
     /// The warning the state shows, if any. A branch that has not merged needs
@@ -51,8 +51,8 @@ enum CheckoutWarningKind: Equatable, Sendable {
     case mergedBranch
 }
 
-/// Reads checkouts with git and `gh`. Every function runs a process: call
-/// them off the main actor.
+/// Reads checkouts with git and GitHub. Every function runs a process or waits
+/// for GitHub: call them off the main actor.
 enum Checkouts {
     /// The checkout that contains `folder`, or nil when it is in no repository.
     static func read(folder: String, pullRequests: MergedPullRequests = .shared) -> CheckoutState? {
@@ -85,56 +85,120 @@ enum Checkouts {
     }
 }
 
-/// Whether `gh` can say which pull request merged a branch.
+/// Whether Workbench can ask GitHub which pull request merged a branch.
 enum GitHubAccess: Equatable, Sendable {
     /// Not asked yet, or the last answer said nothing about access, such as a
     /// repository that is not on GitHub or no network.
     case unknown
     case ready
-    /// No `gh` in any of `MergedPullRequests.candidates`.
-    case notInstalled
-    /// `gh` exited with its authentication-required code, or GitHub refused the token.
+    /// No token, or GitHub refused the token.
     case signedOut
 }
 
-/// The merged pull request for a branch, through the `gh` command and its own
-/// login. A merged pull request stays merged, so a found one is kept; a branch
-/// with none is asked again after `retryAfter`. With no `gh`, nothing merges.
+/// A repository on github.com.
+struct GitHubRepository: Equatable, Sendable {
+    let owner: String
+    let name: String
+
+    /// The owner and name from an https, scp-style or ssh github.com remote URL.
+    static func parse(remoteURL: String) -> GitHubRepository? {
+        let prefixes = ["https://github.com/", "git@github.com:", "ssh://git@github.com/"]
+        guard let prefix = prefixes.first(where: remoteURL.hasPrefix) else { return nil }
+        var path = remoteURL.dropFirst(prefix.count)
+        if path.hasSuffix(".git") { path = path.dropLast(4) }
+        let parts = path.split(separator: "/", omittingEmptySubsequences: false)
+        guard parts.count == 2, !parts[0].isEmpty, !parts[1].isEmpty else { return nil }
+        return GitHubRepository(owner: String(parts[0]), name: String(parts[1]))
+    }
+
+    /// The repository that `gh pr list` asks: the remote `gh repo set-default`
+    /// marked with `gh-resolved`, else the first of `upstream`, `github` and
+    /// `origin`. A fork's pull requests merge into the upstream repository.
+    static func resolve(in repository: String) -> GitHubRepository? {
+        let marked = Git.run(["config", "--get-regexp", #"^remote\..*\.gh-resolved$"#], in: repository)
+        for line in marked.output.split(separator: "\n") {
+            let fields = line.split(separator: " ", maxSplits: 1)
+            guard fields.count == 2 else { continue }
+            let value = String(fields[1])
+            if value != "base" {
+                let parts = value.split(separator: "/")
+                if parts.count == 2 { return GitHubRepository(owner: String(parts[0]), name: String(parts[1])) }
+                continue
+            }
+            let remote = fields[0].dropFirst("remote.".count).dropLast(".gh-resolved".count)
+            return url(of: String(remote), in: repository).flatMap(parse(remoteURL:))
+        }
+        let remotes = Set(Git.run(["remote"], in: repository).output.split(separator: "\n").map(String.init))
+        guard let remote = ["upstream", "github", "origin"].first(where: remotes.contains) else { return nil }
+        return url(of: remote, in: repository).flatMap(parse(remoteURL:))
+    }
+
+    private static func url(of remote: String, in repository: String) -> String? {
+        let result = Git.run(["remote", "get-url", remote], in: repository)
+        return result.succeeded ? result.output : nil
+    }
+}
+
+/// The merged pull request for a branch, from GitHub's GraphQL API with
+/// Workbench's own token. A merged pull request stays merged, so a found one is
+/// kept; a branch with none is asked again after `retryAfter`. Signed out,
+/// nothing merges.
 final class MergedPullRequests: @unchecked Sendable {
     static let shared = MergedPullRequests()
 
-    /// Where Homebrew and the installer put `gh`. A GUI app has no shell PATH.
-    static let candidates = ["/opt/homebrew/bin/gh", "/usr/local/bin/gh", "/usr/bin/gh"]
-    /// `gh`'s exit code when a command needs a login (`gh help exit-codes`).
-    static let authenticationRequired: Int32 = 4
+    static let query = """
+        query($owner: String!, $name: String!, $branch: String!) {
+          repository(owner: $owner, name: $name) {
+            pullRequests(headRefName: $branch, states: MERGED, first: 1,
+                         orderBy: {field: CREATED_AT, direction: DESC}) {
+              nodes { number mergedAt headRefOid }
+            }
+          }
+        }
+        """
+
     let retryAfter: TimeInterval
-    /// Looked up on every ask, so a `gh` installed while Workbench runs is found.
-    private let locate: @Sendable () -> String?
+    private let token: @Sendable () throws -> String?
+    private let send: @Sendable (URLRequest) -> (status: Int, data: Data)?
+    private let unauthorized: @Sendable (String) -> Void
     private let lock = NSLock()
     private var found: [String: MergedPullRequest] = [:]
-    /// When a branch with no merged pull request was asked, and whether `gh` answered.
+    /// When a branch with no merged pull request was asked, and whether GitHub answered.
     private var missing: [String: (asked: Date, answered: Bool)] = [:]
     private var lastAccess = GitHubAccess.unknown
 
     init(
-        locate: @escaping @Sendable () -> String? = {
-            candidates.first { FileManager.default.isExecutableFile(atPath: $0) }
+        token: @escaping @Sendable () throws -> String? = { try GitHubAccount.Keychain.standard.token() },
+        send: @escaping @Sendable (URLRequest) -> (status: Int, data: Data)? = MergedPullRequests.sendWaiting,
+        unauthorized: @escaping @Sendable (String) -> Void = {
+            GitHubAccount.Keychain.standard.deleteToken(ifEqualTo: $0)
         },
         retryAfter: TimeInterval = 60
     ) {
-        self.locate = locate
+        self.token = token
+        self.send = send
+        self.unauthorized = unauthorized
         self.retryAfter = retryAfter
     }
 
-    /// What the last ask found out about `gh`.
+    /// What the last ask found out about access.
     var access: GitHubAccess { lock.withLock { lastAccess } }
+
+    /// Forgets every answer, after a sign-in or a sign-out.
+    func reset() {
+        lock.withLock {
+            found = [:]
+            missing = [:]
+            lastAccess = .unknown
+        }
+    }
 
     func merged(branch: String, repository: String) -> MergedPullRequest? {
         lookup(branch: branch, repository: repository).pullRequest
     }
 
-    /// The merged pull request, and whether `gh` answered: false with no `gh`,
-    /// no login, no network, or a repository that is not on GitHub.
+    /// The merged pull request, and whether GitHub answered: false signed out,
+    /// with no network, or for a repository that is not on github.com.
     func lookup(branch: String, repository: String) -> (pullRequest: MergedPullRequest?, answered: Bool) {
         let key = repository + "\n" + branch
         lock.lock()
@@ -147,8 +211,7 @@ final class MergedPullRequests: @unchecked Sendable {
             return (nil, miss.answered)
         }
         lock.unlock()
-        let (result, access, answered) =
-            locate().map { ask($0, branch: branch, repository: repository) } ?? (nil, .notInstalled, false)
+        let (result, answered, access) = ask(branch: branch, repository: repository)
         lock.lock()
         if let result { found[key] = result } else { missing[key] = (Date(), answered) }
         if let access { lastAccess = access }
@@ -156,56 +219,74 @@ final class MergedPullRequests: @unchecked Sendable {
         return (result, answered)
     }
 
-    /// The pull request, what the answer says about access (nil when it says
-    /// nothing), and whether `gh` answered.
     private func ask(
-        _ gh: String,
         branch: String,
         repository: String
-    ) -> (MergedPullRequest?, GitHubAccess?, Bool) {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: gh)
-        process.arguments = [
-            "pr", "list", "--head", branch, "--state", "merged", "--json", "number,mergedAt,headRefOid", "--limit", "1",
-        ]
-        process.currentDirectoryURL = URL(fileURLWithPath: repository)
-        var environment = ProcessInfo.processInfo.environment
-        environment["GH_PROMPT_DISABLED"] = "1"
-        environment["GIT_TERMINAL_PROMPT"] = "0"
-        process.environment = environment
-        let out = Pipe()
-        let err = Pipe()
-        process.standardOutput = out
-        process.standardError = err
-        do { try process.run() } catch { return (nil, .notInstalled, false) }
-        DispatchQueue.global().asyncAfter(deadline: .now() + 15) { if process.isRunning { process.terminate() } }
-        // gh writes little to standard error, so reading the two in turn cannot fill a pipe.
-        let data = out.fileHandleForReading.readDataToEndOfFile()
-        let error = String(decoding: err.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-        process.waitUntilExit()
-        return (
-            process.terminationStatus == 0 ? Self.parse(data) : nil,
-            Self.access(status: process.terminationStatus, error: error),
-            process.terminationStatus == 0
-        )
+    ) -> (pullRequest: MergedPullRequest?, answered: Bool, access: GitHubAccess?) {
+        guard let target = GitHubRepository.resolve(in: repository) else { return (nil, false, nil) }
+        let read: String?
+        do { read = try token() } catch {
+            // A Keychain that does not answer says nothing about the sign-in.
+            return (nil, false, nil)
+        }
+        guard let token = read else { return (nil, false, .signedOut) }
+        var request = URLRequest(url: URL(string: "https://api.github.com/graphql")!)
+        request.httpMethod = "POST"
+        request.setValue("bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue("Workbench", forHTTPHeaderField: "User-Agent")
+        request.httpBody = try? JSONSerialization.data(withJSONObject: [
+            "query": Self.query,
+            "variables": ["owner": target.owner, "name": target.name, "branch": branch],
+        ])
+        guard let reply = send(request) else { return (nil, false, nil) }
+        if reply.status == 401 { unauthorized(token) }
+        return Self.answer(status: reply.status, data: reply.data)
     }
 
-    /// Access from `gh`'s exit code and standard error. An expired token exits 1 with GitHub's HTTP 401.
-    static func access(status: Int32, error: String) -> GitHubAccess? {
-        if status == 0 { return .ready }
-        if status == authenticationRequired || error.contains("HTTP 401") { return .signedOut }
-        return nil
-    }
-
-    /// The first pull request in `gh pr list --json number,mergedAt,headRefOid` output.
-    static func parse(_ data: Data) -> MergedPullRequest? {
-        guard let list = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]],
-            let first = list.first, let number = first["number"] as? Int,
+    /// The pull request, whether GitHub answered, and what the answer says about
+    /// access (nil when it says nothing). An organization that restricts OAuth
+    /// apps answers 200 with errors and no repository: not answered.
+    static func answer(
+        status: Int,
+        data: Data
+    ) -> (pullRequest: MergedPullRequest?, answered: Bool, access: GitHubAccess?) {
+        if status == 401 { return (nil, false, .signedOut) }
+        guard status == 200,
+            let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let repository = (object["data"] as? [String: Any])?["repository"] as? [String: Any],
+            let nodes = (repository["pullRequests"] as? [String: Any])?["nodes"] as? [[String: Any]]
+        else { return (nil, false, nil) }
+        guard let first = nodes.first else { return (nil, true, .ready) }
+        guard let number = first["number"] as? Int,
             let text = first["mergedAt"] as? String,
             let date = ISO8601DateFormatter().date(from: text),
             let head = first["headRefOid"] as? String
-        else { return nil }
-        return MergedPullRequest(number: number, mergedAt: date, headCommit: head)
+        else { return (nil, false, nil) }
+        return (MergedPullRequest(number: number, mergedAt: date, headCommit: head), true, .ready)
+    }
+
+    /// Sends a request and waits for it on this background thread, for at most
+    /// 15 seconds. Nil on a timeout, an error, or no network.
+    static func sendWaiting(_ request: URLRequest) -> (status: Int, data: Data)? {
+        let box = Reply()
+        let done = DispatchSemaphore(value: 0)
+        var request = request
+        request.timeoutInterval = 15
+        let task = GitHubAccount.session.dataTask(with: request) { data, response, _ in
+            if let data, let status = (response as? HTTPURLResponse)?.statusCode { box.value = (status, data) }
+            done.signal()
+        }
+        task.resume()
+        guard done.wait(timeout: .now() + 15) == .success else {
+            task.cancel()
+            return nil
+        }
+        return box.value
+    }
+
+    private final class Reply: @unchecked Sendable {
+        var value: (status: Int, data: Data)?
     }
 }
 
@@ -271,14 +352,10 @@ struct CheckoutWarningText: Equatable, Sendable {
         return formatter.string(from: date)
     }
 
-    /// What Log in to GitHub pastes into a new terminal tab.
-    static let gitHubLogIn = "gh auth login"
-
-    /// The notice when `gh` cannot say a branch merged, so no checkout warning
-    /// can show. `logIn` is false while there is no `gh` to log in with.
-    static func gitHub(_ access: GitHubAccess) -> (title: String, body: String, logIn: Bool)? {
+    /// The notice when GitHub cannot say a branch merged, so no checkout
+    /// warning can show. Only signed out: the button opens the sign-in.
+    static func gitHub(_ access: GitHubAccess) -> (title: String, body: String, signIn: Bool)? {
         switch access {
-        case .notInstalled: (L10n.gitHubNoticeTitle, L10n.gitHubNotInstalled, false)
         case .signedOut: (L10n.gitHubNoticeTitle, L10n.gitHubSignedOut, true)
         case .unknown, .ready: nil
         }

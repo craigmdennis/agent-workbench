@@ -122,6 +122,8 @@ enum Theme {
         static let promptMaxLines = 12
         /// The projects sidebar (concept `.win` `--l`).
         static let sidebarWidth: CGFloat = 210
+        /// The GitHub avatar in the sidebar's account row.
+        static let avatar: CGFloat = 20
         /// The Feedback sheet (feedback S3).
         static let feedbackSheetWidth: CGFloat = 520
         static let windowMinWidth: CGFloat = 480
@@ -302,8 +304,8 @@ enum Theme {
         case returnKey = "return"
         /// The sidebar's Feedback button (feedback S1).
         case feedback = "text.bubble"
-        /// The sidebar's Settings button.
-        case settings = "gearshape"
+        /// The sidebar's GitHub account row, and its avatar before the image loads.
+        case account = "person.crop.circle"
         case loop = "repeat"
         /// A Markdown tab, in the tab bar where an agent tab shows its status.
         case document = "doc.text"

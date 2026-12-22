@@ -12,6 +12,7 @@ enum Fixture: String, CaseIterable {
     case m1
     case md1
     case f1, f2, f3, f4, f5, f6, f7
+    case g1, g2, g3
 
     static func fromLaunchArguments() -> Fixture? {
         guard let state = UserDefaults.standard.string(forKey: "state") else { return nil }
@@ -429,6 +430,22 @@ enum FixtureFactory {
             initial.store = store(project(repo))
             initial.sidebarVisible = fixture != .f2
             initial.feedback = feedbackDraft(for: fixture)
+
+        // MARK: GitHub sign-in (spec "Debug fixtures")
+
+        case .g1, .g2, .g3:
+            initial.store = store(project(repo))
+            if fixture == .g2 { initial.gitHubUser = GitHubUser(login: "octo", name: "Mona Octocat", avatarURL: nil) }
+            if fixture == .g3 {
+                let code = DeviceCode(
+                    deviceCode: "fixture",
+                    userCode: "ABCD-1234",
+                    verificationURI: URL(string: "https://github.com/login/device")!,
+                    expiresIn: 900,
+                    interval: 5
+                )
+                initial.signIn = SignInState(code: code, phase: .waiting)
+            }
 
         case .e1:
             // A socket path longer than macOS allows, so the socket cannot start.

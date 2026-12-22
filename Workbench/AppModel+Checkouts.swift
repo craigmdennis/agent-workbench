@@ -5,7 +5,7 @@ import GhosttyKit
 /// The keys Dismiss stores a warning under.
 enum CheckoutWarningKey {
     static func tab(_ id: UUID) -> String { "tab:\(id.uuidString)" }
-    /// A tab's notice that `gh` cannot answer.
+    /// A tab's notice that GitHub cannot answer.
     static func gitHub(_ id: UUID) -> String { "gh:\(id.uuidString)" }
 }
 
@@ -117,6 +117,11 @@ extension AppModel {
             self.checkoutReads.remove(folder)
             let access = MergedPullRequests.shared.access
             if self.gitHubAccess != access { self.gitHubAccess = access }
+            // GitHub refused the token, and the merge check deleted it: Log Out without
+            // a click. A check that started before a new sign-in leaves the new token.
+            if access == .signedOut, self.gitHubUser != nil, GitHubAccount.Keychain.standard.hasNoToken {
+                self.signOut()
+            }
             if let state, self.checkoutStates[state.path] != state { self.checkoutStates[state.path] = state }
             done(state, head)
         }
@@ -167,13 +172,13 @@ extension AppModel {
         CheckoutWarningText.newWorktreeHint(main: mainCheckout(of: project))
     }
 
-    /// The new-work tab's notice that no merge can be found: `gh` is missing or signed out.
-    var gitHubNotice: (title: String, body: String, logIn: Bool)? { CheckoutWarningText.gitHub(gitHubAccess) }
+    /// The new-work tab's notice that no merge can be found: nobody is signed in to GitHub.
+    var gitHubNotice: (title: String, body: String, signIn: Bool)? { CheckoutWarningText.gitHub(gitHubAccess) }
 
     /// The same notice in a tab's header, when the tab's checkout is on a branch
     /// other than the default branch: there a merge warning could be missing.
-    /// Dismiss hides it until `gh`'s state changes.
-    func gitHubNotice(for tab: WorkTab) -> (title: String, body: String, logIn: Bool)? {
+    /// Dismiss hides it until the access state changes.
+    func gitHubNotice(for tab: WorkTab) -> (title: String, body: String, signIn: Bool)? {
         guard runsAgent(tab), let state = checkoutState(of: tab), let branch = state.branch,
             branch != state.defaultBranch,
             dismissedWarnings[CheckoutWarningKey.gitHub(tab.id)] != "\(gitHubAccess)"
@@ -181,40 +186,10 @@ extension AppModel {
         return gitHubNotice
     }
 
-    /// Log in to GitHub: a new terminal tab in the project's folder, with
-    /// `gh auth login` pasted and no Return. In a project that opening a file added, the tab
-    /// is in the home folder, since a shell's prompt can run git.
-    func logInToGitHub(projectID: UUID) {
-        guard let project = store.projects.first(where: { $0.id == projectID }),
-            let tab = store.addNewWorkTab(to: projectID)
-        else { return }
-        let used = Set(project.tabs.map(\.name))
-        store.updateTab(tab.id) {
-            $0.name = WorkNaming.unique(L10n.gitHubLogInTab, isTaken: used.contains)
-            let staysOut = project.addedByFile == true
-            $0.folderPath = staysOut ? NSHomeDirectory() : project.folderPath
-            $0.kind = !staysOut && isRepository(project) ? .mainCheckout : .folder
-            $0.agent = .terminal
-        }
-        commandLines[tab.id] = CheckoutWarningText.gitHubLogIn
-        renamingTabID = nil
-        applySelection()
-        persist()
-        startAgent(tabID: tab.id)
-        refreshCheckout(forTab: tab.id)
-    }
-
-    /// The notice's Log in to GitHub button, when it offers one.
-    func logInButton(_ offered: Bool, projectID: UUID?) -> CheckoutWarningView.Run? {
-        guard offered, let projectID, let project = store.projects.first(where: { $0.id == projectID }) else {
-            return nil
-        }
-        return CheckoutWarningView.Run(
-            title: L10n.gitHubLogIn,
-            help: L10n.gitHubLogInTooltip((project.folderPath as NSString).abbreviatingWithTildeInPath)
-        ) {
-            [weak self] in self?.logInToGitHub(projectID: projectID)
-        }
+    /// The notice's Sign in to GitHub button, when it offers one.
+    func signInButton(_ offered: Bool) -> CheckoutWarningView.Run? {
+        guard offered else { return nil }
+        return CheckoutWarningView.Run(title: L10n.gitHubSignIn) { [weak self] in self?.presentSignIn() }
     }
 
     func dismissGitHubNotice(tabID: UUID) {

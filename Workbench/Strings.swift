@@ -518,11 +518,16 @@ extension L10n {
     static func dismissWarningAccessible(_ folder: String) -> String { format("dismissWarningAccessible", folder) }
     static func movedFrom(_ path: String) -> String { format("movedFrom", path) }
     static let gitHubNoticeTitle = String(localized: "gitHubNoticeTitle")
-    static let gitHubNotInstalled = String(localized: "gitHubNotInstalled")
     static let gitHubSignedOut = String(localized: "gitHubSignedOut")
-    static let gitHubLogIn = String(localized: "gitHubLogIn")
-    static let gitHubLogInTab = String(localized: "gitHubLogInTab")
-    static func gitHubLogInTooltip(_ folder: String) -> String { format("gitHubLogInTooltip", folder) }
+    static let gitHubSignIn = String(localized: "gitHubSignIn")
+    static let gitHubSignOut = String(localized: "gitHubSignOut")
+    static let gitHubSignInTitle = String(localized: "gitHubSignInTitle")
+    static let gitHubSignInBody = String(localized: "gitHubSignInBody")
+    static let gitHubCopyAndOpen = String(localized: "gitHubCopyAndOpen")
+    static let gitHubWaiting = String(localized: "gitHubWaiting")
+    static let gitHubCodeExpired = String(localized: "gitHubCodeExpired")
+    static let gitHubDenied = String(localized: "gitHubDenied")
+    static let gitHubUnreachable = String(localized: "gitHubUnreachable")
     static func branchOther(_ defaultBranch: String) -> String { format("branchOther", defaultBranch) }
     static func branchMerged(pullRequest: Int, date: String) -> String { format("branchMerged", pullRequest, date) }
     static func branchMergedForAgent(_ pullRequest: Int) -> String { format("branchMergedForAgent", pullRequest) }

@@ -19,10 +19,9 @@ struct CheckoutWarningView: View {
         let action: () -> Void
     }
 
-    /// A button with the terminal mark that runs `action`, such as Log in to GitHub.
+    /// A button that runs `action`, such as Sign in to GitHub.
     struct Run {
         let title: String
-        let help: String
         let action: () -> Void
     }
 
@@ -34,13 +33,7 @@ struct CheckoutWarningView: View {
     var body: some View {
         Notice(title: title, message: message) {
             if let run {
-                SmallButton(
-                    title: run.title,
-                    agent: .terminal,
-                    help: run.help,
-                    accessibilityLabel: run.title,
-                    action: run.action
-                )
+                SmallButton(title: run.title, help: "", accessibilityLabel: run.title, action: run.action)
             }
             if let fix { fixButton(fix) }
             if let dismiss { dismissButton(dismiss) }

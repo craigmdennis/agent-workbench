@@ -5,7 +5,7 @@ import XCTest
 /// Spec "Current folder and branch" and "Checkout warnings".
 final class CheckoutsTests: XCTestCase {
     private var root: URL!
-    private let noGitHub = MergedPullRequests(locate: { nil })
+    private let noGitHub = MergedPullRequests(token: { nil }, send: { _ in nil })
 
     override func setUpWithError() throws {
         root = FileManager.default.temporaryDirectory
@@ -234,52 +234,224 @@ final class CheckoutsTests: XCTestCase {
         )
     }
 
-    // MARK: gh
+    // MARK: GitHub
 
-    func testParsesMergedPullRequest() throws {
-        let data = Data(#"[{"headRefOid":"a86fd59","mergedAt":"2025-11-28T22:05:11Z","number":22}]"#.utf8)
-        let found = try XCTUnwrap(MergedPullRequests.parse(data))
-        XCTAssertEqual(found.number, 22)
-        XCTAssertEqual(found.headCommit, "a86fd59")
-        XCTAssertNil(MergedPullRequests.parse(Data("[]".utf8)))
-        XCTAssertNil(MergedPullRequests.parse(Data("not json".utf8)))
+    /// A repository with these remotes, and these `git config` entries.
+    private func repo(remotes: [String: String], config: [String: String] = [:]) -> String {
+        let folder = makeRepo()
+        for (name, url) in remotes.sorted(by: { $0.key < $1.key }) {
+            git(["remote", "add", name, url], in: folder)
+        }
+        for (key, value) in config { git(["config", key, value], in: folder) }
+        return folder.path
+    }
+
+    /// The requests a fake GitHub received, and the tokens it was told to forget.
+    private final class Calls: @unchecked Sendable {
+        private let lock = NSLock()
+        private var _requests: [URLRequest] = []
+        private var _forgotten: [String] = []
+        var requests: [URLRequest] { lock.withLock { _requests } }
+        var forgotten: [String] { lock.withLock { _forgotten } }
+        func record(_ request: URLRequest) { lock.withLock { _requests.append(request) } }
+        func forget(_ token: String) { lock.withLock { _forgotten.append(token) } }
+    }
+
+    private static let mergedJSON = Data(
+        #"{"data":{"repository":{"pullRequests":{"nodes":[{"number":22,"mergedAt":"2025-11-28T22:05:11Z","headRefOid":"abc123"}]}}}}"#
+            .utf8
+    )
+
+    private func gitHub(
+        _ calls: Calls,
+        token: String? = "gho_used",
+        status: Int = 200,
+        data: Data = mergedJSON
+    ) -> MergedPullRequests {
+        MergedPullRequests(
+            token: { token },
+            send: { request in
+                calls.record(request)
+                return (status, data)
+            },
+            unauthorized: { calls.forget($0) }
+        )
+    }
+
+    func testParsesRemoteURLs() {
+        let repo = GitHubRepository(owner: "octo", name: "hello")
+        for url in [
+            "https://github.com/octo/hello.git", "https://github.com/octo/hello",
+            "git@github.com:octo/hello.git", "ssh://git@github.com/octo/hello.git",
+        ] {
+            XCTAssertEqual(GitHubRepository.parse(remoteURL: url), repo, url)
+        }
+        XCTAssertNil(GitHubRepository.parse(remoteURL: "https://gitlab.com/octo/hello.git"))
+        XCTAssertNil(GitHubRepository.parse(remoteURL: "https://github.com/octo"))
+    }
+
+    func testResolvePrefersUpstreamOverOrigin() {
+        let path = repo(remotes: [
+            "origin": "https://github.com/fork/hello.git", "upstream": "git@github.com:octo/hello.git",
+        ])
+        XCTAssertEqual(GitHubRepository.resolve(in: path), GitHubRepository(owner: "octo", name: "hello"))
+    }
+
+    func testResolveFollowsGhResolved() {
+        let base = repo(
+            remotes: ["origin": "https://github.com/fork/hello.git", "upstream": "https://github.com/octo/hello.git"],
+            config: ["remote.origin.gh-resolved": "base"]
+        )
+        XCTAssertEqual(GitHubRepository.resolve(in: base), GitHubRepository(owner: "fork", name: "hello"))
+        try? FileManager.default.removeItem(at: root.appendingPathComponent("app"))
+        let named = repo(
+            remotes: ["origin": "https://github.com/fork/hello.git", "upstream": "https://github.com/octo/hello.git"],
+            config: ["remote.upstream.gh-resolved": "other/repo"]
+        )
+        XCTAssertEqual(GitHubRepository.resolve(in: named), GitHubRepository(owner: "other", name: "repo"))
+    }
+
+    func testOtherHostIsNotAnswered() {
+        let calls = Calls()
+        let pullRequests = gitHub(calls)
+        let path = repo(remotes: ["origin": "https://gitlab.com/octo/hello.git"])
+        let result = pullRequests.lookup(branch: "feature", repository: path)
+        XCTAssertNil(result.pullRequest)
+        XCTAssertFalse(result.answered)
+        XCTAssertTrue(calls.requests.isEmpty)
+        XCTAssertEqual(pullRequests.access, .unknown)
+    }
+
+    func testNoTokenIsSignedOut() {
+        let calls = Calls()
+        let pullRequests = gitHub(calls, token: nil)
+        let path = repo(remotes: ["origin": "https://github.com/octo/hello.git"])
+        let result = pullRequests.lookup(branch: "feature", repository: path)
+        XCTAssertNil(result.pullRequest)
+        XCTAssertFalse(result.answered)
+        XCTAssertEqual(pullRequests.access, .signedOut)
+        XCTAssertTrue(calls.requests.isEmpty)
+    }
+
+    func testAKeychainErrorIsNotAnswered() {
+        // A refused Keychain prompt or a locked keychain says nothing about the sign-in.
+        let calls = Calls()
+        let pullRequests = MergedPullRequests(
+            token: { throw GitHubAccount.KeychainError(status: errSecInteractionNotAllowed) },
+            send: {
+                calls.record($0)
+                return (200, Self.mergedJSON)
+            }
+        )
+        let path = repo(remotes: ["origin": "https://github.com/octo/hello.git"])
+        XCTAssertFalse(pullRequests.lookup(branch: "feature", repository: path).answered)
+        XCTAssertEqual(pullRequests.access, .unknown)
+        XCTAssertTrue(calls.requests.isEmpty)
+    }
+
+    func testAModelMadeInCodeAsksGitHubNothingAtLaunch() {
+        XCTAssertFalse(AppInitialState(store: ProjectStore()).refreshesGitHubUser)
     }
 
     func testWithNoGitHubNothingMerges() {
         XCTAssertEqual(noGitHub.access, .unknown, "nothing is known before the first ask")
-        XCTAssertNil(noGitHub.merged(branch: "developer-id-signing", repository: root.path))
-        XCTAssertEqual(noGitHub.access, .notInstalled)
+        XCTAssertNil(noGitHub.merged(branch: "developer-id-signing", repository: makeRepo().path))
     }
 
-    func testAccessFromGitHubsAnswer() {
-        XCTAssertEqual(MergedPullRequests.access(status: 0, error: ""), .ready)
-        XCTAssertEqual(
-            MergedPullRequests.access(status: 4, error: "To get started with GitHub CLI, please run:  gh auth login"),
-            .signedOut
+    func testAnswerFromGraphQL() throws {
+        let found = MergedPullRequests.answer(status: 200, data: Self.mergedJSON)
+        XCTAssertEqual(found.pullRequest?.number, 22)
+        XCTAssertEqual(found.pullRequest?.headCommit, "abc123")
+        XCTAssertEqual(found.pullRequest?.mergedAt, ISO8601DateFormatter().date(from: "2025-11-28T22:05:11Z"))
+        XCTAssertTrue(found.answered)
+        XCTAssertEqual(found.access, .ready)
+
+        let none = MergedPullRequests.answer(
+            status: 200,
+            data: Data(#"{"data":{"repository":{"pullRequests":{"nodes":[]}}}}"#.utf8)
+        )
+        XCTAssertNil(none.pullRequest)
+        XCTAssertTrue(none.answered)
+        XCTAssertEqual(none.access, .ready)
+
+        let refused = MergedPullRequests.answer(status: 401, data: Data())
+        XCTAssertFalse(refused.answered)
+        XCTAssertEqual(refused.access, .signedOut)
+
+        let other = MergedPullRequests.answer(status: 502, data: Data())
+        XCTAssertFalse(other.answered)
+        XCTAssertNil(other.access)
+
+        let garbage = MergedPullRequests.answer(status: 200, data: Data("not json".utf8))
+        XCTAssertFalse(garbage.answered)
+        XCTAssertNil(garbage.access)
+    }
+
+    func testGraphQLErrorsAreNotAnswered() {
+        // An organization that restricts OAuth apps answers 200 with errors and no repository.
+        let data = Data(#"{"data":{"repository":null},"errors":[{"type":"FORBIDDEN","message":"restricted"}]}"#.utf8)
+        let result = MergedPullRequests.answer(status: 200, data: data)
+        XCTAssertFalse(result.answered)
+        XCTAssertNil(result.access)
+    }
+
+    func testUnauthorizedDeletesOnlyTheTokenItUsed() {
+        let calls = Calls()
+        let pullRequests = gitHub(calls, status: 401, data: Data())
+        let path = repo(remotes: ["origin": "https://github.com/octo/hello.git"])
+        XCTAssertFalse(pullRequests.lookup(branch: "feature", repository: path).answered)
+        XCTAssertEqual(calls.forgotten, ["gho_used"])
+        XCTAssertEqual(pullRequests.access, .signedOut)
+    }
+
+    func testRequestBody() throws {
+        let calls = Calls()
+        let pullRequests = gitHub(calls)
+        let path = repo(remotes: ["origin": "git@github.com:octo/hello.git"])
+        let found = pullRequests.lookup(branch: "feature-x", repository: path)
+        XCTAssertEqual(found.pullRequest?.number, 22)
+        XCTAssertTrue(found.answered)
+        XCTAssertEqual(pullRequests.access, .ready)
+        let request = try XCTUnwrap(calls.requests.first)
+        XCTAssertEqual(calls.requests.count, 1)
+        XCTAssertEqual(request.httpMethod, "POST")
+        XCTAssertEqual(request.url?.absoluteString, "https://api.github.com/graphql")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "bearer gho_used")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Accept"), "application/json")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "User-Agent"), "Workbench")
+        let body = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: try XCTUnwrap(request.httpBody)) as? [String: Any]
         )
         XCTAssertEqual(
-            MergedPullRequests.access(status: 1, error: "HTTP 401: Bad credentials (https://api.github.com/graphql)"),
-            .signedOut
+            body["variables"] as? [String: String],
+            ["owner": "octo", "name": "hello", "branch": "feature-x"]
         )
-        // Not on GitHub, or no network: nothing about access.
-        XCTAssertNil(
-            MergedPullRequests.access(
-                status: 1,
-                error: "none of the git remotes configured for this repository point to a known GitHub host"
-            )
-        )
+        XCTAssertTrue((body["query"] as? String)?.contains("states: MERGED") == true)
+    }
+
+    func testResetForgetsAnswers() {
+        let calls = Calls()
+        let pullRequests = gitHub(calls)
+        let path = repo(remotes: ["origin": "https://github.com/octo/hello.git"])
+        XCTAssertNotNil(pullRequests.merged(branch: "feature", repository: path))
+        XCTAssertNotNil(pullRequests.merged(branch: "feature", repository: path))
+        XCTAssertEqual(calls.requests.count, 1, "a found pull request is kept")
+        pullRequests.reset()
+        XCTAssertEqual(pullRequests.access, .unknown)
+        XCTAssertNotNil(pullRequests.merged(branch: "feature", repository: path))
+        XCTAssertEqual(calls.requests.count, 2)
     }
 
     func testGitHubNotice() throws {
         XCTAssertNil(CheckoutWarningText.gitHub(.unknown))
         XCTAssertNil(CheckoutWarningText.gitHub(.ready))
-        let missing = try XCTUnwrap(CheckoutWarningText.gitHub(.notInstalled))
-        XCTAssertEqual(missing.title, "Workbench can't warn about merged branches")
-        XCTAssertTrue(missing.body.hasSuffix("couldn't find it. Install gh, then log in to GitHub with it."))
-        XCTAssertFalse(missing.logIn, "there is no gh to log in with")
         let signedOut = try XCTUnwrap(CheckoutWarningText.gitHub(.signedOut))
-        XCTAssertTrue(signedOut.body.contains("gh needs you to log in to GitHub"))
-        XCTAssertTrue(signedOut.logIn)
+        XCTAssertEqual(signedOut.title, "Workbench can't warn about merged branches")
+        XCTAssertEqual(
+            signedOut.body,
+            "Workbench asks GitHub which pull request merged each branch. Without a sign-in, it compares commits with git, which can miss a merge."
+        )
+        XCTAssertTrue(signedOut.signIn)
     }
 
     @MainActor
@@ -293,14 +465,12 @@ final class CheckoutsTests: XCTestCase {
         let model = AppModel(initial: initial)
         let feature = WorkTab(name: "a", folderPath: "/repo", branch: "feature-x", agent: .claude, kind: .worktree)
         let onDefault = WorkTab(name: "b", folderPath: "/main", branch: "main", agent: .claude, kind: .mainCheckout)
-        XCTAssertNil(model.gitHubNotice(for: feature), "nothing is known about gh yet")
+        XCTAssertNil(model.gitHubNotice(for: feature), "nothing is known about GitHub yet")
         model.gitHubAccess = .signedOut
         XCTAssertNotNil(model.gitHubNotice(for: feature))
         XCTAssertNil(model.gitHubNotice(for: onDefault), "the default branch never has a merge warning")
         model.dismissGitHubNotice(tabID: feature.id)
         XCTAssertNil(model.gitHubNotice(for: feature))
-        model.gitHubAccess = .notInstalled
-        XCTAssertNotNil(model.gitHubNotice(for: feature), "a change in gh's state shows it again")
     }
 
     @MainActor
@@ -479,22 +649,6 @@ final class CheckoutsTests: XCTestCase {
         // The configuration does run the command once git reads the commit.
         _ = Git.run(["cat-file", "-e", "HEAD^{commit}"], in: folder.path)
         XCTAssertTrue(FileManager.default.fileExists(atPath: ran.path))
-    }
-
-    @MainActor
-    func testLogInToGitHubStaysOutOfAProjectThatAFileAdded() throws {
-        let folder = root.appendingPathComponent("login")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        var initial = AppInitialState(store: ProjectStore())
-        initial.persistsStore = false
-        let model = AppModel(initial: initial)
-        model.openMarkdown(file: folder.appendingPathComponent("README.md"), fromTab: nil)
-        let project = try XCTUnwrap(model.store.selectedProject)
-        model.logInToGitHub(projectID: project.id)
-        let tab = try XCTUnwrap(model.store.selectedProject?.selectedTab)
-        XCTAssertEqual(tab.folderPath, NSHomeDirectory())
-        XCTAssertEqual(tab.kind, .folder)
-        model.removeProject(id: project.id)
     }
 
     @MainActor

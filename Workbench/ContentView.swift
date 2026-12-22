@@ -61,6 +61,7 @@ struct ContentView: View {
         // Inside the chrome colours, which the sheet's description box reads.
         .sheet(item: $model.feedbackDraft) { FeedbackSheet(draft: $0) }
         .sheet(isPresented: $model.settingsShown) { SettingsSheet() }
+        .sheet(item: $model.signIn, onDismiss: model.cancelSignIn) { _ in SignInSheet(model: model) }
         .environment(\.chrome, model.chrome)
         // The window takes the terminal's light or dark; with no readable
         // Ghostty colours it follows the system.
@@ -159,9 +160,9 @@ struct SidebarView: View {
             .onKeyPress(.upArrow) { moveSelection(by: -1) }
             .onKeyPress(.downArrow) { moveSelection(by: 1) }
             // Below the scroll view, so it stays in the corner however many projects there are.
-            SidebarFooterButton(symbol: .settings, title: L10n.settingsButton, action: model.presentSettings)
-                .padding(.horizontal, Theme.Spacing.sidebar.leading)
             SidebarFooterButton(symbol: .feedback, title: L10n.feedbackButton, action: model.presentFeedback)
+                .padding(.horizontal, Theme.Spacing.sidebar.leading)
+            AccountRow(model: model)
                 .onTab(model.focusTabBar)
                 .padding(.horizontal, Theme.Spacing.sidebar.leading)
                 .padding(.bottom, Theme.Spacing.sidebar.bottom)
@@ -315,15 +316,30 @@ struct SidebarView: View {
 /// Concept `.footbtn`: a symbol and a title, the width of the sidebar, with
 /// a fill under the pointer (rule 6), and a Tab stop (rule 7). New Project
 /// and Feedback.
-private struct SidebarFooterButton: View {
+struct SidebarFooterButton: View {
     let symbol: Theme.Symbol
     let title: String
+    /// An image in a circle in place of the symbol, which shows until it loads.
+    var avatar: URL? = nil
     let action: () -> Void
 
     var body: some View {
         FocusableButton(focusShape: RoundedRectangle(cornerRadius: Theme.Radius.row), action: action) {
             HStack(spacing: Theme.Spacing.s) {
-                Icon(symbol).accessibilityHidden(true)
+                Group {
+                    if let avatar {
+                        AsyncImage(url: avatar) {
+                            $0.resizable().scaledToFill()
+                        } placeholder: {
+                            Icon(symbol)
+                        }
+                        .frame(width: Theme.Size.avatar, height: Theme.Size.avatar)
+                        .clipShape(Circle())
+                    } else {
+                        Icon(symbol)
+                    }
+                }
+                .accessibilityHidden(true)
                 Text(title)
             }
             .frame(maxWidth: .infinity, alignment: .leading)

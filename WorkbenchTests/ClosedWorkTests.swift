@@ -8,8 +8,8 @@ import Testing
 final class ClosedWorkTests {
     private let root: URL
     private let sessions: ClaudeSessions
-    /// No `gh` by default: a branch the default branch lacks is unmerged.
-    private var github = MergedPullRequests(locate: { nil })
+    /// Signed out of GitHub by default: a branch the default branch lacks is unmerged.
+    private var github = MergedPullRequests(token: { nil }, send: { _ in nil })
 
     init() throws {
         // Resolved, so paths compare equal to what git reports (/var vs /private/var).
@@ -56,13 +56,13 @@ final class ClosedWorkTests {
         git(["switch", "main"], in: repo)
     }
 
-    /// A `gh` that reports, for every branch, one merged pull request with `head` as its head commit.
-    private func gitHub(mergedHead head: String) throws -> MergedPullRequests {
-        let gh = root.appendingPathComponent("gh").path
-        let json = #"[{"number":7,"mergedAt":"2026-12-01T10:00:00Z","headRefOid":"\#(head)"}]"#
-        try "#!/bin/sh\necho '\(json)'\n".write(toFile: gh, atomically: true, encoding: .utf8)
-        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: gh)
-        return MergedPullRequests(locate: { gh })
+    /// GitHub, answering for every branch one merged pull request with `head` as its
+    /// head commit. Adds a github.com `origin` to `repo`, so the merge check has a repository to ask.
+    private func gitHub(mergedHead head: String, in repo: String) -> MergedPullRequests {
+        git(["remote", "add", "origin", "https://github.com/test/repo.git"], in: repo)
+        let json =
+            #"{"data":{"repository":{"pullRequests":{"nodes":[{"number":7,"mergedAt":"2026-12-01T10:00:00Z","headRefOid":"\#(head)"}]}}}}"#
+        return MergedPullRequests(token: { "gho_test" }, send: { _ in (200, Data(json.utf8)) })
     }
 
     // MARK: - Issue 10
@@ -105,20 +105,20 @@ final class ClosedWorkTests {
         let path = worktree("done", in: repo, commits: 2)
         // GitHub's squash commit: on the default branch, without the branch's commits.
         git(["commit", "--allow-empty", "-m", "done (#7)"], in: repo)
-        github = try gitHub(mergedHead: git(["rev-parse", "done"], in: repo).output)
+        github = gitHub(mergedHead: git(["rev-parse", "done"], in: repo).output, in: repo)
         #expect(remove(path, branch: "done", repo: repo))
         #expect(!Git.branchExists("done", in: repo))
     }
 
-    @Test func `A squash-merged worktree with a later commit, or with no answer from gh, stays`() throws {
+    @Test func `A squash-merged worktree with a later commit, or with no answer from GitHub, stays`() throws {
         let repo = makeRepo()
         let later = worktree("later", in: repo, commits: 1)
-        github = try gitHub(mergedHead: git(["rev-parse", "later"], in: repo).output)
+        github = gitHub(mergedHead: git(["rev-parse", "later"], in: repo).output, in: repo)
         git(["commit", "--allow-empty", "-m", "after the merge"], in: later)
         #expect(!remove(later, branch: "later", repo: repo))
 
         let unknown = worktree("unknown", in: repo, commits: 1)
-        github = MergedPullRequests(locate: { nil })
+        github = MergedPullRequests(token: { nil }, send: { _ in nil })
         #expect(!remove(unknown, branch: "unknown", repo: repo))
         #expect(Git.branchExists("later", in: repo) && Git.branchExists("unknown", in: repo))
     }
@@ -717,10 +717,10 @@ final class ClosedWorkTests {
     @Test func `Squash-merged work is merged in the list and in the loss`() throws {
         let repo = makeRepo()
         _ = worktree("steer", in: repo, commits: 1)
-        // A branch with no worktree at the same commit: the fake gh reports one head for every branch.
+        // A branch with no worktree at the same commit: the fake GitHub reports one head for every branch.
         git(["branch", "approval-copy", "steer"], in: repo)
         git(["commit", "--allow-empty", "-m", "steer (#7)"], in: repo)
-        github = try gitHub(mergedHead: git(["rev-parse", "steer"], in: repo).output)
+        github = gitHub(mergedHead: git(["rev-parse", "steer"], in: repo).output, in: repo)
 
         let steer = try #require(row("steer", in: repo))
         #expect(!steer.hasUnmergedCommits)

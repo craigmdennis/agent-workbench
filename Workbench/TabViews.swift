@@ -543,12 +543,12 @@ struct NewWorkTabView: View {
             Notice(title: notice.title, message: notice.body)
         }
 
-        // `gh` is missing or signed out, so no merge can be found.
+        // Nobody is signed in to GitHub, so no merge can be found.
         if isGit, let notice = model.gitHubNotice {
             CheckoutWarningView(
                 title: notice.title,
                 message: notice.body,
-                run: model.logInButton(notice.logIn, projectID: project.id)
+                run: model.signInButton(notice.signIn)
             )
         }
     }
@@ -880,13 +880,13 @@ struct TabHeaderView: View {
         if let text = model.checkoutWarning(for: tab) {
             checkoutWarning(text)
         }
-        // `gh` is missing or signed out, so this checkout's merge warning cannot show.
+        // Nobody is signed in to GitHub, so this checkout's merge warning cannot show.
         if let notice = model.gitHubNotice(for: tab) {
             let folder = ((model.checkoutState(of: tab)?.path ?? path) as NSString).lastPathComponent
             CheckoutWarningView(
                 title: notice.title,
                 message: notice.body,
-                run: model.logInButton(notice.logIn, projectID: model.store.project(containingTab: tab.id)?.id),
+                run: model.signInButton(notice.signIn),
                 dismiss: CheckoutWarningView.Dismiss(folderName: folder) {
                     model.dismissGitHubNotice(tabID: tab.id)
                 }

@@ -82,9 +82,14 @@ struct AppInitialState {
     var sidebarVisible = true  // feedback F2 fixture: the sidebar hidden
     var feedback: FeedbackDraft? = nil  // feedback F3 to F7 fixtures: the sheet open
     var checkoutStates: [String: CheckoutState] = [:]  // W1 to W6 fixtures: checkouts that git does not read
+    var gitHubUser: GitHubUser? = nil  // the stored GitHub profile; g2 fixture: a user with no avatar
+    var refreshesGitHubUser = false  // only a launch from persistence asks GitHub, outside unit tests
+    var signIn: SignInState? = nil  // g3 fixture: the sign-in sheet open
 
     static func fromPersistence() -> AppInitialState {
         var initial = AppInitialState(store: ProjectPersistence.loadStore())
+        initial.gitHubUser = GitHubAccount.storedUser()
+        initial.refreshesGitHubUser = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil
         // A unit test run hosts the app: it never writes the user's Codex hooks file or asks for permission.
         if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
             initial.codexHooksURL = FileManager.default.temporaryDirectory.appendingPathComponent(
@@ -152,6 +157,13 @@ final class AppModel: GhosttyRuntimeDelegate {
     var feedbackDraft: FeedbackDraft?
     /// Whether the Settings sheet shows.
     var settingsShown = false
+    /// The GitHub sign-in sheet's state while the sheet shows.
+    var signIn: SignInState?
+    /// The device flow behind the sign-in sheet. Cancelled when the sheet closes.
+    @ObservationIgnored private var signInTask: Task<Void, Never>?
+    @ObservationIgnored private let refreshesGitHubUser: Bool
+    /// The signed-in GitHub user, at the bottom of the sidebar.
+    var gitHubUser: GitHubUser?
     /// Command-Shift-E: the projects list takes keyboard focus when it next can.
     var sidebarFocusRequested = false
     /// Tab from the sidebar's last control: the first tab takes keyboard focus (rule 7).
@@ -213,7 +225,7 @@ final class AppModel: GhosttyRuntimeDelegate {
 
     /// Each checkout's state, by its top folder.
     var checkoutStates: [String: CheckoutState] = [:]
-    /// Whether `gh` can say a branch merged, from the last read that asked it.
+    /// Whether GitHub can say a branch merged, from the last read that asked it.
     var gitHubAccess = GitHubAccess.unknown
     /// Dismissed warnings, by `CheckoutWarningKey`: the checkout's fingerprint at Dismiss.
     var dismissedWarnings: [String: String] = [:]
@@ -248,6 +260,7 @@ final class AppModel: GhosttyRuntimeDelegate {
     private let duplicateOnStart: DuplicateAlert?
     private let closeAlertOnStart: UUID?
     private let feedbackOnStart: FeedbackDraft?
+    private let signInOnStart: SignInState?
     private let renameOnStart: UUID?
     private let persistsStore: Bool
     private let testsAllowCleanup: Bool
@@ -272,6 +285,7 @@ final class AppModel: GhosttyRuntimeDelegate {
         self.closeAlertOnStart = initial.closeAlertTab
         self.sidebarVisible = initial.sidebarVisible
         self.feedbackOnStart = initial.feedback
+        self.signInOnStart = initial.signIn
         self.renameOnStart = initial.renamingTab
         self.persistsStore = initial.persistsStore
         self.testsAllowCleanup = initial.removesMergedWork
@@ -287,6 +301,8 @@ final class AppModel: GhosttyRuntimeDelegate {
         self.worktreeSkips = initial.worktreeSkips
         self.checkoutStates = initial.checkoutStates
         self.checkoutsArePreset = !initial.checkoutStates.isEmpty
+        self.gitHubUser = initial.gitHubUser
+        self.refreshesGitHubUser = initial.refreshesGitHubUser
         let runtime = GhosttyRuntime()
         self.runtime = runtime
         self.chrome = ChromePalette.from(background: runtime.background, foreground: runtime.foreground)
@@ -324,6 +340,7 @@ final class AppModel: GhosttyRuntimeDelegate {
             refreshCheckouts(ofProject: id)
         }
         startCheckoutTimer()
+        refreshGitHubUser()
         applySelection()
         // Again once the terminals are in the window, so the selected one has
         // the keyboard at launch and not the first tab in the Tab order.
@@ -340,6 +357,9 @@ final class AppModel: GhosttyRuntimeDelegate {
         }
         if let draft = feedbackOnStart {
             DispatchQueue.main.async { [weak self] in self?.feedbackDraft = draft }
+        }
+        if let state = signInOnStart {
+            DispatchQueue.main.async { [weak self] in self?.signIn = state }
         }
         renamingTabID = renameOnStart
         #if DEBUG
@@ -557,12 +577,94 @@ final class AppModel: GhosttyRuntimeDelegate {
     /// The sidebar's Feedback button and Help > Send Feedback…: opens the
     /// Feedback sheet empty, with Bug selected (feedback S3).
     func presentFeedback() {
-        if feedbackDraft == nil, !settingsShown { feedbackDraft = FeedbackDraft() }
+        if feedbackDraft == nil, !settingsShown, signIn == nil { feedbackDraft = FeedbackDraft() }
     }
 
     /// The sidebar's Settings button and Workbench > Settings…. One sheet shows at a time.
     func presentSettings() {
-        if feedbackDraft == nil { settingsShown = true }
+        if feedbackDraft == nil, signIn == nil { settingsShown = true }
+    }
+
+    // MARK: GitHub sign-in (spec "GitHub sign-in")
+
+    /// Sign in to GitHub, and the sheet's Try Again: asks GitHub for a device
+    /// code, shows it, and polls until the user allows or refuses the sign-in.
+    func presentSignIn() {
+        guard feedbackDraft == nil, !settingsShown else { return }
+        signInTask?.cancel()
+        var state = signIn ?? SignInState(code: nil, phase: .requesting)
+        state.code = nil
+        state.phase = .requesting
+        signIn = state
+        signInTask = Task { [weak self] in await self?.runSignIn() }
+    }
+
+    /// Cancel and Escape: stops the polling. Nothing is written afterwards.
+    func cancelSignIn() {
+        signInTask?.cancel()
+        signInTask = nil
+        signIn = nil
+    }
+
+    private func runSignIn() async {
+        guard let code = try? await GitHubAccount.requestCode() else { return endSignIn(.unreachable) }
+        guard !Task.isCancelled else { return }
+        signIn?.code = code
+        signIn?.phase = .waiting
+        let answer = await GitHubAccount.waitForToken(
+            interval: code.interval,
+            poll: { await GitHubAccount.poll(code) },
+            sleep: { try await Task.sleep(for: .seconds($0)) }
+        )
+        guard !Task.isCancelled else { return }
+        switch answer {
+        case .token(let token):
+            // The profile first, so a failed request leaves no token without a user.
+            guard let user = try? await GitHubAccount.fetchUser(token: token) else { return endSignIn(.unreachable) }
+            guard !Task.isCancelled else { return }
+            guard GitHubAccount.Keychain.standard.save(token: token) else { return endSignIn(.unreachable) }
+            GitHubAccount.store(user)
+            gitHubUser = user
+            MergedPullRequests.shared.reset()
+            gitHubAccess = .unknown
+            signInTask = nil
+            signIn = nil
+            if let id = store.selectedProjectID { refreshCheckouts(ofProject: id) }
+        case .expired: endSignIn(.expired)
+        case .denied: endSignIn(.denied)
+        default: endSignIn(.unreachable)
+        }
+    }
+
+    private func endSignIn(_ phase: SignInState.Phase) {
+        guard !Task.isCancelled else { return }
+        signIn?.phase = phase
+    }
+
+    /// At launch, the profile again in the background (spec "Storage"). A refused
+    /// token signs out; no network keeps the stored profile.
+    private func refreshGitHubUser() {
+        guard refreshesGitHubUser, let token = try? GitHubAccount.Keychain.standard.token() else { return }
+        Task { [weak self] in
+            do {
+                let user = try await GitHubAccount.fetchUser(token: token)
+                // A sign-in or a Log Out while the request was out wins.
+                guard (try? GitHubAccount.Keychain.standard.token()) == token else { return }
+                GitHubAccount.store(user)
+                self?.gitHubUser = user
+            } catch is GitHubAccount.Unauthorized {
+                if (try? GitHubAccount.Keychain.standard.token()) == token { self?.signOut() }
+            } catch {}
+        }
+    }
+
+    /// Log Out, and a token GitHub refused: forgets the token and the profile.
+    func signOut() {
+        GitHubAccount.Keychain.standard.deleteToken()
+        GitHubAccount.store(nil)
+        gitHubUser = nil
+        MergedPullRequests.shared.reset()
+        gitHubAccess = .signedOut
     }
 
     /// Whether any sidebar shows. The folder panel and the folding header join

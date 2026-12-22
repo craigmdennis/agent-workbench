@@ -1079,46 +1079,6 @@
         }
       }
     },
-    "gitHubLogIn" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Log in to GitHub"
-          }
-        }
-      }
-    },
-    "gitHubLogInTab" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "GitHub login"
-          }
-        }
-      }
-    },
-    "gitHubLogInTooltip" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Opens a terminal tab in %@ and pastes gh auth login. Press Return to run it."
-          }
-        }
-      }
-    },
-    "gitHubNotInstalled" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Workbench uses the GitHub command line tool (gh) to see which pull request merged each branch, and couldn't find it. Install gh, then log in to GitHub with it."
-          }
-        }
-      }
-    },
     "gitHubNoticeTitle" : {
       "localizations" : {
         "en" : {
@@ -1134,7 +1094,97 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Workbench uses the GitHub command line tool (gh) to see which pull request merged each branch, and gh needs you to log in to GitHub. Log in to GitHub opens a terminal tab and pastes gh auth login into it."
+            "value" : "Workbench asks GitHub which pull request merged each branch. Without a sign-in, it compares commits with git, which can miss a merge."
+          }
+        }
+      }
+    },
+    "gitHubSignIn" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign in to GitHub"
+          }
+        }
+      }
+    },
+    "gitHubSignOut" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Log Out"
+          }
+        }
+      }
+    },
+    "gitHubSignInTitle" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign in to GitHub"
+          }
+        }
+      }
+    },
+    "gitHubSignInBody" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter this code on GitHub to let Workbench read your pull requests."
+          }
+        }
+      }
+    },
+    "gitHubCopyAndOpen" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy Code and Open GitHub"
+          }
+        }
+      }
+    },
+    "gitHubWaiting" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for GitHub…"
+          }
+        }
+      }
+    },
+    "gitHubCodeExpired" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The code expired. Try again to get a new one."
+          }
+        }
+      }
+    },
+    "gitHubDenied" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub did not allow the sign-in."
+          }
+        }
+      }
+    },
+    "gitHubUnreachable" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Workbench couldn't reach GitHub. Check your connection, then try again."
           }
         }
       }
