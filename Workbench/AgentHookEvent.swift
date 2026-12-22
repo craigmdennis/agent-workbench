@@ -107,6 +107,11 @@ struct HookMessage: Sendable, Equatable {
         else { return nil }
         return cwd
     }
+    /// The agent's session ID: `session_id` in every hook's JSON, from Claude Code and Codex.
+    var sessionID: String? {
+        guard let object = try? JSONSerialization.jsonObject(with: json) as? [String: Any] else { return nil }
+        return object["session_id"] as? String
+    }
 }
 
 /// An agent's request for a new tab, sent by `workbench.sh open-tab`: a first
@@ -114,14 +119,24 @@ struct HookMessage: Sendable, Equatable {
 struct OpenTabRequest: Sendable, Equatable {
     let tabID: UUID
     let text: String
+    /// `open-agent <agent> [<session ID>]`, from Workbench's OpenCode plugin: a tab that runs
+    /// the agent's session, or a new session with no ID. The text is empty.
+    var agent: ResumableAgent?
+    var sessionID: String?
 
     init?(_ data: Data) {
         guard let newline = data.firstIndex(of: UInt8(ascii: "\n")) else { return nil }
         let fields = String(decoding: data[..<newline], as: UTF8.self).split(separator: " ")
-        guard fields.count == 2, fields[1] == "open-tab", let tabID = UUID(uuidString: String(fields[0])) else {
-            return nil
-        }
+        guard fields.count >= 2, let tabID = UUID(uuidString: String(fields[0])) else { return nil }
         self.tabID = tabID
         self.text = String(decoding: data[data.index(after: newline)...], as: UTF8.self)
+        switch (fields[1], fields.count) {
+        case ("open-tab", 2): break
+        case ("open-agent", 3...4):
+            guard let agent = ResumableAgent(rawValue: String(fields[2])) else { return nil }
+            self.agent = agent
+            self.sessionID = fields.count == 4 ? String(fields[3]) : nil
+        default: return nil
+        }
     }
 }

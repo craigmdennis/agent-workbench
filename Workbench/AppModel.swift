@@ -169,6 +169,8 @@ final class AppModel: GhosttyRuntimeDelegate {
     /// Relaunched Claude tabs that offer Resume above the terminal (C10), with
     /// the session, whose recap the bar shows.
     private(set) var resumeOffers: [UUID: ClaudeSession] = [:]
+    /// Relaunched OpenCode, Pi and Codex tabs that offer Resume: their session is the tab's `agentSession`.
+    private(set) var agentResumeOffers: Set<UUID> = []
     /// Per Markdown tab, a number that increases each time its file changes on disk.
     private(set) var markdownVersions: [UUID: Int] = [:]
     /// One watcher per folder that holds an open Markdown tab's file, keyed by the canonical folder.
@@ -415,6 +417,12 @@ final class AppModel: GhosttyRuntimeDelegate {
                 folder: AgentHooks.defaultFolder
             )
                 + (launchPrompts[tab.id].map { [(WorkNaming.promptVariable, $0)] } ?? [])
+                + (tab.agentSession.map {
+                    $0.agent.environment(
+                        sessionID: $0.id,
+                        pluginFolder: AgentHooks.openCodePluginFolder(in: AgentHooks.defaultFolder)
+                    )
+                } ?? [])
         )
         guard let surface else {
             tabPhases[tab.id] = .failedToStart("")
@@ -607,9 +615,13 @@ final class AppModel: GhosttyRuntimeDelegate {
             createsWorktree: useWorktree,
             remote: Git.remote
         )
+        // An OpenCode, Pi or Codex button's session is stored, so Resume can continue it.
+        var agentSession: AgentSession?
         if case .custom(let line) = launcher {
+            let prepared = ResumableAgent.prepare(line)
+            agentSession = prepared.map { AgentSession(agent: $0.agent, id: $0.sessionID) }
             customCommands[tabID] = line
-            commandLines[tabID] = WorkNaming.customLine(command: line)
+            commandLines[tabID] = WorkNaming.customLine(command: prepared?.line ?? line)
         } else {
             customCommands[tabID] = nil
             commandLines[tabID] = agent.command.map {
@@ -620,6 +632,7 @@ final class AppModel: GhosttyRuntimeDelegate {
         store.updateTab(tabID) {
             $0.agent = agent
             $0.sessionID = sessionID
+            $0.agentSession = agentSession
         }
         tabPhases[tabID] = .launching(
             useWorktree
@@ -728,6 +741,7 @@ final class AppModel: GhosttyRuntimeDelegate {
         guard let project = store.project(containingTab: request.tabID) else {
             return "The tab that asked is no longer open in Workbench."
         }
+        if let agent = request.agent { return openAgentTab(agent, sessionID: request.sessionID, from: request.tabID) }
         guard !request.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             return "The handoff text is empty."
         }
@@ -737,6 +751,41 @@ final class AppModel: GhosttyRuntimeDelegate {
         drafts[tab.id] = NewWorkDraft(prompt: request.text, createWorktree: true)
         agentOpenedTabs.insert(tab.id)
         launch(tabID: tab.id, launcher: .claude)
+        store.selectedProjectID = project.id
+        select(tabID: tab.id)
+        return nil
+    }
+
+    /// An OpenCode session opened inside an OpenCode tab gets a Workbench tab of its own, in the
+    /// asking tab's folder, beside it. A session that a tab already runs selects that tab.
+    private func openAgentTab(_ agent: ResumableAgent, sessionID: String?, from askingID: UUID) -> String? {
+        guard let project = store.project(containingTab: askingID), let asking = store.tab(askingID),
+            let folder = asking.folderPath
+        else { return "The tab that asked is no longer open in Workbench." }
+        if let sessionID, let open = store.allTabs.first(where: { $0.agentSession?.id == sessionID }),
+            let openProject = store.project(containingTab: open.id)
+        {
+            store.selectedProjectID = openProject.id
+            select(tabID: open.id)
+            return nil
+        }
+        guard let id = sessionID ?? agent.newSessionID(), agent.isValid(sessionID: id) else {
+            return "The session ID is not one Workbench can resume."
+        }
+        guard let tab = store.addNewWorkTab(to: project.id) else { return "The project is no longer open." }
+        store.moveTab(tab.id, to: (project.tabs.firstIndex { $0.id == askingID } ?? project.tabs.count) + 1)
+        let used = Set(project.tabs.map(\.name))
+        store.updateTab(tab.id) {
+            $0.name = WorkNaming.unique(asking.name, isTaken: used.contains)
+            $0.folderPath = folder
+            $0.branch = asking.branch
+            $0.kind = asking.kind
+            $0.agentSession = AgentSession(agent: agent, id: id)
+        }
+        commandLines[tab.id] = agent.resumeLine(sessionID: id)
+        customCommands[tab.id] = agent.rawValue
+        persist()
+        startAgent(tabID: tab.id)
         store.selectedProjectID = project.id
         select(tabID: tab.id)
         return nil
@@ -878,6 +927,7 @@ final class AppModel: GhosttyRuntimeDelegate {
             projectFolder: project.folderPath,
             openFolders: store.allTabs.filter { $0.id != tabID }.compactMap(\.folderPath),
             stored: project.closedTabs,
+            storedAgents: project.closedAgentTabs,
             sessions: sessions
         )
         let kept = store.projects.flatMap { [$0.folderPath] + $0.closedTabs.map(\.folderPath) }
@@ -913,7 +963,7 @@ final class AppModel: GhosttyRuntimeDelegate {
         closeAlert = CloseTabAlert(tabID: tabID)
         let alert = NSAlert()
         alert.messageText = L10n.closeAlertTitle
-        let body = processRuns ? CloseAlertBody(tab: store.tab(tabID)).text : nil
+        let body = processRuns ? CloseAlertBody.text(for: store.tab(tabID)) : nil
         let merged = mergedBranch.map(L10n.closeBodyMergedWorktree)
         alert.informativeText = [body, merged].compactMap { $0 }.joined(separator: "\n\n")
         alert.addButton(withTitle: L10n.closeAlertClose)  // default
@@ -955,6 +1005,22 @@ final class AppModel: GhosttyRuntimeDelegate {
                 to: project.id
             )
         }
+        if let tab = store.tab(tabID), let session = tab.agentSession, let id = session.id,
+            let folder = tab.folderPath, let kind = tab.kind
+        {
+            store.addClosedAgentTab(
+                ClosedTab(
+                    name: tab.name,
+                    folderPath: folder,
+                    branch: tab.liveBranch,
+                    kind: kind,
+                    sessionID: id,
+                    agent: session.agent,
+                    closedAt: Date()
+                ),
+                to: project.id
+            )
+        }
         if let tab = store.tab(tabID), tab.kind == .worktree, let branch = tab.branch {
             store.restoreClosedWork(branch: branch, in: project.id)
         }
@@ -973,6 +1039,7 @@ final class AppModel: GhosttyRuntimeDelegate {
         launchPrompts.removeValue(forKey: tabID)
         customCommands.removeValue(forKey: tabID)
         resumeOffers.removeValue(forKey: tabID)
+        agentResumeOffers.remove(tabID)
         markdownVersions.removeValue(forKey: tabID)
         unnamedTabs.removeValue(forKey: tabID)
         store.closeTab(tabID)
@@ -1048,6 +1115,7 @@ final class AppModel: GhosttyRuntimeDelegate {
             launchPrompts.removeValue(forKey: tab.id)
             customCommands.removeValue(forKey: tab.id)
             resumeOffers.removeValue(forKey: tab.id)
+            agentResumeOffers.remove(tab.id)
             markdownVersions.removeValue(forKey: tab.id)
         }
         store.removeProject(id: id)
@@ -1062,15 +1130,23 @@ final class AppModel: GhosttyRuntimeDelegate {
     /// off the main actor. The list may fill in after the tab shows; only the
     /// latest answer is kept.
     func refreshClosedWork(of projectID: UUID) {
-        guard let project = store.projects.first(where: { $0.id == projectID }), project.addedByFile != true
-        else { return }
+        guard store.projects.first(where: { $0.id == projectID })?.addedByFile != true else { return }
+        store.pruneClosedAgentTabs(in: projectID) { FileManager.default.fileExists(atPath: $0) }
+        guard let project = store.projects.first(where: { $0.id == projectID }) else { return }
         let context = ClosedWork.Context(
             projectFolder: project.folderPath,
             openFolders: store.allTabs.compactMap(\.folderPath),
             stored: project.closedTabs,
+            storedAgents: project.closedAgentTabs,
             removed: Set(project.removedWork),
             sessions: sessions
         )
+        // A stored agent row needs no disk read, so a closed OpenCode, Pi or Codex tab is listed at once.
+        if let current = closedWork[projectID] {
+            let listed = Set(current.map(\.id))
+            let quick = ClosedWork.storedAgentItems(project.closedAgentTabs).filter { !listed.contains($0.id) }
+            if !quick.isEmpty { closedWork[projectID] = quick + current }
+        }
         let generation = closedWorkGeneration[projectID, default: 0] + 1
         closedWorkGeneration[projectID] = generation
         let removesMerged = removesMergedWork
@@ -1094,6 +1170,21 @@ final class AppModel: GhosttyRuntimeDelegate {
     /// C3: the new-work tab becomes a Claude tab in the row's folder, running
     /// `claude --resume`. A session file gone since the list was read shows C8.
     func resume(_ item: ClosedWorkItem, into tabID: UUID) {
+        // OpenCode, Pi and Codex: Workbench reads no session file, so the row resumes its stored ID as it is.
+        if item.session == nil, let agentSession = item.agentSession, let id = agentSession.id,
+            let folder = item.folderPath
+        {
+            openTab(
+                tabID,
+                for: item,
+                folder: folder,
+                agent: .terminal,
+                sessionID: nil,
+                line: agentSession.agent.resumeLine(sessionID: id),
+                agentSession: agentSession
+            )
+            return
+        }
         guard let session = item.session, let folder = item.folderPath else { return }
         let sessions = sessions
         let sessionFolder = item.sessionFolder ?? folder
@@ -1151,7 +1242,8 @@ final class AppModel: GhosttyRuntimeDelegate {
         folder: String,
         agent: TabAgent,
         sessionID: String?,
-        line: String?
+        line: String?,
+        agentSession: AgentSession? = nil
     ) {
         guard let project = store.project(containingTab: tabID), let tab = store.tab(tabID),
             phase(of: tab) == .newWork
@@ -1166,6 +1258,7 @@ final class AppModel: GhosttyRuntimeDelegate {
             }
         closedWorkMessages[item.id] = nil
         if let stored = item.storedSessionID { store.removeClosedTab(sessionID: stored, from: project.id) }
+        if let id = agentSession?.id { store.removeClosedTab(sessionID: id, from: project.id) }
         store.updateTab(tabID) {
             $0.name = name
             $0.folderPath = folder
@@ -1175,10 +1268,12 @@ final class AppModel: GhosttyRuntimeDelegate {
             $0.sessionID = sessionID
             // The row's name already holds the session's `/rename` title, if any.
             $0.claudeTitle = sessionID == nil ? nil : item.session?.customTitle
+            $0.agentSession = agentSession
         }
         commandLines[tabID] = line
         launchPrompts[tabID] = nil
-        customCommands[tabID] = nil
+        // The agent's command, for its progress and S15.
+        customCommands[tabID] = agentSession?.agent.rawValue
         persist()
         startAgent(tabID: tabID)
         refreshClosedWork(of: project.id)
@@ -1258,10 +1353,26 @@ final class AppModel: GhosttyRuntimeDelegate {
             }.value
             self?.resumeOffers = offers
         }
+        // OpenCode, Pi and Codex: the stored ID is offered with no check of the agent's files.
+        agentResumeOffers = Set(
+            store.allTabs.filter { $0.agentSession?.id != nil && !$0.isNewWork && presetPhases[$0.id] == nil }
+                .map(\.id)
+        )
     }
 
+    /// Whether the tab offers Resume (C10).
+    func offersResume(_ tabID: UUID) -> Bool { resumeOffers[tabID] != nil || agentResumeOffers.contains(tabID) }
+
     /// Whether the selected tab offers Resume (C10), for the menu item.
-    var canResumeActiveTab: Bool { activeTab.map { resumeOffers[$0.id] != nil && phase(of: $0) == .running } ?? false }
+    var canResumeActiveTab: Bool { activeTab.map { offersResume($0.id) && phase(of: $0) == .running } ?? false }
+
+    /// The Resume menu item's title: it names the selected tab's agent.
+    var resumeMenuTitle: String {
+        guard let tab = activeTab, agentResumeOffers.contains(tab.id), let agent = tab.agentSession?.agent else {
+            return L10n.resumeSessionMenu
+        }
+        return L10n.resumeSessionMenuAgent(agent.displayName)
+    }
 
     func resumeActiveTab() {
         guard let id = activeTab?.id else { return }
@@ -1270,12 +1381,24 @@ final class AppModel: GhosttyRuntimeDelegate {
 
     /// C10 Resume: types `claude --resume <id>` into the tab's shell, and the bar goes.
     func resumeSession(tabID: UUID) {
-        guard let sessionID = resumeOffers[tabID]?.id, let surface = surfaces[tabID]?.ghosttySurface else { return }
+        guard let surface = surfaces[tabID]?.ghosttySurface else { return }
+        let line: String
+        if let sessionID = resumeOffers[tabID]?.id {
+            line = WorkNaming.resumeLine(sessionID: sessionID)
+            store.updateTab(tabID) { $0.sessionID = sessionID }
+        } else if agentResumeOffers.contains(tabID), let session = store.tab(tabID)?.agentSession,
+            let id = session.id, session.agent.isValid(sessionID: id)
+        {
+            // The relaunched shell starts in the tab's first folder, where Pi filed the session.
+            line = session.agent.resumeLine(sessionID: id)
+        } else {
+            return
+        }
         // Ghostty's `text:` action writes to the shell; `\n` is Zig string syntax for Return.
-        let action = "text:" + WorkNaming.resumeLine(sessionID: sessionID).replacingOccurrences(of: "\n", with: "\\n")
+        let action = "text:" + line.replacingOccurrences(of: "\n", with: "\\n")
         _ = action.withCString { ghostty_surface_binding_action(surface, $0, UInt(action.utf8.count)) }
         resumeOffers[tabID] = nil
-        store.updateTab(tabID) { $0.sessionID = sessionID }
+        agentResumeOffers.remove(tabID)
         persist()
     }
 
@@ -1519,12 +1642,25 @@ final class AppModel: GhosttyRuntimeDelegate {
             beginAgent(AgentStatus(agent: message.agent, pid: message.pid, hasHooks: true), inTab: message.tabID)
         }
         apply(signal, toTab: message.tabID)
+        if case .sessionStarted = signal { noteCodexSession(message) }
         // Every hook gives the agent's current folder; its branch is read again (spec "Current folder and branch").
         if let cwd = message.cwd {
             noteFolder(cwd, forTab: message.tabID)
         } else {
             refreshCheckout(forTab: message.tabID)
         }
+    }
+
+    /// A Codex tab from the Codex button takes the session ID its `SessionStart`
+    /// hook reports; a new session, as after `/clear`, replaces it. Any
+    /// process in the tab can send a hook, so the ID must be a UUID.
+    private func noteCodexSession(_ message: HookMessage) {
+        guard message.agent == .codex, let tab = store.tab(message.tabID), tab.agentSession?.agent == .codex,
+            let id = message.sessionID, ResumableAgent.codex.isValid(sessionID: id), tab.agentSession?.id != id
+        else { return }
+        store.updateTab(message.tabID) { $0.agentSession?.id = id }
+        agentResumeOffers.remove(message.tabID)
+        persist()
     }
 
     /// An agent starts in a tab: its exit is watched, and macOS asks for

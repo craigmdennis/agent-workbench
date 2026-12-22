@@ -129,7 +129,74 @@ enum AgentHooks {
         try Data(openTabSkill.utf8).write(to: skill.appendingPathComponent("SKILL.md"), options: .atomic)
         try pluginManifest().write(to: manifest.appendingPathComponent("plugin.json"), options: .atomic)
         try claudeHooks().write(to: hooks.appendingPathComponent("hooks.json"), options: .atomic)
+        let openCode = openCodePluginFolder(in: folder)
+        try fileManager.createDirectory(at: openCode, withIntermediateDirectories: true)
+        try Data(openCodePlugin.utf8).write(to: openCode.appendingPathComponent("tui.js"), options: .atomic)
     }
+
+    /// The OpenCode interface plugin's folder: OpenCode loads `tui.js` from it. Only an OpenCode
+    /// that Workbench starts loads it, through `ResumableAgent.environment`.
+    static func openCodePluginFolder(in folder: URL) -> URL {
+        folder.appendingPathComponent("opencode", isDirectory: true)
+    }
+
+    /// Hands every OpenCode session other than the tab's own to a new Workbench tab, then shows
+    /// the tab's own session again: a new session (`session.new`, at the home screen), or one
+    /// opened from the session list. A subagent's session, under the tab's own, stays. Nothing
+    /// is handed until the tab's own session has shown, so a new tab that starts at the home
+    /// screen opens no other tab.
+    static let openCodePlugin = #"""
+        import net from "node:net"
+
+        const tab = process.env.WORKBENCH_TAB
+        const socket = process.env.WORKBENCH_SOCKET
+
+        function send(fields) {
+          const client = net.createConnection(socket, () => client.end(`${tab} open-agent opencode${fields}\n\0`))
+          client.on("error", () => {})
+          client.on("data", () => {})
+        }
+
+        export default {
+          id: "workbench.tabs",
+          setup(context) {
+            if (!tab || !socket) return
+            let own = process.env.WORKBENCH_OPENCODE_SESSION
+            let shown = false
+            let handed = ""
+            const root = (id) => {
+              try {
+                return context.data.session.root(id)
+              } catch {
+                return id
+              }
+            }
+            const check = () => {
+              const route = context.ui.router.current()
+              if (route?.type === "session" && route.sessionID) {
+                const id = route.sessionID
+                if (!own) own = id
+                if (id === own || root(id) === own) {
+                  shown = true
+                  handed = ""
+                  return
+                }
+                if (!shown) return
+                if (handed !== id) send(` ${id}`)
+                handed = id
+                context.ui.router.navigate({ type: "session", sessionID: own })
+              } else if (route?.type === "home" && shown) {
+                if (handed !== "home") send("")
+                handed = "home"
+                context.ui.router.navigate({ type: "session", sessionID: own })
+              }
+            }
+            const timer = setInterval(check, 200)
+            return () => clearInterval(timer)
+          },
+        }
+
+        """#
 
     private static func pluginManifest() throws -> Data {
         try JSONSerialization.data(

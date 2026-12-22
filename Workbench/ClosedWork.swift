@@ -13,6 +13,10 @@ struct ClosedTab: Codable, Equatable, Hashable, Sendable {
     /// Where the agent last worked, when it moved from `folderPath`: Resume
     /// opens it. The session's file stays under `folderPath`.
     var lastFolderPath: String?
+    /// An OpenCode, Pi or Codex row (`Project.closedAgentTabs`): `sessionID` is that agent's.
+    var agent: ResumableAgent?
+    /// When the agent's tab closed: Workbench reads no agent's session files.
+    var closedAt: Date?
 }
 
 /// One Closed work row (C2).
@@ -46,6 +50,9 @@ struct ClosedWorkItem: Identifiable, Equatable, Sendable {
     /// Where the session's file is, when the row opens in another folder: the
     /// folder the tab started in. `claude --resume` finds a session from any folder.
     var sessionFolder: String?
+    /// An OpenCode, Pi or Codex session the row resumes, and when its tab closed.
+    var agentSession: AgentSession?
+    var closedAt: Date?
     /// Workbench's own work: a worktree in the repository's `.worktree`
     /// folder, or a branch row. Its Remove deletes the work from disk.
     var isOwnWork = false
@@ -61,18 +68,25 @@ struct ClosedWorkItem: Identifiable, Equatable, Sendable {
         }
     }
 
-    /// When the session last ran, or else the last commit.
-    var date: Date? { session?.lastRun ?? lastCommit }
+    /// When the session last ran, or its tab closed, or else the last commit.
+    var date: Date? { session?.lastRun ?? closedAt ?? lastCommit }
+
+    /// Whether the row's Resume continues a session.
+    var canResume: Bool { (session != nil || agentSession?.id != nil) && kind != .missingWorktree }
 
     /// The meta line's time, naming its event (rule 12): Claude's last run, or
     /// else the last commit. nil with neither.
     var timeText: String? {
         if let session { return L10n.lastRan(session.lastRun) }
+        if let closedAt { return L10n.tabClosed(closedAt) }
         return lastCommit.map(L10n.committed)
     }
 
     var timeAccessibilityLabel: String? {
         if let session { return L10n.lastRanAccessible(session.lastRun) }
+        if let closedAt, let agent = agentSession?.agent {
+            return L10n.tabClosedAccessible(agent.displayName, closedAt)
+        }
         return lastCommit.map(L10n.committedAccessible)
     }
 }
@@ -102,6 +116,13 @@ enum CloseAlertBody: CaseIterable {
 
     init(tab: WorkTab?) {
         self.init(kind: tab?.kind, agent: tab?.agent ?? .terminal)
+    }
+
+    /// The body for `tab`: an OpenCode, Pi or Codex tab with a session names its agent.
+    static func text(for tab: WorkTab?) -> String {
+        guard let tab, let session = tab.agentSession, session.id != nil else { return Self(tab: tab).text }
+        let name = session.agent.displayName
+        return tab.kind == .worktree ? L10n.closeBodyWorktreeAgent(name) : L10n.closeBodySharedAgent(name)
     }
 
     init(kind: FolderKind?, agent: TabAgent) {
@@ -138,6 +159,9 @@ enum ClosedWork {
         /// The folders of every open tab.
         let openFolders: [String]
         let stored: [ClosedTab]
+        /// OpenCode, Pi and Codex rows (`Project.closedAgentTabs`). A worktree's
+        /// row joins that worktree's git row and keeps no folder from cleanup.
+        var storedAgents: [ClosedTab] = []
         /// The IDs of rows the user removed (C5).
         var removed: Set<String> = []
         let sessions: ClaudeSessions
@@ -170,6 +194,7 @@ enum ClosedWork {
                 sessionFolder: stored.folderPath
             )
         }
+        items += storedAgentItems(context.storedAgents)
         if let root = Git.repositoryRoot(of: context.projectFolder) {
             let gitRows = gitItems(root: root, context: context).filter { !context.removed.contains($0.id) }
             // A worktree row with the same session lists it once, as the worktree row.
@@ -185,6 +210,24 @@ enum ClosedWork {
             default: a.offset < b.offset
             }
         }.map(\.element)
+    }
+
+    /// The rows of stored OpenCode, Pi and Codex tabs outside a worktree. A
+    /// worktree's row joins its git row in `gitItems`. Reads nothing from disk.
+    static func storedAgentItems(_ stored: [ClosedTab]) -> [ClosedWorkItem] {
+        stored.compactMap { stored in
+            guard let agent = stored.agent, stored.kind != .worktree else { return nil }
+            return ClosedWorkItem(
+                kind: stored.kind == .folder ? .folder : .mainCheckout,
+                name: stored.name,
+                folderPath: stored.folderPath,
+                branch: stored.branch,
+                storedSessionID: stored.sessionID,
+                storedKind: stored.kind,
+                agentSession: AgentSession(agent: agent, id: stored.sessionID),
+                closedAt: stored.closedAt
+            )
+        }
     }
 
     private static func gitItems(root: String, context: Context) -> [ClosedWorkItem] {
@@ -226,16 +269,26 @@ enum ClosedWork {
             let folder = inside.isEmpty ? worktree.path : (worktree.path as NSString).appendingPathComponent(inside)
             let lastCommit = worktree.branch.flatMap { commitDates[$0] } ?? headDate(in: worktree.path)
             let session = context.sessions.newest(in: folder)
+            // The newest stored agent row in the worktree, when its tab closed after Claude last ran there.
+            let agentRow = context.storedAgents.first { row in
+                let rowPath = resolved(row.folderPath)
+                return row.kind == .worktree && row.agent != nil && (rowPath == path || rowPath.hasPrefix(path + "/"))
+            }.flatMap { row in
+                (row.closedAt ?? .distantPast) > (session?.lastRun ?? .distantPast) ? row : nil
+            }
             // The session's `/rename` title names the row (decision 85).
             items.append(
                 ClosedWorkItem(
                     kind: .worktree,
-                    name: session?.customTitle ?? name,
+                    name: agentRow?.name ?? session?.customTitle ?? name,
                     folderPath: folder,
                     worktreePath: worktree.path,
                     branch: worktree.branch,
-                    session: session,
+                    session: agentRow == nil ? session : nil,
                     lastCommit: lastCommit,
+                    agentSession: agentRow.flatMap { row in row.agent.map { AgentSession(agent: $0, id: row.sessionID) }
+                    },
+                    closedAt: agentRow?.closedAt,
                     isOwnWork: own,
                     hasUnmergedCommits: own
                         && hasUnmergedCommits(

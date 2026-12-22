@@ -144,7 +144,7 @@ struct TabContentView: View {
             if let tab, showsHeader(tab) {
                 TabHeaderView(tab: tab, model: model)
             }
-            if let tab, model.resumeOffers[tab.id] != nil, model.phase(of: tab) == .running {
+            if let tab, model.offersResume(tab.id), model.phase(of: tab) == .running {
                 ResumeSessionBar(tab: tab, model: model)
             }
             ZStack {
@@ -311,10 +311,13 @@ struct ResumeSessionBar: View {
     let tab: WorkTab
     let model: AppModel
 
+    /// An OpenCode, Pi or Codex tab's agent; nil for Claude.
+    private var agent: ResumableAgent? { model.resumeOffers[tab.id] == nil ? tab.agentSession?.agent : nil }
+
     var body: some View {
         HStack(spacing: Theme.Spacing.m) {
             VStack(alignment: .leading, spacing: Theme.Spacing.rowLines) {
-                Text(L10n.resumeBarText)
+                Text(agent.map { L10n.resumeBarTextAgent($0.displayName) } ?? L10n.resumeBarText)
                     .foregroundStyle(Theme.Palette.muted)
                 if let recap = model.resumeOffers[tab.id]?.recap {
                     Text(recap)
@@ -327,10 +330,17 @@ struct ResumeSessionBar: View {
             FocusableButton {
                 model.resumeSession(tabID: tab.id)
             } label: {
-                AgentLabel(agent: .claude, title: L10n.resume)
+                if let agent {
+                    LauncherLabel(launcher: .custom(agent.rawValue), title: L10n.resume)
+                } else {
+                    AgentLabel(agent: .claude, title: L10n.resume)
+                }
             }
-            .help(L10n.resumeBarTooltip)
-            .accessibilityLabel(L10n.resumeBarAccessible(tab.name))
+            .help(agent.map { L10n.resumeBarTooltipAgent($0.displayName) } ?? L10n.resumeBarTooltip)
+            .accessibilityLabel(
+                agent.map { L10n.resumeBarAccessibleAgent($0.displayName, tab.name) }
+                    ?? L10n.resumeBarAccessible(tab.name)
+            )
         }
         .padding(.horizontal, Theme.Spacing.header.leading)
         .padding(.vertical, Theme.Spacing.m)

@@ -129,7 +129,7 @@ struct WorkbenchApp: App {
                 Button(L10n.renameProjectMenu, action: model.renameSelectedProject)
                     .disabled(model.store.selectedProject == nil)
                 // Rule 7: the C10 bar's Resume.
-                Button(L10n.resumeSessionMenu, action: model.resumeActiveTab)
+                Button(model.resumeMenuTitle, action: model.resumeActiveTab)
                     .disabled(!model.canResumeActiveTab)
             }
 

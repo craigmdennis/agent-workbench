@@ -97,7 +97,16 @@ private struct ClosedWorkRow: View {
     // whose worktree is gone, opens its branch in a new worktree.
     private var buttons: some View {
         HStack(spacing: Theme.Spacing.s) {
-            if item.session != nil, item.kind != .missingWorktree {
+            if item.session == nil, item.canResume, let agent = item.agentSession?.agent {
+                SmallButton(
+                    title: L10n.resume,
+                    launcher: .custom(agent.rawValue),
+                    help: L10n.resumeTooltipAgent(agent.displayName),
+                    accessibilityLabel: L10n.resumeAccessible(item.name)
+                ) {
+                    model.resume(item, into: newWorkTab.id)
+                }
+            } else if item.canResume {
                 SmallButton(
                     title: L10n.resume,
                     agent: .claude,
@@ -247,6 +256,9 @@ private struct RowMeta: View {
                 Icon(TabAgent.claude.symbol)
                 // The time's accessible name says "Claude last ran …".
                 Text(L10n.agentClaude).accessibilityHidden(true)
+            } else if let agent = item.agentSession?.agent {
+                // The time's accessible name says "OpenCode tab closed …".
+                LauncherLabel(launcher: .custom(agent.rawValue), title: agent.displayName).accessibilityHidden(true)
             }
             if let time = item.timeText {
                 Text(time).accessibilityLabel(item.timeAccessibilityLabel ?? time)

@@ -340,6 +340,51 @@ enum L10n {
         String.localizedStringWithFormat(NSLocalizedString("resumeBarAccessible", comment: ""), a0)
     }
 
+    // Resume for OpenCode, Pi and Codex: the argument is the agent's name.
+
+    static func resumeBarTextAgent(_ a0: String) -> String {
+        String.localizedStringWithFormat(NSLocalizedString("resumeBarTextAgent", comment: ""), a0)
+    }
+
+    static func resumeBarTooltipAgent(_ a0: String) -> String {
+        String.localizedStringWithFormat(NSLocalizedString("resumeBarTooltipAgent", comment: ""), a0)
+    }
+
+    static func resumeBarAccessibleAgent(_ a0: String, _ a1: String) -> String {
+        String.localizedStringWithFormat(NSLocalizedString("resumeBarAccessibleAgent", comment: ""), a0, a1)
+    }
+
+    static func resumeSessionMenuAgent(_ a0: String) -> String {
+        String.localizedStringWithFormat(NSLocalizedString("resumeSessionMenuAgent", comment: ""), a0)
+    }
+
+    static func resumeTooltipAgent(_ a0: String) -> String {
+        String.localizedStringWithFormat(NSLocalizedString("resumeTooltipAgent", comment: ""), a0)
+    }
+
+    static func closeBodySharedAgent(_ a0: String) -> String {
+        String.localizedStringWithFormat(NSLocalizedString("closeBodySharedAgent", comment: ""), a0)
+    }
+
+    static func closeBodyWorktreeAgent(_ a0: String) -> String {
+        String.localizedStringWithFormat(NSLocalizedString("closeBodyWorktreeAgent", comment: ""), a0)
+    }
+
+    static func tabClosed(_ date: Date) -> String {
+        String.localizedStringWithFormat(
+            NSLocalizedString("tabClosed", comment: ""),
+            min(date, .now).formatted(.relative(presentation: .named))
+        )
+    }
+
+    static func tabClosedAccessible(_ agent: String, _ date: Date) -> String {
+        String.localizedStringWithFormat(
+            NSLocalizedString("tabClosedAccessible", comment: ""),
+            agent,
+            min(date, .now).formatted(.relative(presentation: .named))
+        )
+    }
+
     // MARK: - Agent status (A1 to A3, N1, N2, E1)
 
     static let agentCodex = String(localized: "agentCodex")

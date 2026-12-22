@@ -58,6 +58,9 @@ struct WorkTab: Identifiable, Codable, Equatable, Hashable, Sendable {
     /// The absolute path of the Markdown file a Markdown tab shows. Such a tab
     /// keeps `agent` as `.terminal`, so a build without Markdown tabs decodes the store.
     var markdownFile: String?
+    /// The OpenCode, Pi or Codex session a launch button started. `agent` stays
+    /// `.terminal`, so the release build reads the store and resumes nothing.
+    var agentSession: AgentSession?
 
     init(
         id: UUID = UUID(),
@@ -130,6 +133,9 @@ struct Project: Identifiable, Codable, Equatable, Hashable, Sendable {
     /// a download, and `git status` runs commands that a repository's configuration names, so
     /// Workbench runs no `git status` in it.
     var addedByFile: Bool?
+    /// OpenCode, Pi and Codex tabs closed in any folder, newest first: their
+    /// Closed work rows. A key of their own, which the release build ignores.
+    var closedAgentTabs: [ClosedTab] = []
 
     init(
         id: UUID = UUID(),
@@ -160,6 +166,7 @@ struct Project: Identifiable, Codable, Equatable, Hashable, Sendable {
         closedTabs = try container.decodeIfPresent([ClosedTab].self, forKey: .closedTabs) ?? []
         removedWork = try container.decodeIfPresent([String].self, forKey: .removedWork) ?? []
         addedByFile = try container.decodeIfPresent(Bool.self, forKey: .addedByFile)
+        closedAgentTabs = try container.decodeIfPresent([ClosedTab].self, forKey: .closedAgentTabs) ?? []
     }
 
     var selectedTab: WorkTab? {
@@ -425,12 +432,32 @@ extension ProjectStore {
     mutating func removeClosedTab(sessionID: String, from projectID: UUID) {
         guard let index = projectIndex(projectID) else { return }
         projects[index].closedTabs.removeAll { $0.sessionID == sessionID }
+        projects[index].closedAgentTabs.removeAll { $0.sessionID == sessionID }
+    }
+
+    /// Stores a Closed work row for a closed OpenCode, Pi or Codex tab, newest
+    /// first: one per session, and one per worktree, the newest.
+    mutating func addClosedAgentTab(_ closed: ClosedTab, to projectID: UUID) {
+        guard let index = projectIndex(projectID) else { return }
+        projects[index].closedAgentTabs.removeAll {
+            $0.sessionID == closed.sessionID
+                || (closed.kind == .worktree && $0.kind == .worktree
+                    && WorkTab.resolved($0.folderPath) == WorkTab.resolved(closed.folderPath))
+        }
+        projects[index].closedAgentTabs.insert(closed, at: 0)
+    }
+
+    /// Forgets the stored agent rows whose worktree is gone: their work went with it.
+    mutating func pruneClosedAgentTabs(in projectID: UUID, exists: (String) -> Bool) {
+        guard let index = projectIndex(projectID) else { return }
+        projects[index].closedAgentTabs.removeAll { $0.kind == .worktree && !exists($0.folderPath) }
     }
 
     /// C5 Remove: a stored row is forgotten; a row from git is remembered as
     /// removed, so it stays off the list. Nothing on disk changes (decision 63).
     mutating func removeClosedWork(_ item: ClosedWorkItem, from projectID: UUID) {
         guard let index = projectIndex(projectID) else { return }
+        if let id = item.agentSession?.id { projects[index].closedAgentTabs.removeAll { $0.sessionID == id } }
         if let sessionID = item.storedSessionID {
             projects[index].closedTabs.removeAll { $0.sessionID == sessionID }
         } else if !projects[index].removedWork.contains(item.id) {

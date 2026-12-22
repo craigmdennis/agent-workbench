@@ -418,13 +418,17 @@ struct OutlinedButtonStyle: ButtonStyle {
 struct SmallButton: View {
     let title: String
     var agent: TabAgent?
+    /// A custom agent's logo in place of `agent`'s symbol.
+    var launcher: Launcher?
     let help: String
     let accessibilityLabel: String
     let action: () -> Void
 
     var body: some View {
         FocusableButton(focusShape: RoundedRectangle(cornerRadius: Theme.Radius.control), action: action) {
-            if let agent {
+            if let launcher {
+                LauncherLabel(launcher: launcher, title: title)
+            } else if let agent {
                 AgentLabel(agent: agent, title: title)
             } else {
                 Text(title)

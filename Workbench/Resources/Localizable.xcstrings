@@ -1719,7 +1719,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "All terminal sessions in every project will end. Folders and branches stay on disk. Claude tabs offer Resume when Workbench reopens."
+            "value" : "All terminal sessions in every project will end. Folders and branches stay on disk. Tabs started from an agent button offer Resume when Workbench reopens."
           }
         }
       }
@@ -2842,6 +2842,105 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Add %@"
+          }
+        }
+      }
+    },
+    "closeBodySharedAgent" : {
+      "comment" : "The argument is the agent: OpenCode, Pi or Codex.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The terminal session in this tab will end. Its %@ session stays listed under Closed work. The folder stays on disk."
+          }
+        }
+      }
+    },
+    "closeBodyWorktreeAgent" : {
+      "comment" : "The argument is the agent: OpenCode, Pi or Codex.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The terminal session in this tab will end. Its folder, branch and %@ session stay listed under Closed work. If the branch is merged and the folder has no changes, Workbench moves the folder to the Trash and deletes the branch."
+          }
+        }
+      }
+    },
+    "resumeBarAccessibleAgent" : {
+      "comment" : "The first argument is the agent: OpenCode, Pi or Codex. The second is the tab's name.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Resume the %1$@ session in %2$@"
+          }
+        }
+      }
+    },
+    "resumeBarTextAgent" : {
+      "comment" : "The argument is the agent: OpenCode, Pi or Codex.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This tab ran %@ before Workbench quit."
+          }
+        }
+      }
+    },
+    "resumeBarTooltipAgent" : {
+      "comment" : "The argument is the agent: OpenCode, Pi or Codex.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Resume the last %@ session in this terminal."
+          }
+        }
+      }
+    },
+    "resumeSessionMenuAgent" : {
+      "comment" : "The argument is the agent: OpenCode, Pi or Codex.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Resume %@ Session"
+          }
+        }
+      }
+    },
+    "resumeTooltipAgent" : {
+      "comment" : "The argument is the agent: OpenCode, Pi or Codex.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Resume the last %@ session in a new tab."
+          }
+        }
+      }
+    },
+    "tabClosed" : {
+      "comment" : "Closed work row with an OpenCode, Pi or Codex session: follows the agent's mark and name, as in “OpenCode tab closed yesterday”. The argument is a relative time.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "tab closed %@"
+          }
+        }
+      }
+    },
+    "tabClosedAccessible" : {
+      "comment" : "Accessible name of a Closed work row's time with an OpenCode, Pi or Codex session. The first argument is the agent: OpenCode, Pi or Codex. The second is a relative time.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ tab closed %2$@"
           }
         }
       }
